@@ -90,7 +90,7 @@
     <div v-if="ready" class="hero-body">
       <slot />
       <div
-        v-if="checkedRows.length > 0"
+        v-if="checkedRows.length > 0 || latencyCancel"
         id="toolbar"
         class="batch-toolbar"
         :class="{ 'float-toolbar': overHeight }"
@@ -180,6 +180,9 @@
             @click="handleClickLatency(false)"
           >
             HTTP
+          </b-button>
+          <b-button v-if="latencyCancel" size="is-small" @click="latencyCancel.cancel()">
+            {{ $t("operations.cancel") }}
           </b-button>
           <b-dropdown
             v-if="isCheckedRowsExportable()"
@@ -1166,6 +1169,7 @@ export default {
       coreVersionValid: true,
       coreVersionErr: "",
       latencyTesting: false,
+      latencyCancel: null,
       disconnecting: false,
       deletingSelected: false,
       updatingSubscriptions: {},
@@ -1376,6 +1380,7 @@ export default {
   },
   beforeDestroy() {
     this._nodeDestroyed = true;
+    this.latencyCancel?.cancel();
     if (this.loadTouchTimer) {
       clearTimeout(this.loadTouchTimer);
       this.loadTouchTimer = null;
@@ -2222,6 +2227,8 @@ export default {
       if (!touches.length) return;
       const targets = touches.map(which => locateServer(table, which)).filter(Boolean);
       this.latencyTesting = true;
+      this.latencyCancel = ping ? null : axios.CancelToken.source();
+      const previous = new Map(targets.map(row => [row, row.pingLatency]));
       targets.forEach((x) => this.$set(x, "pingLatency", "testing..."));
       let timerTip = setTimeout(() => {
         this.$buefy.toast.open({
@@ -2235,15 +2242,16 @@ export default {
       const resetTargets = () => {
         targets.forEach((x) => {
           if (x.pingLatency === "testing...") {
-            this.$set(x, "pingLatency", "");
+            this.$set(x, "pingLatency", previous.get(x) || "");
           }
         });
       };
       this.$axios({
         url: apiRoot + (ping ? "/pingLatency" : "/httpLatency"),
-        params: {
-          whiches: JSON.stringify(touches),
-        },
+        method: ping ? "get" : "post",
+        params: ping ? { whiches: JSON.stringify(touches) } : undefined,
+        data: ping ? undefined : { whiches: touches },
+        cancelToken: this.latencyCancel?.token,
         timeout: 0,
       })
         .then((res) => {
@@ -2251,6 +2259,14 @@ export default {
             res,
             this,
             () => {
+              if (!ping) {
+                resetTargets();
+                if (res.data.data.skipped) {
+                  this.$buefy.toast.open({ message: this.$t("latency.skipped", { count: res.data.data.skipped }), type: "is-warning" });
+                }
+                this.syncLatestNodeOverview(true);
+                return;
+              }
               (res.data.data.whiches || []).forEach((x) => {
                 const server = locateServer(table, x);
                 if (server) {
@@ -2277,6 +2293,7 @@ export default {
         })
         .finally(() => {
           clearTimeout(timerTip);
+          this.latencyCancel = null;
           this.latencyTesting = false;
         });
     },

@@ -44,7 +44,6 @@ func Import(source string, which *configure.Which, password string) error {
 
 func ImportProfile(req ImportRequest) (ImportResult, error) {
 	var report ImportResult
-	resolv.CheckResolvConf()
 	source := strings.TrimSpace(req.URL)
 	if source == "" {
 		return report, errors.New("empty profile")
@@ -90,6 +89,7 @@ func ImportProfile(req ImportRequest) (ImportResult, error) {
 	if err := extra.Validate(); err != nil {
 		return report, errors.New("invalid subscription DNS options")
 	}
+	resolv.CheckResolvConf()
 	client := *httpClient.GetHttpClientAutomatically()
 	client.Timeout = 90 * time.Second
 	result, err := ResolveSubscriptionWithClient(link.URL, &client, req.Password, extra)
@@ -142,7 +142,7 @@ func isProfileContent(req ImportRequest, source string) bool {
 	// A single base64-encoded list pasted into the normal input is content,
 	// whereas a bare hostname/path is a legacy scheme-less subscription URL.
 	decoded := decodeProfileText(source)
-	return strings.Contains(decoded, "://") || strings.HasPrefix(decoded, "{") || isClashYAML(decoded)
+	return strings.Contains(decoded, "://") || strings.HasPrefix(decoded, "{") || isClashYAML(decoded) || isWireGuardProfile(decoded)
 }
 
 func updateImportedServer(which *configure.Which, obj serverObj.ServerObj) (err error) {

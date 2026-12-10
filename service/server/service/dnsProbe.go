@@ -102,6 +102,14 @@ func probeDNSWithTLS(ctx context.Context, server string, throughProxy bool, dial
 	}
 	u, _ := url.Parse(normalized[0])
 	query := buildDNSQuery(dnsTestDomain, 0x0100)
+	body, err := exchangeDNSQuery(ctx, u, query, throughProxy, dial, tlsConfig)
+	if err != nil {
+		return err
+	}
+	return validateDNSProbe(query, body)
+}
+
+func exchangeDNSQuery(ctx context.Context, u *url.URL, query []byte, throughProxy bool, dial dnsProbeDial, tlsConfig *tls.Config) ([]byte, error) {
 	var body []byte
 	if u.Scheme == "https" {
 		transport := &http.Transport{DialContext: dial, TLSClientConfig: tlsConfig.Clone()}
@@ -109,22 +117,22 @@ func probeDNSWithTLS(ctx context.Context, server string, throughProxy bool, dial
 		client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		req, err := http.NewRequestWithContext(ctx, "POST", u.String(), bytes.NewReader(query))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		req.Header.Set("Content-Type", "application/dns-message")
 		req.Header.Set("Accept", "application/dns-message")
 		response, err := client.Do(req)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		defer response.Body.Close()
 		media, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
 		if response.StatusCode != 200 || media != "application/dns-message" {
-			return fmt.Errorf("invalid DoH response: status=%d content-type=%q", response.StatusCode, media)
+			return nil, fmt.Errorf("invalid DoH response: status=%d content-type=%q", response.StatusCode, media)
 		}
 		body, err = io.ReadAll(io.LimitReader(response.Body, 65536))
 		if err != nil {
-			return err
+			return nil, err
 		}
 	} else {
 		network := "tcp"
@@ -133,9 +141,12 @@ func probeDNSWithTLS(ctx context.Context, server string, throughProxy bool, dial
 		}
 		conn, err := dial(ctx, network, u.Host)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		defer conn.Close()
+		rawConn := conn
+		stop := context.AfterFunc(ctx, func() { rawConn.Close() })
+		defer stop()
 		deadline, _ := ctx.Deadline()
 		conn.SetDeadline(deadline)
 		if u.Scheme == "tls" {
@@ -143,40 +154,40 @@ func probeDNSWithTLS(ctx context.Context, server string, throughProxy bool, dial
 			config.ServerName = u.Hostname()
 			secure := tls.Client(conn, config)
 			if err := secure.HandshakeContext(ctx); err != nil {
-				return err
+				return nil, err
 			}
 			conn = secure
 		}
 		if network == "udp" {
 			if _, err := conn.Write(query); err != nil {
-				return err
+				return nil, err
 			}
 			packet := make([]byte, 65535)
 			n, err := conn.Read(packet)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			body = packet[:n]
 			if n >= 4 && body[2]&0x02 != 0 {
 				tcp, err := dial(ctx, "tcp", u.Host)
 				if err != nil {
-					return err
+					return nil, err
 				}
 				defer tcp.Close()
 				tcp.SetDeadline(deadline)
 				body, err = exchangeProbeStream(tcp, query)
 				if err != nil {
-					return err
+					return nil, err
 				}
 			}
 		} else {
 			body, err = exchangeProbeStream(conn, query)
 			if err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	return validateDNSProbe(query, body)
+	return body, nil
 }
 
 func measureDNSList(servers []string, outbound string) []DnsLatencyItem {

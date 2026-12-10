@@ -10,10 +10,11 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/db"
+	"github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 	"github.com/v2rayA/v2rayA/server/router"
+	"github.com/v2rayA/v2rayA/server/service"
 	"golang.org/x/sys/windows/svc"
 	svcdbg "golang.org/x/sys/windows/svc/debug"
 	"golang.org/x/sys/windows/svc/eventlog"
@@ -170,6 +171,7 @@ func doCleanup() {
 	// Step 1: stop accepting new HTTP requests so the frontend receives no
 	// further responses after this point.
 	elog.Info(1, "Shutting down HTTP server...")
+	service.StopLatencyTests()
 	httpCtx, httpCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer httpCancel()
 	if err := router.Shutdown(httpCtx); err != nil {

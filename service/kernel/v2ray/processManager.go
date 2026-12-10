@@ -30,7 +30,6 @@ type CoreProcessManager struct {
 	retiring         *Process
 	mu               sync.Mutex
 	startGen         uint64
-	testing          bool
 	networkPaused    bool
 	connectivityStop chan struct{}
 }
@@ -66,19 +65,12 @@ func (m *CoreProcessManager) GetRunningTemplate() *Template {
 	return m.p.template
 }
 
-func (m *CoreProcessManager) SetLatencyTesting(testing bool) {
-	m.mu.Lock()
-	m.testing = testing
-	m.mu.Unlock()
-}
-
 // ServiceRunning reports whether the proxy service should be treated as running
-// by the frontend. Temporary latency tests and connectivity-paused transparent
-// proxy states are excluded from this view.
+// by the frontend while its network is available.
 func (m *CoreProcessManager) ServiceRunning() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.p != nil && !m.testing && !m.networkPaused
+	return m.p != nil && !m.networkPaused
 }
 
 func (m *CoreProcessManager) NetworkPaused() bool {
@@ -378,14 +370,9 @@ func (m *CoreProcessManager) Start(t *Template) error {
 		m.stop(true)
 		return err
 	}
-	m.mu.Lock()
-	testing := m.testing
-	m.mu.Unlock()
 	configure.SetRunning(true)
 	_ = configure.SetLastKernelExitStatus(configure.LastKernelExitRunning)
-	if !testing {
-		ApiFeed.ProductMessage("running_state", map[string]interface{}{"running": true, "networkPaused": false})
-	}
+	ApiFeed.ProductMessage("running_state", map[string]interface{}{"running": true, "networkPaused": false})
 	return nil
 }
 

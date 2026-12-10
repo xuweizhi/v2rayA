@@ -460,6 +460,9 @@
           <b-field label="Address (Local)" label-position="on-border">
             <b-input ref="wireguard_local_address" v-model="wireguard.localAddress" placeholder="CIDR, e.g. 10.0.0.1/24" expanded />
           </b-field>
+          <b-field v-if="wireguard.dns" :label="$t('configureServer.wireguardDns')" label-position="on-border">
+            <b-input :value="wireguard.dns" readonly expanded />
+          </b-field>
           <b-field label="MTU" label-position="on-border">
             <b-input ref="wireguard_mtu" v-model="wireguard.mtu" type="number" placeholder="MTU" expanded />
           </b-field>
@@ -966,7 +969,7 @@ const queryAliases = {
   juicity: ["pinnedCertchainSha256", "allowInsecure", "congestionControl"],
   trojan: ["peer"],
   tuic: ["pinned_peer_cert_sha256", "verify_peer_cert_by_name", "insecure", "allowInsecure"],
-  wireguard: ["privateKey", "localAddress", "persistentKeepalive"],
+  wireguard: ["publickey", "presharedkey", "privateKey", "localAddress", "persistentKeepalive"],
 };
 
 function transportName(value) {
@@ -1580,10 +1583,12 @@ export default {
         };
       } else if (lower.startsWith("tuic://")) {
         let u = parseURL(url);
+        const user = this.safeDecode(u.username);
+        const separator = u.password ? -1 : user.indexOf(":");
         return {
           name: this.safeDecode(u.hash),
-          uuid: this.safeDecode(u.username),
-          password: this.safeDecode(u.password),
+          uuid: separator < 0 ? user : user.slice(0, separator),
+          password: separator < 0 ? this.safeDecode(u.password) : user.slice(separator + 1),
           server: u.host,
           port: u.port,
           sni: u.params.sni || "",
@@ -1696,13 +1701,14 @@ export default {
           address: u.host,
           port: u.port,
           privateKey: this.safeDecode(u.username) || u.params.privateKey || "",
-          publicKey: u.params.publicKey || "",
+          dns: u.params.dns || "",
+          publicKey: u.params.publicKey || u.params.publickey || "",
           localAddress: u.params.address || u.params.localAddress || "",
           mtu: u.params.mtu || "",
           allowedIPs: u.params.allowedIPs || "",
           persistentKeepalive:
             u.params.keepAlive || u.params.persistentKeepalive || "",
-          preSharedKey: u.params.preSharedKey || "",
+          preSharedKey: u.params.preSharedKey || u.params.presharedkey || "",
           workers: u.params.workers || "",
           reserved: u.params.reserved || "",
           kernelMode: u.params.kernelMode === "true",
@@ -2139,6 +2145,7 @@ export default {
           });
         case "wireguard":
           query = {};
+          if (srcObj.dns) query.dns = srcObj.dns;
           if (srcObj.publicKey) {
             query.publicKey = srcObj.publicKey;
           }

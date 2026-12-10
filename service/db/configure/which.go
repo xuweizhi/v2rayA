@@ -1,6 +1,7 @@
 package configure
 
 import (
+	"context"
 	"fmt"
 	"github.com/v2rayA/v2rayA/common/resolv"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
@@ -176,6 +177,10 @@ func (w *Which) EqualTo(another Which) (ok bool) {
 	}
 }
 func (w *Which) Ping(timeout time.Duration) (err error) {
+	return w.PingWithDialer(context.Background(), timeout, &net.Dialer{}, resolv.LookupHostContext)
+}
+
+func (w *Which) PingWithDialer(ctx context.Context, timeout time.Duration, dialer *net.Dialer, lookup func(context.Context, string) ([]string, error)) (err error) {
 	if w.TYPE == SubscriptionType {
 		return fmt.Errorf("you cannot ping a subscription")
 	}
@@ -183,28 +188,27 @@ func (w *Which) Ping(timeout time.Duration) (err error) {
 	if err != nil {
 		return
 	}
-	//BEGIN
 	host := tsr.ServerObj.GetHostname()
 	if net.ParseIP(host) == nil {
-		var hosts []string
-		hosts, err = resolv.LookupHost(host)
+		hosts, err := lookup(ctx, host)
 		if err != nil || len(hosts) <= 0 {
 			if err != nil {
 				w.Latency = err.Error()
 			} else {
 				w.Latency = "querying dns failed: " + host
 			}
-			return
+			return err
 		}
 		host = hosts[0]
 	}
 	t := time.Now()
-	conn, e := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(tsr.ServerObj.GetPort())), timeout)
+	dialCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	conn, e := dialer.DialContext(dialCtx, "tcp", net.JoinHostPort(host, strconv.Itoa(tsr.ServerObj.GetPort())))
 	if e == nil || (strings.Contains(e.Error(), "refuse")) {
 		if e == nil {
 			_ = conn.Close()
 		}
-		//log.Println(host+":"+tsr.VmessInfo.Port, e)
 		w.Latency = fmt.Sprintf("%.0fms", time.Since(t).Seconds()*1000)
 	} else {
 		log.Debug("Ping: %v", e)

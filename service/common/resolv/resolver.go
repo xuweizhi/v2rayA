@@ -67,12 +67,16 @@ func isPoisonedAnswer(host string, addrs []string) bool {
 }
 
 func LookupHost(host string) (addrs []string, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	return LookupHostContext(context.Background(), host)
+}
+
+func LookupHostContext(parent context.Context, host string) (addrs []string, err error) {
+	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
 	defer cancel()
 	addrs, err = systemResolver.LookupHost(ctx, host)
 	lookupAgain := len(addrs) == 0 || err != nil || isPoisonedAnswer(host, addrs)
 	if lookupAgain {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(parent, 3*time.Second)
 		defer cancel()
 		return defaultResolver.LookupHost(ctx, host)
 	}

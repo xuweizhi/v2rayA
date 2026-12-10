@@ -31,7 +31,7 @@ func GetPingLatency(ctx *gin.Context) {
 		common.ResponseError(ctx, logError("bad request"))
 		return
 	}
-	wt, err = service.Ping(wt, 1*time.Second)
+	wt, err = service.PingContext(ctx.Request.Context(), wt, 1*time.Second)
 	if err != nil {
 		common.ResponseError(ctx, logError(err))
 		return
@@ -42,32 +42,25 @@ func GetPingLatency(ctx *gin.Context) {
 }
 
 func GetHttpLatency(ctx *gin.Context) {
-	updatingMu.Lock()
-	if updating {
-		common.ResponseError(ctx, processingErr)
-		updatingMu.Unlock()
-		return
+	var req struct {
+		Whiches []*configure.Which `json:"whiches"`
+		TestURL string             `json:"testUrl"`
 	}
-	updating = true
-	updatingMu.Unlock()
-	defer func() {
-		updatingMu.Lock()
-		updating = false
-		updatingMu.Unlock()
-	}()
-
-	var wt []*configure.Which
-	err := jsoniter.Unmarshal([]byte(ctx.Query("whiches")), &wt)
+	var err error
+	if ctx.Request.Method == "POST" {
+		err = ctx.ShouldBindJSON(&req)
+	} else {
+		err = jsoniter.Unmarshal([]byte(ctx.Query("whiches")), &req.Whiches)
+		req.TestURL = ctx.Query("testUrl")
+	}
 	if err != nil {
 		common.ResponseError(ctx, logError("bad request"))
 		return
 	}
-	wt, err = service.TestHttpLatency(wt, 8*time.Second, 32, false, ctx.Query("testUrl"))
+	wt, skipped, err := service.TestHttpLatencyContext(ctx.Request.Context(), req.Whiches, 8*time.Second, 32, false, req.TestURL)
 	if err != nil {
 		common.ResponseError(ctx, logError(err))
 		return
 	}
-	common.ResponseSuccess(ctx, gin.H{
-		"whiches": wt,
-	})
+	common.ResponseSuccess(ctx, gin.H{"whiches": wt, "skipped": skipped})
 }

@@ -73,6 +73,7 @@ func run() (err error) {
 	}()
 	err = <-errch
 	fmt.Println("Quitting...")
+	service.StopLatencyTests()
 	v2ray.ProcessManager.CheckAndStopTransparentProxy(nil)
 	v2ray.ProcessManager.Stop(false)
 	_ = db.Close()

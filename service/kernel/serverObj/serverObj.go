@@ -1,6 +1,7 @@
 package serverObj
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"strings"
@@ -34,6 +35,7 @@ type Configuration struct {
 }
 
 type PriorInfo struct {
+	Context     context.Context
 	Variant     where.Variant
 	CoreVersion string
 	Tag         string

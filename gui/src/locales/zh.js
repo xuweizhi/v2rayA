@@ -486,11 +486,14 @@ export default {
     title: "订阅配置",
   },
   import: {
+    wireguardHostField: "已跳过主机设置 {field}。",
+    wireguardDNS: "接口 DNS 已随节点保存，系统 DNS 保持原设置。",
+    wireguardPeers: "各 peer 已拆成独立节点。如需按目标网段选择 peer，请配置分流规则。",
     emptyFile: "文件为空。",
     invalidSubscription: "请输入 HTTP 或 HTTPS 订阅地址。",
     source: "节点链接、订阅地址或配置内容",
     file: "选择配置文件或二维码",
-    formats: "支持节点 TXT、Clash YAML 和 SIP008 JSON。",
+    formats: "支持节点 TXT、Clash YAML、SIP008 JSON 和 WireGuard .conf。",
     review: "查看订阅信息",
     fileError: "读取文件失败",
     credentials: "订阅解密凭据（可选）",
@@ -507,6 +510,7 @@ export default {
     message: "确定要<b>删除</b>这些节点/订阅吗？注意，该操作是不可逆的。",
   },
   latency: {
+    skipped: "有 {count} 个节点已变化或无法唯一匹配，已跳过。",
     message: "时延测试往往需要花费较长时间，请耐心等待",
   },
   version: {

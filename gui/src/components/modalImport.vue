@@ -19,7 +19,7 @@
         </b-field>
         <div v-if="!reviewed" class="field">
           <label class="button is-light file-pick" :class="{ 'is-loading': reading }">
-            <input type="file" :disabled="busy" accept=".txt,.yaml,.yml,.json,image/*" @change="selectFile" />
+            <input type="file" :disabled="busy" accept=".txt,.yaml,.yml,.json,.conf,image/*" @change="selectFile" />
             <span>{{ $t('import.file') }}</span>
           </label>
           <p class="help">{{ fileName || $t('import.formats') }}</p>
@@ -45,6 +45,7 @@
       </template>
       <div v-else role="status">
         <p>{{ $t('import.summary', result) }}</p>
+        <ul v-if="result.warnings"><li v-for="note in result.warnings" :key="note.code + (note.field || '')">{{ $t('import.' + note.code, note) }}</li></ul>
         <ul class="skip-reasons"><li v-for="(reason, i) in result.reasons" :key="i">{{ reason }}</li></ul>
       </div>
     </section>
@@ -148,7 +149,7 @@ export default {
         if (data.code !== "SUCCESS") { this.error = data.message; return; }
         this.$emit("imported");
         const result = data.data.importResult;
-        if (result && result.skipped) {
+        if (result && (result.skipped || result.warnings?.length)) {
           this.result = result;
         } else {
           this.$buefy.toast.open({ message: result ? this.$t("import.summary", result) : this.$t("common.success"), type: "is-success" });

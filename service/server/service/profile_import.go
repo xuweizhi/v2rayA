@@ -10,10 +10,16 @@ import (
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
 )
 
+type ImportWarning struct {
+	Code  string `json:"code"`
+	Field string `json:"field,omitempty"`
+}
+
 type ImportResult struct {
-	Imported int      `json:"imported"`
-	Skipped  int      `json:"skipped"`
-	Reasons  []string `json:"reasons"`
+	Imported int             `json:"imported"`
+	Skipped  int             `json:"skipped"`
+	Warnings []ImportWarning `json:"warnings,omitempty"`
+	Reasons  []string        `json:"reasons"`
 }
 
 const maxImportReasons = 25
@@ -48,6 +54,8 @@ func parseProfile(raw string) (p parsedProfile, err error) {
 	raw = decodeProfileText(raw)
 	p.report.Reasons = []string{}
 	switch {
+	case isWireGuardProfile(raw):
+		p.nodes, err = parseWireGuardProfile(raw, &p.report)
 	case isClashYAML(raw):
 		p.nodes, err = resolveClashYAML(raw, &p.report)
 		if err == nil {

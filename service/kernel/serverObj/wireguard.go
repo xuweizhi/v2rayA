@@ -2,6 +2,8 @@ package serverObj
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net"
 	"net/url"
 	"strconv"
@@ -26,6 +28,7 @@ type WireGuard struct {
 	Address      string `json:"address"`
 	PrivateKey   string `json:"privateKey"`
 	PreSharedKey string `json:"preSharedKey"`
+	DNS          string `json:"dns,omitempty"`
 	AllowedIPs   string `json:"allowedIPs"`
 	KeepAlive    int    `json:"keepAlive"`
 	Workers      int    `json:"workers"`
@@ -49,6 +52,30 @@ func ParseWireGuardURL(link string) (data *WireGuard, err error) {
 		return nil, err
 	}
 	q := u.Query()
+	alias := func(name, alternate string) (string, error) {
+		value := ""
+		seen := false
+		for _, key := range []string{name, alternate} {
+			for _, v := range q[key] {
+				if seen && value != v {
+					return "", fmt.Errorf("conflicting WireGuard %s values", name)
+				}
+				value, seen = v, true
+			}
+		}
+		return value, nil
+	}
+	pub, err := alias("publicKey", "publickey")
+	if err != nil {
+		return nil, err
+	}
+	if pub == "" {
+		return nil, errors.New("missing WireGuard public key")
+	}
+	psk, err := alias("preSharedKey", "presharedkey")
+	if err != nil {
+		return nil, err
+	}
 	keepAlive, _ := strconv.Atoi(q.Get("keepAlive"))
 	workers, _ := strconv.Atoi(q.Get("workers"))
 	mtu, _ := strconv.Atoi(q.Get("mtu"))
@@ -63,9 +90,10 @@ func ParseWireGuardURL(link string) (data *WireGuard, err error) {
 		Server:       u.Hostname(),
 		Port:         port,
 		PrivateKey:   privateKey,
-		PublicKey:    q.Get("publicKey"),
+		PublicKey:    pub,
 		Address:      q.Get("address"),
-		PreSharedKey: q.Get("preSharedKey"),
+		DNS:          strings.Join(q["dns"], ","),
+		PreSharedKey: psk,
 		AllowedIPs:   q.Get("allowedIPs"),
 		KeepAlive:    keepAlive,
 		Workers:      workers,
@@ -77,6 +105,9 @@ func ParseWireGuardURL(link string) (data *WireGuard, err error) {
 }
 
 func (s *WireGuard) Configuration(info PriorInfo) (c Configuration, err error) {
+	if s.PublicKey == "" {
+		return c, errors.New("missing WireGuard public key: refresh the subscription or re-import the original configuration")
+	}
 	// Parse AllowedIPs
 	var allowedIPs []string
 	for _, entry := range strings.Split(s.AllowedIPs, ",") {
@@ -160,6 +191,7 @@ func (s *WireGuard) ExportToURL() string {
 	var query = make(url.Values)
 	setValue(&query, "publicKey", s.PublicKey)
 	setValue(&query, "address", s.Address)
+	setValue(&query, "dns", s.DNS)
 	setValue(&query, "preSharedKey", s.PreSharedKey)
 	setValue(&query, "allowedIPs", s.AllowedIPs)
 	if s.KeepAlive > 0 {

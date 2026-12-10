@@ -1,6 +1,7 @@
 package serverObj
 
 import (
+	"context"
 	"fmt"
 	jsoniter "github.com/json-iterator/go"
 	"github.com/v2rayA/v2rayA/conf"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var ErrUnsupportedPlugin = fmt.Errorf("unsupported plugin")
@@ -65,12 +67,18 @@ func (v *Plugin) Configuration(info PriorInfo) (c Configuration, err error) {
 		return Configuration{}, fmt.Errorf("[PluginManager] invalid plugin port: %d", info.PluginPort)
 	}
 	if pm := conf.GetEnvironmentConfig().PluginManager; pm != "" {
-		b, err := exec.Command(pm,
+		ctx := info.Context
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		cmd := exec.CommandContext(ctx, pm,
 			"--stage=configuration",
 			fmt.Sprintf("--link=%v", v.Link),
 			fmt.Sprintf("--port=%v", info.PluginPort),
 			fmt.Sprintf("--v2raya-confdir=%v", conf.GetEnvironmentConfig().Config),
-		).CombinedOutput()
+		)
+		cmd.WaitDelay = time.Second
+		b, err := cmd.CombinedOutput()
 		sOut := strings.TrimSpace(string(b))
 		if err != nil {
 			return Configuration{}, fmt.Errorf("[PluginManager] Error when Configuration: %w: %v", err, sOut)

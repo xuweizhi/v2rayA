@@ -3,6 +3,7 @@ package serverObj
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
 	"net"
 	"net/url"
 	"strconv"
@@ -65,6 +66,8 @@ func ParseTuicURL(link string) (data *Tuic, err error) {
 		uuid = u.User.Username()
 		if pw, ok := u.User.Password(); ok {
 			password = pw
+		} else if id, secret, ok := strings.Cut(uuid, ":"); ok {
+			uuid, password = id, secret
 		}
 	}
 
@@ -102,7 +105,20 @@ type tuicSettings struct {
 	VerifyPeerCertByName string   `json:"verify_peer_cert_by_name,omitempty"`
 }
 
+// Old imports could store the entire decoded userinfo in UUID.
+func (s *Tuic) credentials() (string, string) {
+	if s.Password == "" {
+		if id, password, ok := strings.Cut(s.UUID, ":"); ok {
+			if _, err := uuid.Parse(id); err == nil {
+				return id, password
+			}
+		}
+	}
+	return s.UUID, s.Password
+}
+
 func (s *Tuic) Configuration(info PriorInfo) (c Configuration, err error) {
+	id, password := s.credentials()
 	alpn := strings.Split(strings.ReplaceAll(s.Alpn, " ", ""), ",")
 	if len(alpn) == 0 || (len(alpn) == 1 && alpn[0] == "") {
 		alpn = []string{"h3"}
@@ -110,8 +126,8 @@ func (s *Tuic) Configuration(info PriorInfo) (c Configuration, err error) {
 
 	settingsJSON, err := json.Marshal(tuicSettings{
 		Address:              net.JoinHostPort(s.Server, strconv.Itoa(s.Port)),
-		UUID:                 s.UUID,
-		Password:             s.Password,
+		UUID:                 id,
+		Password:             password,
 		Sni:                  s.Sni,
 		CongestionControl:    s.CongestionControl,
 		UdpRelayMode:         s.UdpRelayMode,
@@ -136,9 +152,10 @@ func (s *Tuic) Configuration(info PriorInfo) (c Configuration, err error) {
 }
 
 func (s *Tuic) ExportToURL() string {
+	id, password := s.credentials()
 	u := &url.URL{
 		Scheme:   "tuic",
-		User:     url.UserPassword(s.UUID, s.Password),
+		User:     url.UserPassword(id, password),
 		Host:     net.JoinHostPort(s.Server, strconv.Itoa(s.Port)),
 		Fragment: s.Name,
 	}

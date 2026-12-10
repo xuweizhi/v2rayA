@@ -1,287 +1,173 @@
 package service
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"strconv"
+	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/v2rayA/v2rayA/common/httpClient"
-	"github.com/v2rayA/v2rayA/common/resolv"
 	"github.com/v2rayA/v2rayA/db/configure"
-	"github.com/v2rayA/v2rayA/kernel/coreObj"
-	"github.com/v2rayA/v2rayA/kernel/serverObj"
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
 
 const HttpTestURL = "https://gstatic.com/generate_204"
 
-func Ping(which []*configure.Which, timeout time.Duration) (_ []*configure.Which, err error) {
-	membershipMu.Lock()
-	defer membershipMu.Unlock()
-	var whiches = configure.NewWhiches(which)
-	// Deduplicate whiches to Ping
-	which = whiches.GetNonDuplicated()
-	// Temporarily disable transparent proxy
-	v2ray.ProcessManager.CheckAndStopTransparentProxy(nil)
-	defer func() {
-		if e := v2ray.ProcessManager.CheckAndSetupTransparentProxy(true, nil, v2ray.ProcessManager.GetRunningTemplate()); e != nil {
-			err = fmt.Errorf("Ping: %v: %v", e, err)
-		}
-	}()
-	// Multi-threaded asynchronous ping
-	wg := new(sync.WaitGroup)
-	for i, v := range which {
-		if v.TYPE == configure.SubscriptionType { // subscriptions cannot be pinged
-			continue
-		}
-		wg.Add(1)
-		go func(i int) {
-			_ = which[i].Ping(timeout)
-			wg.Done()
-		}(i)
-	}
-	wg.Wait()
-	for i := len(which) - 1; i >= 0; i-- {
-		if which[i].TYPE == configure.SubscriptionType { // do not return subscriptionType
-			which = append(which[:i], which[i+1:]...)
-		}
-	}
-	return which, nil
+func Ping(which []*configure.Which, timeout time.Duration) ([]*configure.Which, error) {
+	return PingContext(context.Background(), which, timeout)
 }
 
-func addHosts(tmpl *v2ray.Template, vms []serverObj.ServerObj) {
-	if tmpl.DNS == nil {
-		tmpl.DNS = new(coreObj.DNS)
-	}
-	if tmpl.DNS.Hosts == nil {
-		tmpl.DNS.Hosts = make(coreObj.Hosts)
-	}
-	const concurrency = 5
-	var mu sync.Mutex
-	var limit = make(chan struct{}, concurrency)
-	var wg = sync.WaitGroup{}
-	for _, v := range vms {
-		if v != nil && net.ParseIP(v.GetHostname()) == nil {
-			wg.Add(1)
-			go func(addr string) {
-				limit <- struct{}{}
-				defer func() {
-					wg.Done()
-					<-limit
-				}()
-				ips, err := resolv.LookupHost(addr)
-				if err != nil {
-					return
+func PingContext(ctx context.Context, which []*configure.Which, timeout time.Duration) ([]*configure.Which, error) {
+	membershipMu.Lock()
+	defer membershipMu.Unlock()
+	nodes := configure.NewWhiches(which).GetNonDuplicated()
+	nodes = slices.DeleteFunc(nodes, func(w *configure.Which) bool { return w.TYPE == configure.SubscriptionType })
+	dialer := httpClient.GetDirectDialer()
+	policies := map[int][]string{}
+	var wg sync.WaitGroup
+	for _, w := range nodes {
+		var dns []string
+		if w.TYPE == configure.SubscriptionServerType {
+			var found bool
+			if dns, found = policies[w.Sub]; !found {
+				if sub := configure.GetSubscription(w.Sub); sub != nil {
+					dns = sub.Extra.EffectiveNodeDNS()
 				}
-				if len(ips) > 0 {
-					ips = v2ray.FilterIPs(ips)
-					if len(ips) == 0 {
+				policies[w.Sub] = dns
+			}
+		}
+		wg.Go(func() {
+			_ = w.PingWithDialer(ctx, timeout, dialer, func(ctx context.Context, host string) ([]string, error) {
+				return latencyResolver(ctx, host, dns, dialer)
+			})
+		})
+	}
+	wg.Wait()
+	return nodes, ctx.Err()
+}
+
+var latencyRuns struct {
+	sync.Mutex
+	cancel   context.CancelFunc
+	done     chan struct{}
+	stopping bool
+}
+
+func StopLatencyTests() {
+	latencyRuns.Lock()
+	latencyRuns.stopping = true
+	done := latencyRuns.done
+	if done != nil {
+		latencyRuns.cancel()
+	}
+	latencyRuns.Unlock()
+	if done != nil {
+		<-done
+	}
+}
+
+func TestHttpLatency(which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, url string) ([]*configure.Which, error) {
+	result, _, err := TestHttpLatencyContext(context.Background(), which, timeout, maxParallel, showLog, url)
+	return result, err
+}
+
+func TestHttpLatencyContext(parent context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, url string) ([]*configure.Which, int, error) {
+	latencyRuns.Lock()
+	if latencyRuns.stopping || latencyRuns.done != nil {
+		latencyRuns.Unlock()
+		return nil, 0, fmt.Errorf("HTTP latency test busy or service shutting down")
+	}
+	ctx, cancel := context.WithCancel(parent)
+	latencyRuns.cancel, latencyRuns.done = cancel, make(chan struct{})
+	latencyRuns.Unlock()
+	defer func() {
+		cancel()
+		latencyRuns.Lock()
+		close(latencyRuns.done)
+		latencyRuns.done, latencyRuns.cancel = nil, nil
+		latencyRuns.Unlock()
+	}()
+	setting := configure.GetSettingNotNil()
+	targets, skipped, err := snapshotLatencyTargets(ctx, which, setting)
+	if err != nil {
+		return nil, 0, err
+	}
+	dialer := httpClient.GetDirectDialer()
+	if !v2ray.ProcessManager.ServiceRunning() || setting.TransparentType == configure.TransparentTun || setting.TransparentType == configure.TransparentSystemProxy {
+		setting.Transparent = configure.TransparentClose
+	}
+	batchSize := max(1, min(32, maxParallel))
+	// A core has one resolver namespace. Separate policies before adding
+	// exact endpoint records, including the default (system) policy.
+	batches := map[string][]int{}
+	for i, t := range targets {
+		key := strings.Join(t.dns, "\x00")
+		batches[key] = append(batches[key], i)
+	}
+	for _, indexes := range batches {
+		for batch := range slices.Chunk(indexes, batchSize) {
+			nodes := make([]v2ray.ProbeNode, len(batch))
+			var wg sync.WaitGroup
+			for i, index := range batch {
+				target := &targets[index]
+				nodes[i].Node, nodes[i].Index = target.node, index
+				if (len(target.dns) == 0 && target.node.NeedPluginPort()) || net.ParseIP(target.node.GetHostname()) != nil {
+					continue
+				}
+				wg.Go(func() {
+					ips, err := latencyResolver(ctx, target.node.GetHostname(), target.dns, dialer)
+					if len(target.dns) == 0 {
+						nodes[i].Addresses = v2ray.FilterIPs(ips)
 						return
 					}
-					mu.Lock()
-					tmpl.DNS.Hosts[addr] = ips
-					mu.Unlock()
+					if err != nil {
+						nodes[i].Error = "subscription DNS lookup failed"
+						return
+					}
+					nodes[i].Addresses = ips
+				})
+			}
+			wg.Wait()
+			if err := ctx.Err(); err != nil {
+				return nil, 0, err
+			}
+			err = v2ray.RunProbeBatch(ctx, setting, nodes, func(measureCtx context.Context, node v2ray.ProbeNode) {
+				httpLatencyContext(measureCtx, &targets[node.Index].which, node.Port, timeout, url)
+			})
+			if err != nil {
+				return nil, 0, err
+			}
+			for i, index := range batch {
+				if nodes[i].Error != "" {
+					targets[index].which.Latency = nodes[i].Error
 				}
-			}(v.GetHostname())
+				if showLog {
+					log.Info("Probe completed for node %d", targets[index].which.ID)
+				}
+			}
 		}
 	}
-	wg.Wait()
+	results, err := saveProbeResults(ctx, targets)
+	return results, skipped + len(targets) - len(results), err
 }
 
-func TestHttpLatency(which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, customTestUrl string) ([]*configure.Which, error) {
-	// The probe temporarily replaces the running core and writes latencies by
-	// node position. Keep subscription rows and member selections stable until
-	// the original configuration and probe results have been restored.
-	membershipMu.Lock()
-	defer membershipMu.Unlock()
-	nodes := make([]*configure.Which, 0, len(which))
-	for _, w := range which {
-		if w != nil && w.TYPE != configure.SubscriptionType {
-			nodes = append(nodes, w)
-		}
-	}
-	which = nodes
-	if len(which) == 0 {
-		return which, nil
-	}
-	v2rayRunning := v2ray.ProcessManager.Process() != nil
-	wg := new(sync.WaitGroup)
-	vms := make([]serverObj.ServerObj, len(which))
-	//init vmessInfos
-	for i := range which {
-		which[i].Latency = ""
-		sr, err := which[i].LocateServerRaw()
-		if err != nil {
-			which[i].Latency = err.Error()
-			continue
-		}
-		if sr.ServerObj == nil {
-			which[i].Latency = "missing server configuration"
-			continue
-		}
-		vms[i] = sr.ServerObj
-	}
-	//modify the template based on current configuration
-	var (
-		tmpl *v2ray.Template
-		err  error
-	)
-	if v2rayRunning {
-		tmpl, err = v2ray.NewTemplateFromConnectedServers(nil)
-		if err != nil {
-			if !errors.Is(err, v2ray.NoConnectedServerErr) {
-				log.Warn("NewTemplateFromConnectedServers: %v", err)
-			}
-		}
-	}
-	if tmpl == nil {
-		tmpl = v2ray.NewEmptyTemplate(&configure.Setting{
-			RulePortMode: configure.WhitelistMode,
-			TcpFastOpen:  configure.Default,
-			MuxOn:        configure.No,
-			Transparent:  configure.TransparentClose,
-		})
-		tmpl.SetAPI(nil)
-	}
-	// Start takes ownership of the template (including its collectors).
-	handedToManager := false
-	defer func() {
-		if !handedToManager {
-			_ = tmpl.Close()
-		}
-	}()
-	inboundPortMap := make([]string, len(vms))
-	pluginPortMap := make(map[int]int)
-	var toClose []io.Closer
-	defer func() {
-		for _, l := range toClose {
-			_ = l.Close()
-		}
-	}()
-	for i, v := range vms {
-		if which[i].Latency != "" {
-			continue
-		}
-		//find a port for the inbound
-		t := time.Now()
-		var port int
-		for {
-			l, err := net.Listen("tcp", "0.0.0.0:0")
-			if err == nil {
-				port = l.Addr().(*net.TCPAddr).Port
-				toClose = append(toClose, l)
-				l2, err2 := net.ListenPacket("udp", "0.0.0.0:"+strconv.Itoa(port))
-				if err2 == nil {
-					toClose = append(toClose, l2)
-					break
-				}
-			}
-			if time.Since(t) > 3*time.Second {
-				return nil, fmt.Errorf("timeout: failed to find availble ports")
-			}
-		}
-		v2rayInboundPort := strconv.Itoa(port)
-		pluginPort := 0
-		if v.NeedPluginPort() {
-			// find a port for the plugin
-			for {
-				l, err := net.Listen("tcp", "127.0.0.1:0")
-				if err == nil {
-					toClose = append(toClose, l)
-					port = l.Addr().(*net.TCPAddr).Port
-					l2, err2 := net.ListenPacket("udp", "127.0.0.1:"+strconv.Itoa(port))
-					if err2 == nil {
-						toClose = append(toClose, l2)
-						break
-					}
-				}
-				if time.Since(t) > 3*time.Second {
-					return nil, fmt.Errorf("timeout: failed to find availble ports")
-				}
-			}
-			pluginPort = port
-			pluginPortMap[i] = port
-		}
-		err := tmpl.InsertMappingOutbound(v, v2rayInboundPort, false, pluginPort, "socks")
-		if err != nil {
-			if strings.Contains(err.Error(), "unsupported") {
-				which[i].Latency = "UNSUPPORTED PROTOCOL"
-				continue
-			}
-			return nil, err
-		}
-		inboundPortMap[i] = v2rayInboundPort
-	}
-	for _, l := range toClose {
-		_ = l.Close()
-	}
-	toClose = nil
-	time.Sleep(30 * time.Millisecond)
-	tmpl.Routing.DomainStrategy = "AsIs"
-	addHosts(tmpl, vms)
-	tmpl.SetOutboundSockopt()
-	v2ray.ProcessManager.SetLatencyTesting(true)
-	handedToManager = true
-	if err := v2ray.ProcessManager.Start(tmpl); err != nil {
-		v2ray.ProcessManager.SetLatencyTesting(false)
-		if v2rayRunning && v2ray.ProcessManager.Process() == nil {
-			if restoreErr := v2ray.UpdateV2RayConfig(); restoreErr != nil {
-				return nil, errors.Join(err, fmt.Errorf("restoring proxy after failed latency test: %w", restoreErr))
-			}
-		}
-		return nil, err
-	}
-	//limit the concurrency
-	wg = new(sync.WaitGroup)
-	cc := make(chan interface{}, maxParallel)
-	for i := range which {
-		if which[i].Latency != "" {
-			if showLog {
-				log.Warn("Error[%v]%v: %v", i+1, which[i].Latency, which[i].Link)
-			}
-			continue
-		}
-		wg.Add(1)
-		go func(i int) {
-			cc <- nil
-			defer func() { <-cc; wg.Done() }()
-			httpLatency(which[i], inboundPortMap[i], timeout, customTestUrl)
-			if showLog {
-				log.Info("Test done[%v]%v: %v", i+1, which[i].Latency, which[i].Link)
-			}
-		}(i)
-	}
-	wg.Wait()
-	v2ray.ProcessManager.SetLatencyTesting(false)
-	if v2rayRunning && configure.GetConnectedServers() != nil {
-		err := v2ray.UpdateV2RayConfig()
-		if err != nil {
-			return which, fmt.Errorf("cannot restart v2ray-core: %w", err)
-		}
-	} else {
-		v2ray.ProcessManager.Stop(true)
-	}
-	if err := configure.NewWhiches(which).SaveLatencies(); err != nil {
-		return nil, fmt.Errorf("failed to save the latency test result: %v", err)
-	}
-	return which, nil
-}
 func httpLatency(which *configure.Which, port string, timeout time.Duration, customTestUrl string) {
-	c, err := httpClient.GetHttpClientWithProxy("socks5://127.0.0.1:" + port)
-	if err != nil {
-		which.Latency = "SYSTEM ERROR"
-		return
-	}
+	httpLatencyContext(context.Background(), which, port, timeout, customTestUrl)
+}
+
+func httpLatencyContext(ctx context.Context, which *configure.Which, port string, timeout time.Duration, customTestUrl string) {
+	proxyURL := &url.URL{Scheme: "socks5", Host: net.JoinHostPort("127.0.0.1", port)}
+	c := &http.Client{Timeout: timeout, Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}
 	defer c.CloseIdleConnections()
-	c.Timeout = timeout
 	t := time.Now()
 	// NOT follow redirects
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
@@ -291,12 +177,11 @@ func httpLatency(which *configure.Which, port string, timeout time.Duration, cus
 	if len(customTestUrl) != 0 {
 		testUrl = customTestUrl
 	}
-	req, err := http.NewRequest("GET", testUrl, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", testUrl, nil)
 	if err != nil {
 		which.Latency = "INVALID URL"
 		return
 	}
-	//req, _ := http.NewRequest("GET", "http://www.gstatic.com/generate_204", nil)
 	req.Header.Set("Accept", "*/*")
 	req.Header.Set("Cache-Control", "no-cache")
 	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
@@ -321,6 +206,10 @@ func httpLatency(which *configure.Which, port string, timeout time.Duration, cus
 			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 				which.Latency = "NOT STABLE"
 				return
+			}
+			var requestErr *url.Error
+			if errors.As(err, &requestErr) {
+				err = requestErr.Err
 			}
 			which.Latency = err.Error()
 		} else {

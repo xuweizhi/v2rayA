@@ -174,7 +174,7 @@ func (m *CoreProcessManager) startConnectivityMonitor(t *Template, expectedGen u
 	}
 
 	m.mu.Lock()
-	if m.testing || m.p == nil || m.startGen != expectedGen || (expectedProc != nil && m.p != expectedProc) {
+	if m.p == nil || m.startGen != expectedGen || (expectedProc != nil && m.p != expectedProc) {
 		m.mu.Unlock()
 		return
 	}
@@ -243,7 +243,7 @@ func (m *CoreProcessManager) syncConnectivityStateForGen(t *Template, expectedGe
 	}
 
 	m.mu.Lock()
-	if m.p == nil || m.testing || m.startGen != expectedGen || (expectedProc != nil && m.p != expectedProc) {
+	if m.p == nil || m.startGen != expectedGen || (expectedProc != nil && m.p != expectedProc) {
 		m.mu.Unlock()
 		return true, false
 	}
@@ -256,7 +256,7 @@ func (m *CoreProcessManager) syncConnectivityStateForGen(t *Template, expectedGe
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
 	m.mu.Lock()
-	if m.testing || m.startGen != expectedGen || m.p != expectedProc {
+	if m.startGen != expectedGen || m.p != expectedProc {
 		m.mu.Unlock()
 		return true, false
 	}

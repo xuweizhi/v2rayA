@@ -488,11 +488,14 @@ export default {
     title: "Configure Subscription",
   },
   import: {
+    wireguardHostField: "The host setting {field} was skipped.",
+    wireguardDNS: "Interface DNS was saved with the node. System DNS settings are unchanged.",
+    wireguardPeers: "Each peer is a separate node. Use routing rules to select a peer by destination.",
     emptyFile: "The file is empty.",
     invalidSubscription: "Enter an HTTP or HTTPS subscription URL.",
     source: "Node links, subscription URL or configuration",
     file: "Choose a configuration file or QR image",
-    formats: "Supports node TXT, Clash YAML and SIP008 JSON.",
+    formats: "Supports node TXT, Clash YAML, SIP008 JSON and WireGuard .conf.",
     review: "Review subscription",
     fileError: "Could not read the file",
     credentials: "Subscription credentials (optional)",
@@ -510,6 +513,7 @@ export default {
       "Be sure to <b>DELETE</b> those servers/subscriptions? It is not reversible.",
   },
   latency: {
+    skipped: "Skipped {count} changed or ambiguous nodes.",
     message:
       "Latency tests can take several minutes. Wait patiently please.",
   },

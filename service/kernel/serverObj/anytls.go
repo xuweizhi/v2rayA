@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/v2rayA/v2rayA/kernel/coreObj"
 )
@@ -34,9 +35,15 @@ func ParseAnyTLSURL(link string) (data *AnyTLS, err error) {
 	if err != nil {
 		return nil, err
 	}
-	port, err := strconv.Atoi(u.Port())
-	if err != nil {
-		return nil, err
+	port := 443
+	if u.Hostname() == "" || strings.HasSuffix(u.Host, ":") {
+		return nil, ErrInvalidParameter
+	}
+	if u.Port() != "" {
+		port, err = strconv.Atoi(u.Port())
+		if err != nil || port < 1 || port > 65535 {
+			return nil, ErrInvalidParameter
+		}
 	}
 	q := u.Query()
 	allowInsecure := isQueryTruthy(q.Get("insecure")) ||

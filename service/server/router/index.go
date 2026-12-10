@@ -279,6 +279,7 @@ func Run() error {
 		auth.GET("detectRule", controller.GetDetectRule)
 		auth.GET("connections", controller.GetConnections)
 		auth.GET("httpLatency", controller.GetHttpLatency)
+		auth.POST("httpLatency", controller.GetHttpLatency)
 		auth.GET("sharingAddress", controller.GetSharingAddress)
 		auth.GET("remoteGFWListVersion", controller.GetRemoteGFWListVersion)
 		auth.GET("setting", controller.GetSetting)

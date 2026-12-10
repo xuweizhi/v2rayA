@@ -312,15 +312,17 @@ func (p *Process) WaitUntilExit(ctx context.Context) error {
 	}
 }
 
-func runWithLogCmd(ctx context.Context, name string, argv []string, dir string, env []string) (*exec.Cmd, *logInfoWriter, error) {
-	lw := &logInfoWriter{}
+func runCoreCommand(ctx context.Context, name string, argv []string, dir string, env []string, logOutput bool) (*exec.Cmd, *logInfoWriter, error) {
+	var lw *logInfoWriter
 	cmd := exec.CommandContext(ctx, name)
 	cmd.WaitDelay = 3 * time.Second
 	cmd.Args = argv
 	cmd.Dir = dir
 	cmd.Env = env
-	cmd.Stdout = lw
-	cmd.Stderr = lw
+	if logOutput {
+		lw = &logInfoWriter{}
+		cmd.Stdout, cmd.Stderr = lw, lw
+	}
 	err := cmd.Start()
 	if err != nil {
 		return nil, nil, err
@@ -329,7 +331,7 @@ func runWithLogCmd(ctx context.Context, name string, argv []string, dir string, 
 }
 
 func RunWithLog(ctx context.Context, name string, argv []string, dir string, env []string) (*os.Process, error) {
-	cmd, lw, err := runWithLogCmd(ctx, name, argv, dir, env)
+	cmd, lw, err := runCoreCommand(ctx, name, argv, dir, env, true)
 	if err != nil {
 		return nil, err
 	}
@@ -338,17 +340,24 @@ func RunWithLog(ctx context.Context, name string, argv []string, dir string, env
 }
 
 func startCoreProcessCmd(ctx context.Context) (*exec.Cmd, *logInfoWriter, error) {
+	return startCoreConfig(ctx, asset.GetV2rayConfigPath(), asset.GetV2rayConfigDirPath(), "")
+}
+
+func startCoreConfig(ctx context.Context, configPath, confdir, workDir string) (*exec.Cmd, *logInfoWriter, error) {
 	v2rayBinPath, err := where.GetV2rayBinPath()
 	if err != nil {
 		return nil, nil, err
 	}
-	dir := filepath.Dir(v2rayBinPath)
+	privateConfig := workDir != ""
+	if !privateConfig {
+		workDir = filepath.Dir(v2rayBinPath)
+	}
 	var arguments = []string{
 		v2rayBinPath,
 		"run",
-		"--config=" + asset.GetV2rayConfigPath(),
+		"--config=" + configPath,
 	}
-	if confdir := asset.GetV2rayConfigDirPath(); confdir != "" {
+	if confdir != "" {
 		arguments = append(arguments, "--confdir="+confdir)
 	}
 
@@ -359,6 +368,14 @@ func startCoreProcessCmd(ctx context.Context) (*exec.Cmd, *logInfoWriter, error)
 	// Prepare environment variables, filtering out duplicates
 	env := make([]string, 0, len(os.Environ())+4)
 	for _, e := range os.Environ() {
+		// A probe configuration must not inherit fragments from the main proxy.
+		if privateConfig {
+			key, _, _ := strings.Cut(e, "=")
+			switch strings.ToUpper(strings.ReplaceAll(key, ".", "_")) {
+			case "XRAY_LOCATION_CONFDIR", "V2RAY_LOCATION_CONFDIR":
+				continue
+			}
+		}
 		// Skip existing V2RAY_LOCATION_ASSET, XRAY_LOCATION_ASSET, V2RAY_CONF_GEOLOADER
 		if strings.HasPrefix(e, "V2RAY_LOCATION_ASSET=") ||
 			strings.HasPrefix(e, "XRAY_LOCATION_ASSET=") ||
@@ -384,7 +401,7 @@ func startCoreProcessCmd(ctx context.Context) (*exec.Cmd, *logInfoWriter, error)
 	}
 
 	log.Debug(strings.Join(arguments, " "))
-	cmd, lw, err := runWithLogCmd(ctx, v2rayBinPath, arguments, dir, env)
+	cmd, lw, err := runCoreCommand(ctx, v2rayBinPath, arguments, workDir, env, !privateConfig)
 	if err != nil {
 		return nil, nil, err
 	}

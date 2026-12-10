@@ -1,6 +1,7 @@
 package v2ray
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"sort"
@@ -196,8 +197,8 @@ func (t *Template) getSendThroughForServer(sInfo *serverInfo) string {
 	return ""
 }
 
-// GetBestLocalIP returns the best local IP address, skipping TUN, loopback, and APIPA addresses
-func resolveEffectiveBackend(obj serverObj.ServerObj, setting *configure.Setting) string {
+// EffectiveBackend resolves the node override and the protocol default used by the core.
+func EffectiveBackend(obj serverObj.ServerObj, setting *configure.Setting) string {
 	bg, ok := obj.(serverObj.BackendGetter)
 	if !ok {
 		return ""
@@ -257,7 +258,7 @@ func (t *Template) resolveOutbounds(
 			}
 			c, err := obj.Configuration(serverObj.PriorInfo{
 				Variant: t.Variant, CoreVersion: t.CoreVersion, Tag: tag,
-				PluginPort: info.PluginPort, Backend: resolveEffectiveBackend(obj, setting),
+				PluginPort: info.PluginPort, Backend: EffectiveBackend(obj, setting),
 			})
 			if err != nil {
 				return nil, nil, err
@@ -315,21 +316,23 @@ func ValidateNodeOutbound(obj serverObj.ServerObj) error {
 	variant, version, _ := where.GetV2rayServiceVersion()
 	_, err := obj.Configuration(serverObj.PriorInfo{
 		Variant: variant, CoreVersion: version, Tag: "validation",
-		PluginPort: 1, Backend: resolveEffectiveBackend(obj, configure.GetSettingNotNil()),
+		PluginPort: 1, Backend: EffectiveBackend(obj, configure.GetSettingNotNil()),
 	})
 	return err
 }
 
-func (t *Template) InsertMappingOutbound(o serverObj.ServerObj, inboundPort string, udpSupport bool, pluginPort int, protocol string) (err error) {
+func (t *Template) insertProbeOutbound(ctx context.Context, o serverObj.ServerObj, port, pluginPort int) (err error) {
+	inboundPort := strconv.Itoa(port)
 	if t.CoreVersion == "" {
 		t.Variant, t.CoreVersion, _ = where.GetV2rayServiceVersion()
 	}
 	c, err := o.Configuration(serverObj.PriorInfo{
+		Context:     ctx,
 		Variant:     t.Variant,
 		CoreVersion: t.CoreVersion,
 		Tag:         "outbound" + inboundPort,
 		PluginPort:  pluginPort,
-		Backend:     resolveEffectiveBackend(o, configure.GetSettingNotNil()),
+		Backend:     EffectiveBackend(o, t.Setting),
 	})
 	if err != nil {
 		return err
@@ -337,41 +340,24 @@ func (t *Template) InsertMappingOutbound(o serverObj.ServerObj, inboundPort stri
 	if c.PluginManagerServerLink != "" {
 		t.pluginManagers = append(t.pluginManagers, pluginManagerNode{c.PluginManagerServerLink, pluginPort})
 	}
-	var mark = 0x80
-	t.checkAndSetMark(&c.CoreOutbound, mark)
 	t.Outbounds = append(t.Outbounds, c.CoreOutbound)
 	t.Outbounds = append(t.Outbounds, c.ExtraOutbounds...)
-	iPort, err := strconv.Atoi(inboundPort)
-	if err != nil || iPort <= 0 {
-		return fmt.Errorf("port of inbound must be a positive number with string type")
-	}
-	if protocol == "" {
-		protocol = "socks"
-	}
 	t.Inbounds = append(t.Inbounds, coreObj.Inbound{
-		Port:     iPort,
-		Protocol: protocol,
-		Listen:   "0.0.0.0",
+		Port:     port,
+		Protocol: "socks",
+		Listen:   "127.0.0.1",
 		Sniffing: coreObj.Sniffing{
 			Enabled:      false,
 			DestOverride: []string{"http", "tls"},
 		},
 		Settings: &coreObj.InboundSettings{
 			Auth: "noauth",
-			UDP:  udpSupport,
+			UDP:  false,
 		},
 		Tag: "inbound" + inboundPort,
 	})
-	if t.Routing.DomainStrategy == "" {
-		t.Routing.DomainStrategy = "IPOnDemand"
-	}
-	// Insert at the beginning
-	tmp := make([]coreObj.RoutingRule, 1, len(t.Routing.Rules)+1)
-	tmp[0] = coreObj.RoutingRule{
-		Type:        "field",
-		OutboundTag: "outbound" + inboundPort,
-		InboundTag:  []string{"inbound" + inboundPort},
-	}
-	t.Routing.Rules = append(tmp, t.Routing.Rules...)
-	return
+	t.Routing.Rules = append(t.Routing.Rules, coreObj.RoutingRule{
+		Type: "field", OutboundTag: "outbound" + inboundPort, InboundTag: []string{"inbound" + inboundPort},
+	})
+	return nil
 }

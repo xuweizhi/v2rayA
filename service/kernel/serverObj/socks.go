@@ -1,14 +1,17 @@
 package serverObj
 
 import (
+	"encoding/base64"
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/v2rayA/v2rayA/kernel/coreObj"
 )
 
 func init() {
+	FromLinkRegister("socks", NewSOCKS)
 	FromLinkRegister("socks5", NewSOCKS)
 	EmptyRegister("socks5", func() (ServerObj, error) {
 		return new(SOCKS), nil
@@ -29,6 +32,24 @@ func NewSOCKS(link string) (ServerObj, error) {
 }
 
 func ParseSocksURL(u string) (data *SOCKS, err error) {
+	// Older v2rayN versions encode user:password@host:port as one base64 string.
+	if raw, alias := strings.CutPrefix(u, "socks://"); alias {
+		authority, fragment, hasFragment := strings.Cut(raw, "#")
+		if !strings.Contains(authority, "@") {
+			if decoded, ok := decodeSocksBase64(authority); ok {
+				if at := strings.LastIndex(decoded, "@"); at >= 0 {
+					user, password, ok := strings.Cut(decoded[:at], ":")
+					if !ok {
+						return nil, ErrInvalidParameter
+					}
+					u = "socks5://" + url.UserPassword(user, password).String() + "@" + decoded[at+1:]
+					if hasFragment {
+						u += "#" + fragment
+					}
+				}
+			}
+		}
+	}
 	t, err := url.Parse(u)
 	if err != nil {
 		return nil, ErrInvalidParameter
@@ -40,7 +61,7 @@ func ParseSocksURL(u string) (data *SOCKS, err error) {
 			return nil, ErrInvalidParameter
 		}
 	}
-	if t.Hostname() == "" {
+	if t.Hostname() == "" || (t.Scheme == "socks" && port == 0) {
 		return nil, ErrInvalidParameter
 	}
 	data = &SOCKS{
@@ -53,7 +74,24 @@ func ParseSocksURL(u string) (data *SOCKS, err error) {
 		data.Password, _ = t.User.Password()
 	}
 	switch t.Scheme {
-	case "socks5":
+	case "socks", "socks5":
+		if t.Scheme == "socks" && t.User != nil {
+			if _, plain := t.User.Password(); !plain {
+				raw := t.User.Username()
+				if !strings.Contains(raw, ":") {
+					var ok bool
+					raw, ok = decodeSocksBase64(raw)
+					if !ok {
+						return nil, ErrInvalidParameter
+					}
+				}
+				user, password, found := strings.Cut(raw, ":")
+				if !found {
+					return nil, ErrInvalidParameter
+				}
+				data.Username, data.Password = user, password
+			}
+		}
 		data.Protocol = "socks5"
 		if data.Port == 0 {
 			data.Port = 1080
@@ -62,6 +100,16 @@ func ParseSocksURL(u string) (data *SOCKS, err error) {
 		data.Protocol = t.Scheme
 	}
 	return data, nil
+}
+
+func decodeSocksBase64(s string) (string, bool) {
+	for _, codec := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding, base64.RawStdEncoding, base64.RawURLEncoding} {
+		b, err := codec.DecodeString(s)
+		if err == nil {
+			return string(b), true
+		}
+	}
+	return "", false
 }
 
 func (h *SOCKS) Configuration(info PriorInfo) (c Configuration, err error) {

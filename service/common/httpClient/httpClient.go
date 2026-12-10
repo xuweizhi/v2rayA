@@ -163,7 +163,8 @@ func GetHttpClientsForWebdav(mode configure.WebdavConnectionMode) ([]*http.Clien
 // GetDirectDialer bypasses the system proxy and the active transparent rules.
 func GetDirectDialer() *net.Dialer {
 	d := &net.Dialer{Timeout: 8 * time.Second}
-	if isKernelTransparentOn(configure.GetSettingNotNil()) {
+	setting := configure.GetSettingNotNil()
+	if v2ray.ProcessManager.ServiceRunning() && setting.TransparentType != configure.TransparentTun && isKernelTransparentOn(setting) {
 		d.Control = netTools.DirectSocketControl
 		d.Resolver = newDirectResolver()
 	}
