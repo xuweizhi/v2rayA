@@ -32,6 +32,18 @@ Open **Import** to paste a node list, Clash YAML or SIP008 profile, or select a 
 
 To keep an outbound group in sync with subscriptions, open its settings and enable automatic membership. Select one or more subscriptions, enter a keyword or regular expression for node names, and preview the additions and removals. Once saved, the group updates when a subscription refreshes or you enable or disable a node. If the rule matches no nodes, the group keeps only its previous members that are still enabled. Disabling the last member leaves the group empty.
 
+When a subscription provides a maintenance notice, expand **Provider announcement** in its row. Manual and scheduled subscription refreshes update the message.
+
+### Route traffic from a connection
+
+Open **Tools → Connections** and select **Create routing rule** beside a connection. The editor fills in the exact destination domain or IP. You can narrow the rule to the observed source device, inbound, port or network, choose an outbound, and adjust its priority. To route all traffic from that device, clear the destination and keep the source IP. After saving, use **Detect Rule** on the same row to inspect the match, then open a new connection to verify its actual outbound.
+
+Older versions skipped visual rules whose only condition was TCP or UDP. After upgrading, these rules are marked as previously inactive until you enable them in the editor.
+
+### View hourly traffic
+
+Open the dashboard traffic card, select **Last 24 hours** or **Last 7 days**, and turn on **Record hourly traffic**. The service records upload and download bytes from the main proxy core even when the web interface is closed. Select an hour to see its totals and sampling coverage. Recording is off by default and retains up to seven days of hourly totals.
+
 ## Screenshot
 
 <img src="https://i.loli.net/2020/04/19/gt3NqOMiafYbp7L.png" border="0">
