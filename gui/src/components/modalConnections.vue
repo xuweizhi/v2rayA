@@ -59,7 +59,14 @@
         <b-table-column field="outbound" :label="$t('connections.outbound')" width="150" v-slot="p">
           {{ p.row.outbound }}
         </b-table-column>
-        <b-table-column :label="$t('operations.name')" width="110" v-slot="p">
+        <b-table-column :label="$t('operations.name')" v-slot="p">
+          <div class="conn-actions">
+          <b-button size="is-small" type="is-primary" outlined @click="openRouting(p.row)">
+            {{ $t("connections.route") }}
+          </b-button>
+          <b-button size="is-small" @click="openDetector(p.row)">
+            {{ $t("operations.detectRule") }}
+          </b-button>
           <b-button
             size="is-small"
             type="is-info"
@@ -69,6 +76,7 @@
           >
             {{ $t("connections.createRule") }}
           </b-button>
+          </div>
         </b-table-column>
       </b-table>
     </section>
@@ -136,6 +144,9 @@
 </template>
 
 <script>
+import ModalRoutingRules from "./modalRoutingRules";
+import ModalDetectRule from "./modalDetectRule";
+import { connectionQuery } from "@/assets/js/connectionEndpoint";
 import { handleResponse } from "@/assets/js/utils";
 export default {
   name: "ModalConnections",
@@ -258,29 +269,17 @@ export default {
         });
       }
     },
+    openRouting(row) {
+      this.$buefy.modal.open({ parent: this, component: ModalRoutingRules, hasModalCard: true,
+        props: { connection: connectionQuery(row) } });
+    },
+    openDetector(row) {
+      this.$buefy.modal.open({ parent: this, component: ModalDetectRule, hasModalCard: true,
+        props: { connection: connectionQuery(row) } });
+    },
     destHost(row) {
-      const dest = (row.dest || "")
-        .trim()
-        .replace(/^(tcp|udp):(?:\/\/)?/i, "");
-      if (!dest) return null;
-      try {
-        const parsed = new URL(
-          /^[a-z][a-z\d+.-]*:\/\//i.test(dest) ? dest : `http://${dest}`
-        );
-        const host = parsed.hostname.replace(/\.$/, "");
-        if (
-          !host ||
-          host === "localhost" ||
-          host.includes(":") ||
-          host.startsWith("[") ||
-          /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)
-        ) {
-          return null;
-        }
-        return host;
-      } catch (_) {
-        return null;
-      }
+      const q = connectionQuery(row);
+      return !q.ipBits && q.domain !== "localhost" ? q.domain : "";
     },
     openCreateRule(row) {
       const host = this.destHost(row);
@@ -399,4 +398,5 @@ export default {
     flex-basis: 100%;
   }
 }
+.conn-actions { display: flex; gap: .3rem; flex-wrap: wrap; }
 </style>

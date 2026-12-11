@@ -58,11 +58,14 @@ type Setting struct {
 // RoutingRuleItem is a user-defined routing rule whose outbound can be
 // direct, block, a proxy group or a specific connected node.
 type RoutingRuleItem struct {
-	Outbound string   `json:"outbound"`
-	Domain   []string `json:"domain,omitempty"`
-	IP       []string `json:"ip,omitempty"`
-	Port     string   `json:"port,omitempty"`
-	Network  string   `json:"network,omitempty"`
+	Enabled    *bool    `json:"enabled,omitempty"`
+	Source     []string `json:"source,omitempty"`
+	InboundTag []string `json:"inboundTag,omitempty"`
+	Outbound   string   `json:"outbound"`
+	Domain     []string `json:"domain,omitempty"`
+	IP         []string `json:"ip,omitempty"`
+	Port       string   `json:"port,omitempty"`
+	Network    string   `json:"network,omitempty"`
 }
 
 func NewSetting() (setting *Setting) {

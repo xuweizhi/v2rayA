@@ -277,6 +277,8 @@ func Run() error {
 		auth.DELETE("v2ray", controller.DeleteV2ray)
 		auth.GET("pingLatency", controller.GetPingLatency)
 		auth.GET("detectRule", controller.GetDetectRule)
+		auth.GET("routingRules", controller.GetRoutingRules)
+		auth.PUT("routingRules", controller.PutRoutingRules)
 		auth.GET("connections", controller.GetConnections)
 		auth.GET("httpLatency", controller.GetHttpLatency)
 		auth.POST("httpLatency", controller.GetHttpLatency)

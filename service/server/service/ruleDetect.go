@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,6 +22,8 @@ type RuleHit struct {
 	Port       string   `json:"port,omitempty"`
 	Network    string   `json:"network,omitempty"`
 	InboundTag []string `json:"inboundTag,omitempty"`
+	Source     []string `json:"source,omitempty"`
+	Uncertain  bool     `json:"uncertain,omitempty"`
 	// AssetBased is true when the rule references geosite/geoip assets that
 	// cannot be evaluated locally; the rule may match at runtime.
 	AssetBased bool   `json:"assetBased,omitempty"`
@@ -33,6 +36,8 @@ type DetectRuleResult struct {
 	Port      string    `json:"port"`
 	Network   string    `json:"network"`
 	Inbound   string    `json:"inbound,omitempty"`
+	SourceIP  string    `json:"sourceIP,omitempty"`
+	Uncertain bool      `json:"uncertain,omitempty"`
 	Matched   int       `json:"matched"` // index of the first matched rule, -1 if none
 	Outbound  string    `json:"outbound,omitempty"`
 	Rules     []RuleHit `json:"rules"`
@@ -41,23 +46,31 @@ type DetectRuleResult struct {
 
 // DetectRule evaluates the routing rules of the running template against the
 // given query. A nil template (core not running) returns a descriptive error.
-func DetectRule(domain, port, network, inbound string) (result DetectRuleResult, err error) {
+func DetectRule(domain, port, network, inbound, sourceIP string) (result DetectRuleResult, err error) {
+	if sourceIP != "" && net.ParseIP(sourceIP) == nil {
+		return result, fmt.Errorf("invalid sourceIP %q: expected a single IP address", sourceIP)
+	}
 	tmpl := v2ray.ProcessManager.GetRunningTemplate()
 	if tmpl == nil {
 		return result, fmt.Errorf("v2ray-core is not running")
 	}
-	result = DetectRuleOnTemplate(tmpl, domain, port, network, inbound)
+	result = detectRuleOnTemplate(tmpl, domain, port, network, inbound, sourceIP)
 	return result, nil
 }
 
 // DetectRuleOnTemplate evaluates the routing rules of a template.
 func DetectRuleOnTemplate(tmpl *v2ray.Template, domain, port, network, inbound string) DetectRuleResult {
+	return detectRuleOnTemplate(tmpl, domain, port, network, inbound, "")
+}
+
+func detectRuleOnTemplate(tmpl *v2ray.Template, domain, port, network, inbound, sourceIP string) DetectRuleResult {
 	result := DetectRuleResult{
-		Domain:  domain,
-		Port:    port,
-		Network: network,
-		Inbound: inbound,
-		Matched: -1,
+		Domain:   domain,
+		Port:     port,
+		Network:  network,
+		Inbound:  inbound,
+		SourceIP: sourceIP,
+		Matched:  -1,
 	}
 	// Resolve the domain lazily; only needed for IP rules.
 	var ips []net.IP
@@ -79,148 +92,168 @@ func DetectRuleOnTemplate(tmpl *v2ray.Template, domain, port, network, inbound s
 		}
 		return ips
 	}
-	assetNote := false
-	for i, rule := range tmpl.Routing.Rules {
-		hit := RuleHit{
-			Index:      i,
-			Matched:    false,
-			Outbound:   firstNonEmpty(rule.OutboundTag, rule.BalancerTag),
-			Domains:    rule.Domain,
-			IPs:        rule.IP,
-			Port:       rule.Port,
-			Network:    rule.Network,
-			InboundTag: rule.InboundTag,
-		}
-		if len(rule.Domain) == 0 && len(rule.IP) == 0 && rule.Port == "" && rule.Network == "" && len(rule.InboundTag) == 0 &&
-			len(rule.Protocol) == 0 && len(rule.Source) == 0 && rule.SourcePort == "" && len(rule.User) == 0 {
-			// catch-all rule
-			hit.Matched = true
-			hit.Reason = "catch-all rule"
-		} else {
-			matched, asset, reason := matchRuleConditions(rule, domain, port, network, inbound, resolveIPs)
-			hit.Matched = matched
-			hit.AssetBased = asset
-			hit.Reason = reason
-			if asset {
-				assetNote = true
+	inbounds := []string{inbound}
+	if inbound != "" {
+		for actual, logical := range tmpl.LogicalInboundTags {
+			if logical == inbound {
+				inbounds = append(inbounds, actual)
 			}
 		}
-		result.Rules = append(result.Rules, hit)
-		if hit.Matched && result.Matched < 0 {
-			result.Matched = i
-			result.Outbound = hit.Outbound
-		}
 	}
-	if assetNote {
-		result.AssetNote = "部分规则引用了 geosite/geoip 资源，无法在本地完全判定，实际结果以核心为准。"
+	source := net.ParseIP(sourceIP)
+	for i, rule := range tmpl.Routing.Rules {
+		hit := RuleHit{
+			Index: i, Outbound: firstNonEmpty(rule.OutboundTag, rule.BalancerTag),
+			Domains: rule.Domain, IPs: rule.IP, Source: rule.Source, InboundTag: rule.InboundTag,
+			Port: rule.Port, Network: rule.Network,
+		}
+		hit.Matched, hit.Uncertain, hit.AssetBased, hit.Reason = matchRuleConditions(rule, domain, port, network, inbounds, source, resolveIPs)
+		if hit.AssetBased {
+			result.AssetNote = "部分规则引用了 geosite/geoip 资源，无法在本地完全判定，实际结果以核心为准。"
+		}
+		result.Rules = append(result.Rules, hit)
+		if result.Matched < 0 {
+			if hit.Uncertain {
+				result.Uncertain = true
+			}
+			if hit.Matched {
+				result.Matched = i
+				result.Outbound = hit.Outbound
+			}
+		}
 	}
 	return result
 }
 
-// matchRuleConditions evaluates a single rule. It returns whether the rule
-// matches, whether it relies on geo assets, and a human-readable reason.
-func matchRuleConditions(rule coreObj.RoutingRule, domain, port, network, inbound string, resolveIPs func() []net.IP) (matched, asset bool, reason string) {
-	// Inbound tag
+// A definite mismatch in any field rules out a match even when another
+// field requires information absent from the query.
+func matchRuleConditions(rule coreObj.RoutingRule, domain, port, network string, inbounds []string, source net.IP, resolveIPs func() []net.IP) (matched, uncertain, asset bool, reason string) {
+	var missing []string
 	if len(rule.InboundTag) > 0 {
-		if inbound == "" || !containsStr(rule.InboundTag, inbound) {
-			return false, false, fmt.Sprintf("inboundTag [%v] 不匹配 %q", rule.InboundTag, inbound)
+		if inbounds[0] == "" {
+			missing = append(missing, "inbound")
+		} else if !slices.ContainsFunc(inbounds, func(in string) bool { return slices.Contains(rule.InboundTag, in) }) {
+			return false, false, false, fmt.Sprintf("inboundTag %v 不匹配 %q", rule.InboundTag, inbounds[0])
 		}
 	}
-	// Network
 	if rule.Network != "" {
-		if network == "" || !strings.Contains(strings.ToLower(rule.Network), strings.ToLower(network)) {
-			return false, false, fmt.Sprintf("network %q 不匹配 %q", rule.Network, network)
+		if network == "" {
+			missing = append(missing, "network")
+		} else if !slices.Contains(strings.Split(strings.ToLower(rule.Network), ","), strings.ToLower(network)) {
+			return false, false, false, fmt.Sprintf("network %q 不匹配 %q", rule.Network, network)
 		}
 	}
-	// Port
 	if rule.Port != "" {
-		if port == "" || !portInRange(rule.Port, port) {
-			return false, false, fmt.Sprintf("port %q 不匹配 %q", rule.Port, port)
+		if port == "" {
+			missing = append(missing, "port")
+		} else if !portInRange(rule.Port, port) {
+			return false, false, false, fmt.Sprintf("port %q 不匹配 %q", rule.Port, port)
 		}
 	}
-	// Domain
+	if len(rule.Source) > 0 {
+		if source == nil {
+			missing = append(missing, "sourceIP")
+		} else if hit, unknown := matchIPEntries(rule.Source, []net.IP{source}); !hit {
+			if !unknown {
+				return false, false, false, fmt.Sprintf("source %s 不匹配 %v", source, rule.Source)
+			}
+			asset = true
+		}
+	}
 	if len(rule.Domain) > 0 {
 		if domain == "" {
-			return false, false, "规则要求域名，但查询未提供域名"
-		}
-		dm, dasset := matchDomainEntries(rule.Domain, domain)
-		if !dm {
-			return false, dasset, fmt.Sprintf("域名 %q 不匹配 %v", domain, rule.Domain)
+			missing = append(missing, "domain")
+		} else if net.ParseIP(domain) != nil {
+			return false, false, false, "目标是 IP，无法匹配域名"
+		} else if hit, unknown := matchDomainEntries(rule.Domain, domain); !hit {
+			if !unknown {
+				return false, false, false, fmt.Sprintf("域名 %q 不匹配 %v", domain, rule.Domain)
+			}
+			asset = true
 		}
 	}
-	// IP
 	if len(rule.IP) > 0 {
-		if domain == "" {
-			return false, false, "规则要求 IP，但查询未提供域名"
-		}
-		ips := resolveIPs()
-		if len(ips) == 0 {
-			return false, true, fmt.Sprintf("域名 %q 解析失败，无法判定 IP 规则 %v", domain, rule.IP)
-		}
-		im, iasset := matchIPEntries(rule.IP, ips)
-		if !im {
-			return false, iasset, fmt.Sprintf("IP %v 不匹配 %v", ips, rule.IP)
+		if ips := resolveIPs(); len(ips) == 0 {
+			missing = append(missing, "destination IP")
+		} else if hit, unknown := matchIPEntries(rule.IP, ips); !hit {
+			if !unknown {
+				return false, false, false, fmt.Sprintf("目标 IP %v 不匹配 %v", ips, rule.IP)
+			}
+			asset = true
 		}
 	}
-	// Protocol / Source / SourcePort / User constraints cannot be evaluated from target-only query parameters.
-	if len(rule.Protocol) > 0 || len(rule.Source) > 0 || rule.SourcePort != "" || len(rule.User) > 0 {
-		return false, false, "规则包含 protocol/source/sourcePort/user 条件，无法仅凭目标参数判定"
+	if len(rule.Protocol) > 0 || rule.SourcePort != "" || len(rule.User) > 0 {
+		missing = append(missing, "protocol/sourcePort/user")
 	}
-	return true, false, "所有条件匹配"
+	if asset {
+		missing = append(missing, "geo/ext")
+	}
+	if len(missing) > 0 {
+		return false, true, asset, "待实测：" + strings.Join(missing, ", ")
+	}
+	return true, false, false, "所有条件匹配"
 }
 
-// matchDomainEntries returns whether any domain entry matches, and whether
-// geo assets were referenced during evaluation.
 func matchDomainEntries(entries []string, domain string) (matched, asset bool) {
+	domain = strings.ToLower(domain)
 	for _, e := range entries {
-		switch {
-		case strings.HasPrefix(e, "full:"):
-			if domain == e[5:] {
-				return true, false
-			}
-		case strings.HasPrefix(e, "domain:"):
-			d := e[7:]
-			if domain == d || strings.HasSuffix(domain, "."+d) {
-				return true, false
-			}
-		case strings.HasPrefix(e, "regexp:"):
-			if re, err := regexp.Compile(e[7:]); err == nil && re.MatchString(domain) {
-				return true, false
-			}
-		case strings.HasPrefix(e, "geosite:") || strings.HasPrefix(e, "ext:"):
+		kind, value, hasPrefix := strings.Cut(e, ":")
+		if !hasPrefix {
+			kind = "" // Bare expressions use the core substring matcher.
+		}
+		switch kind {
+		case "full":
+			matched = strings.EqualFold(domain, value)
+		case "domain":
+			d := strings.ToLower(value)
+			matched = domain == d || strings.HasSuffix(domain, "."+d)
+		case "keyword":
+			matched = strings.Contains(domain, strings.ToLower(value))
+		case "dotless":
+			matched, _ = regexp.MatchString("^[^.]*"+value+"[^.]*$", domain)
+		case "regexp":
+			matched, _ = regexp.MatchString(value, domain)
+		case "geosite", "ext", "ext-domain", "ext-site":
 			asset = true
 		default:
-			// bare domain: subdomain match, mirroring xray's default behavior
-			if domain == e || strings.HasSuffix(domain, "."+e) {
-				return true, false
-			}
+			matched = strings.Contains(domain, strings.ToLower(e))
+		}
+		if matched {
+			return true, false
 		}
 	}
 	return false, asset
 }
 
-// matchIPEntries returns whether any IP entry matches one of the resolved
-// addresses, and whether geo assets were referenced.
 func matchIPEntries(entries []string, ips []net.IP) (matched, asset bool) {
+	// The core combines all negated inline CIDRs into a single set before
+	// inverting it. An IP within any of them cannot satisfy that group.
+	inExcluded := make([]bool, len(ips))
+	hasExcluded := false
 	for _, e := range entries {
-		switch {
-		case strings.HasPrefix(e, "geoip:") || strings.HasPrefix(e, "ext:"):
+		value := strings.TrimLeft(e, "!")
+		reverse := (len(e)-len(value))%2 == 1
+		if strings.HasPrefix(value, "geoip:") || strings.HasPrefix(value, "ext:") || strings.HasPrefix(value, "ext-ip:") {
 			asset = true
-		default:
-			if _, ipnet, err := net.ParseCIDR(e); err == nil {
-				for _, ip := range ips {
-					if ipnet.Contains(ip) {
-						return true, false
-					}
+			continue
+		}
+		_, network, _ := net.ParseCIDR(value)
+		address := net.ParseIP(value)
+		if network == nil && address == nil {
+			continue
+		}
+		hasExcluded = hasExcluded || reverse
+		for i, ip := range ips {
+			if (network != nil && network.Contains(ip)) || (address != nil && address.Equal(ip)) {
+				if !reverse {
+					return true, false
 				}
-			} else if parsed := net.ParseIP(e); parsed != nil {
-				for _, ip := range ips {
-					if parsed.Equal(ip) {
-						return true, false
-					}
-				}
+				inExcluded[i] = true
 			}
 		}
+	}
+	if hasExcluded && slices.Contains(inExcluded, false) {
+		return true, false
 	}
 	return false, asset
 }
@@ -245,15 +278,6 @@ func portInRange(spec, port string) bool {
 			continue
 		}
 		if n, err := strconv.Atoi(part); err == nil && n == p {
-			return true
-		}
-	}
-	return false
-}
-
-func containsStr(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
 			return true
 		}
 	}

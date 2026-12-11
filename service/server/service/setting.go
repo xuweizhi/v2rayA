@@ -28,6 +28,22 @@ func GetSetting() *configure.Setting {
 func UpdateSetting(setting *configure.Setting) (err error) {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	if setting == nil {
+		return errors.New("missing settings")
+	}
+	previous := GetSetting()
+	if setting.RoutingRules == nil {
+		setting.RoutingRules = previous.RoutingRules
+	} else if routingRulesRevision(setting.RoutingRules) != routingRulesRevision(previous.RoutingRules) {
+		for _, r := range previous.RoutingRules {
+			if r.Enabled != nil || len(r.Source) > 0 || len(r.InboundTag) > 0 {
+				return ErrRoutingRulesChanged
+			}
+		}
+		if err := configure.ValidateRoutingRules(setting.RoutingRules); err != nil {
+			return err
+		}
+	}
 	if err := setting.Validate(); err != nil {
 		return err
 	}
@@ -40,20 +56,14 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 	if (setting.Transparent == configure.TransparentGfwlist || setting.RulePortMode == configure.GfwlistMode) && !asset.DoesV2rayAssetExist("LoyalsoldierSite.dat") {
 		return fmt.Errorf("cannot find GFWList files. update GFWList and try again")
 	}
-	previous := GetSetting()
-	wasRunning := v2ray.ProcessManager.Running()
 	ipForwardWasOn := ipforward.IsIpForwardOn()
 	defer func() {
 		if err == nil {
 			return
 		}
-		err = errors.Join(err, configure.SetSetting(previous))
 		log.SetLogLevel(previous.LogLevel)
 		if ipforward.IsIpForwardOn() != ipForwardWasOn {
 			err = errors.Join(err, ipforward.WriteIpForward(ipForwardWasOn))
-		}
-		if wasRunning && !v2ray.ProcessManager.Running() {
-			err = errors.Join(err, v2ray.UpdateV2RayConfig())
 		}
 	}()
 	if setting.IpForward != ipforward.IsIpForwardOn() {
@@ -62,18 +72,9 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 			log.Warn("UpdateSetting: %v", e)
 		}
 	}
-	err = configure.SetSetting(setting)
-	if err != nil {
-		return
-	}
 	log.SetLogLevel(setting.LogLevel)
-	// If v2ray is running and has connections, rewrite config and restart connection to make changes to transparent proxy, TCPFastOpen, etc. take effect immediately.
-	css := configure.GetConnectedServers()
-	if v2ray.ProcessManager.Running() && css.Len() > 0 {
-		err = v2ray.UpdateV2RayConfig()
-		if err != nil {
-			return fmt.Errorf("invalid config: %w", err)
-		}
+	if err := persistAndApplySettingLocked(setting, previous); err != nil {
+		return err
 	}
 	if conf.TickerUpdateGFWList != nil {
 		if setting.GFWListAutoUpdateMode == configure.AutoUpdateAtIntervals {
@@ -90,4 +91,23 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 		}
 	}
 	return
+}
+
+// The caller holds membershipMu while publishing or restoring the settings and core.
+func persistAndApplySettingLocked(setting, previous *configure.Setting) (err error) {
+	wasRunning := v2ray.ProcessManager.Running()
+	if err := configure.SetSetting(setting); err != nil {
+		return err
+	}
+	if !wasRunning || configure.GetConnectedServers().Len() == 0 {
+		return nil
+	}
+	if err := v2ray.UpdateV2RayConfig(); err != nil {
+		err = errors.Join(fmt.Errorf("invalid config: %w", err), configure.SetSetting(previous))
+		if !v2ray.ProcessManager.Running() {
+			err = errors.Join(err, v2ray.UpdateV2RayConfig())
+		}
+		return err
+	}
+	return nil
 }

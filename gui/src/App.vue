@@ -36,7 +36,7 @@
             ></i>
           </button>
         </b-navbar-item>
-        <b-navbar-item tag="div">
+        <b-navbar-item tag="div" class="navbar-group">
           <OutboundGroupPanel
             :outbounds="outbounds"
             :current-outbound="activeOutbound"
@@ -1307,10 +1307,29 @@ html {
   .app-navbar .navbar-brand > .navbar-item {
     align-items: center;
     display: flex;
+    min-width: 0;
   }
 
   .app-navbar .navbar-burger {
     display: block;
+    flex: 0 0 3rem;
+    height: 3.25rem;
+  }
+
+  .app-navbar .navbar-brand > .navbar-group {
+    flex: 1 1 auto;
+  }
+
+  .app-navbar .ogp-wrapper,
+  .app-navbar .ogp-trigger {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .app-navbar .ogp-trigger span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .app-navbar .navbar-menu,

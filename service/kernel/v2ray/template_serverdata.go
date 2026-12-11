@@ -118,7 +118,9 @@ func (sd *ServerData) registerReferencedEmptyGroups(setting *configure.Setting) 
 	}
 	if setting != nil {
 		for _, r := range setting.RoutingRules {
-			sd.registerEmptyAutoGroup(r.Outbound)
+			if r.Active() {
+				sd.registerEmptyAutoGroup(r.Outbound)
+			}
 		}
 	}
 	for _, ci := range configure.GetCustomInbounds() {

@@ -14,6 +14,7 @@ func GetDetectRule(ctx *gin.Context) {
 		ctx.Query("port"),
 		ctx.Query("network"),
 		ctx.Query("inbound"),
+		ctx.Query("sourceIP"),
 	)
 	if err != nil {
 		common.ResponseError(ctx, logError(err))

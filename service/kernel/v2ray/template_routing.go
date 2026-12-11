@@ -158,7 +158,7 @@ func (t *Template) PrependCustomRoutingRules() {
 			log.Warn("custom routing rule #%d dropped: empty outbound", i+1)
 			continue
 		}
-		if len(r.Domain) == 0 && len(r.IP) == 0 && r.Port == "" {
+		if !r.Active() {
 			continue
 		}
 		isBalancer := false
@@ -180,7 +180,8 @@ func (t *Template) PrependCustomRoutingRules() {
 		}
 		rule := coreObj.RoutingRule{
 			Type:        "field",
-			InboundTag:  nil,
+			InboundTag:  append([]string(nil), r.InboundTag...),
+			Source:      append([]string(nil), r.Source...),
 			Domain:      deepcopy.Copy(r.Domain).([]string),
 			IP:          deepcopy.Copy(r.IP).([]string),
 			Port:        r.Port,

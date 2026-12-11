@@ -50,6 +50,7 @@ func (t *Template) setDualStack() {
 	)
 	v6Supported := isIPv6Supported()
 	tagMap := make(map[string]struct{})
+	t.LogicalInboundTags = make(map[string]string)
 	inbounds6 := deepcopy.Copy(t.Inbounds).([]coreObj.Inbound)
 
 	// Add ::1 twins for every inbound that listens on a 127.x loopback address
@@ -82,6 +83,10 @@ func (t *Template) setDualStack() {
 			tagMap[tag] = struct{}{}
 			t.Inbounds[i].Tag += tag4Suffix
 			inbounds6[i].Tag += tag6Suffix
+			t.LogicalInboundTags[t.Inbounds[i].Tag] = tag
+			if v6Supported {
+				t.LogicalInboundTags[inbounds6[i].Tag] = tag
+			}
 		}
 	}
 

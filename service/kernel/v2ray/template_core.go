@@ -36,21 +36,22 @@ type Template struct {
 	// DnsModuleConfig 是新 DNS 模块的配置，由 v2raya-core 启动时解析并启动 DNS 监听器。
 	DnsModuleConfig json.RawMessage `json:"dns_module,omitempty"`
 
-	Variant           where.Variant      `json:"-"`
-	CoreVersion       string             `json:"-"`
-	OutboundTags      []string           `json:"-"`
-	ApiCloses         []func()           `json:"-"`
-	ApiPort           int                `json:"-"`
-	Setting           *configure.Setting `json:"-"`
-	ProbePorts        map[string]int     `json:"-"`
-	ProbePaths        map[string]string  `json:"-"`
-	pluginManagers    []pluginManagerNode
-	outboundNames     []string
-	defaultProxyTag   string
-	internalRoutes    []coreObj.RoutingRule
-	probeReservations []net.Listener
-	serverInfoMap     map[string]*serverInfo `json:"-"` // outbound tag -> server info
-	closeOnce         sync.Once
+	Variant            where.Variant      `json:"-"`
+	CoreVersion        string             `json:"-"`
+	OutboundTags       []string           `json:"-"`
+	ApiCloses          []func()           `json:"-"`
+	ApiPort            int                `json:"-"`
+	Setting            *configure.Setting `json:"-"`
+	ProbePorts         map[string]int     `json:"-"`
+	ProbePaths         map[string]string  `json:"-"`
+	pluginManagers     []pluginManagerNode
+	outboundNames      []string
+	defaultProxyTag    string
+	LogicalInboundTags map[string]string `json:"-"` // emitted IP-family tags to configured names
+	internalRoutes     []coreObj.RoutingRule
+	probeReservations  []net.Listener
+	serverInfoMap      map[string]*serverInfo `json:"-"` // outbound tag -> server info
+	closeOnce          sync.Once
 }
 
 func (t *Template) Close() error {
@@ -165,8 +166,6 @@ func NewTemplate(serverInfos []serverInfo, setting *configure.Setting) (t *Templ
 	}
 	// 路由域名匹配器
 	t.Routing.DomainMatcher = "mph"
-	// user-defined routing rules take precedence over the auto-generated ones
-	t.PrependCustomRoutingRules()
 	//rule port routing
 	if err = t.setRulePortRouting(); err != nil {
 		return nil, err
@@ -179,6 +178,8 @@ func NewTemplate(serverInfos []serverInfo, setting *configure.Setting) (t *Templ
 	}
 	//set vmess inbound routing
 	t.setVmessInboundRouting()
+	// Apply explicit user inbounds after the generated rule-port inheritance.
+	t.PrependCustomRoutingRules()
 	// set api
 	if t.API == nil {
 		if _, err = t.SetAPI(serverData); err != nil {

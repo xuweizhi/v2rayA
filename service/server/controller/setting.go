@@ -54,7 +54,7 @@ func PutSetting(ctx *gin.Context) {
 	}
 	err = service.UpdateSetting(&data)
 	if err != nil {
-		common.ResponseError(ctx, logError(err))
+		routingSettingsError(ctx, err)
 		return
 	}
 	common.ResponseSuccess(ctx, nil)
