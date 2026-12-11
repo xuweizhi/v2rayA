@@ -33,6 +33,9 @@ func TestVisualRoutingRuleCompatibility(t *testing.T) {
 		{"inboundTag", RoutingRuleItem{Outbound: "block", InboundTag: []string{" tv "}}},
 		{"ip", RoutingRuleItem{Outbound: "block", IP: []string{"2001:db8::/150"}}},
 		{"domain", RoutingRuleItem{Outbound: "block", Domain: []string{"regexp:["}}},
+		{"domain", RoutingRuleItem{Outbound: "block", Domain: []string{"ext-site:example.dat:cn@@"}}},
+		{"domain", RoutingRuleItem{Outbound: "block", Domain: []string{"geosite:@ads"}}},
+		{"ip", RoutingRuleItem{Outbound: "block", IP: []string{"ext-ip:example.dat:!"}}},
 		{"port", RoutingRuleItem{Outbound: "block", Port: "8443-443"}},
 		{"network", RoutingRuleItem{Outbound: "block", Network: "t"}},
 	} {

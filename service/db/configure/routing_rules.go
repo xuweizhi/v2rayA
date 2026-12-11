@@ -49,9 +49,9 @@ func validRoutingPort(port string) bool {
 	return true
 }
 
-func validAssetValue(value string) bool {
-	file, code, ok := strings.Cut(value, ":")
-	return ok && file != "" && code != ""
+func validGeoSiteCode(value string) bool {
+	code, _, _ := strings.Cut(value, "@")
+	return code != "" && !strings.HasSuffix(value, "@") && !strings.Contains(value, "@@")
 }
 
 func validRoutingIP(value string) bool {
@@ -61,7 +61,8 @@ func validRoutingIP(value string) bool {
 	case "geoip":
 		return strings.TrimLeft(argument, "!") != ""
 	case "ext", "ext-ip":
-		return validAssetValue(argument)
+		file, code, _ := strings.Cut(argument, ":")
+		return file != "" && strings.TrimLeft(code, "!") != ""
 	}
 	return validRoutingAddress(value)
 }
@@ -81,10 +82,13 @@ func validRoutingDomain(value string) bool {
 	case "dotless":
 		_, err := regexp.Compile(argument)
 		return err == nil && !strings.Contains(argument, ".")
-	case "full", "domain", "keyword", "geosite":
+	case "full", "domain", "keyword":
 		return argument != ""
+	case "geosite":
+		return validGeoSiteCode(argument)
 	case "ext", "ext-domain", "ext-site":
-		return validAssetValue(argument)
+		file, code, _ := strings.Cut(argument, ":")
+		return file != "" && validGeoSiteCode(code)
 	}
 	// A bare value is a substring expression in Xray.
 	return true

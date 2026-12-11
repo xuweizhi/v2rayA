@@ -94,7 +94,7 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 }
 
 // The caller holds membershipMu while publishing or restoring the settings and core.
-func persistAndApplySettingLocked(setting, previous *configure.Setting) (err error) {
+func persistAndApplySettingLocked(setting, previous *configure.Setting) error {
 	wasRunning := v2ray.ProcessManager.Running()
 	if err := configure.SetSetting(setting); err != nil {
 		return err
