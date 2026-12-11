@@ -10,6 +10,14 @@
       ></button>
     </header>
     <section class="modal-card-body">
+      <div class="traffic-views" role="group" :aria-label="$t('traffic.title')">
+        <b-button v-for="view in ['live','24h','7d']" :key="view" size="is-small"
+          :type="range === view ? 'is-primary' : ''" :aria-pressed="range === view" @click="range = view">
+          {{ $t("traffic.range_" + view) }}
+        </b-button>
+      </div>
+      <TrafficHistory v-if="range !== 'live'" :range="range" :format-bytes="formatBytes" />
+      <template v-else>
       <div class="traffic-summary">
         <div class="traffic-summary-card is-upload">
           <div class="traffic-summary-row traffic-summary-labels">
@@ -54,6 +62,7 @@
         <TrafficChart :samples="traffic.samples" />
       </div>
       <p class="traffic-note">{{ $t("traffic.note") }}</p>
+      </template>
     </section>
     <footer class="modal-card-foot flex-end">
       <b-button @click="$parent.close()">{{ $t("operations.close") }}</b-button>
@@ -64,9 +73,12 @@
 <script>
 import TrafficChart from "@/components/trafficChart";
 
+import TrafficHistory from "./trafficHistory";
+
 export default {
   name: "ModalTraffic",
-  components: { TrafficChart },
+  components: { TrafficChart, TrafficHistory },
+  data: () => ({range: "live"}),
   props: {
     traffic: {
       type: Object,
@@ -101,6 +113,8 @@ export default {
   width: min(860px, calc(100vw - 2rem));
   margin: auto;
 }
+
+.traffic-views { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
 
 .modal-card-body {
   overflow-x: hidden;

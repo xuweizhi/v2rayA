@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/v2rayA/v2rayA/conf"
+	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/coreObj"
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
@@ -357,6 +358,13 @@ func TestDownloadWebdavBackupPermissionsAndRestoreCleanup(t *testing.T) {
 
 func TestRestoreFromBackupResolvesExecutableBeforeMarkerAndCleansMarkerOnExecFail(t *testing.T) {
 	resetReviewDB(t)
+	if err := db.TrafficHistory.Start(db.GetDB()); err != nil {
+		t.Fatal(err)
+	}
+	defer db.TrafficHistory.Stop()
+	if err := db.TrafficHistory.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(backupDir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -423,6 +431,10 @@ func TestRestoreFromBackupResolvesExecutableBeforeMarkerAndCleansMarkerOnExecFai
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatal("marker file was not removed after exec failure")
+	}
+	window, err := db.TrafficHistory.Window(time.Now(), 24)
+	if err != nil || !window.Enabled {
+		t.Fatalf("failed re-exec lost history recorder: enabled=%v err=%v", window.Enabled, err)
 	}
 }
 

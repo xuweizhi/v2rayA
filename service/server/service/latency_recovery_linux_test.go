@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/v2rayA/v2rayA/conf"
+	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
@@ -55,6 +56,18 @@ func TestIndependentLatencyCore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	check(db.TrafficHistory.Start(db.GetDB()))
+	defer db.TrafficHistory.Stop()
+	check(db.TrafficHistory.SetEnabled(true))
+	observed := func() (window db.TrafficWindow, ms int64) {
+		window, err := db.TrafficHistory.Window(time.Now(), 24)
+		check(err)
+		for _, b := range window.Buckets {
+			ms += b.ObservedMs
+		}
+		return
+	}
+
 	tcpPort := func() int {
 		l, err := net.Listen("tcp4", "127.0.0.1:0")
 		check(err)
@@ -271,6 +284,10 @@ esac
 	if v2ray.ProcessManager.Running() {
 		t.Fatal("test started the main proxy")
 	}
+	if window, ms := observed(); ms != 0 || window.UploadBytes != 0 || window.DownloadBytes != 0 {
+		t.Fatalf("standalone latency process contributed history: %+v", window)
+	}
+
 	port := tcpPort()
 	check(configure.SetPorts(&configure.Ports{Socks5: port}))
 	mainNode := *nodes[0]
@@ -328,6 +345,31 @@ esac
 		}
 	}
 	echoByte(1)
+	// Let the production sampler see its first full interval, then send one
+	// more request. No Web/API feed clients are connected during this test.
+	deadline = time.Now().Add(7 * time.Second)
+	for {
+		_, ms := observed()
+		if ms > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("main core did not start its history sampler")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	echoByte(1)
+	for {
+		window, _ := observed()
+		if window.UploadBytes > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("main traffic missing from hourly history")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
 	measure()
 	echoByte(2)
 	before := configure.GetServers()[0].Latency

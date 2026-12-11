@@ -205,7 +205,7 @@ func Open() error {
 const databaseEmpty = `NOT (
 	EXISTS (SELECT 1 FROM system_config) OR EXISTS (SELECT 1 FROM accounts) OR
 	EXISTS (SELECT 1 FROM servers) OR EXISTS (SELECT 1 FROM subscriptions) OR
-	EXISTS (SELECT 1 FROM outbound_names))`
+	EXISTS (SELECT 1 FROM outbound_names) OR EXISTS (SELECT 1 FROM traffic_hourly))`
 
 // IsEmpty includes schema-only databases left behind by an interrupted first run.
 func IsEmpty() (bool, error) {
@@ -240,6 +240,9 @@ func InitDefaultsIfEmpty(setting, ports any) (bool, error) {
 func Close() error {
 	dbMu.Lock()
 	defer dbMu.Unlock()
+	if err := TrafficHistory.Stop(); err != nil {
+		return fmt.Errorf("flushing traffic history: %w", err)
+	}
 	var err error
 	if sqlDB != nil {
 		err = sqlDB.Close()

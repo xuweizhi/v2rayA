@@ -185,7 +185,7 @@ func hasMigrationData(tx *sql.Tx) (bool, error) {
 			return false, err
 		}
 		switch table {
-		case "system_config", "servers", "subscriptions", "accounts", "outbound_names", "outbound_settings", "outbound_connections":
+		case "system_config", "servers", "subscriptions", "accounts", "outbound_names", "traffic_hourly", "outbound_settings", "outbound_connections":
 			tables = append(tables, table)
 		default:
 			rows.Close()
@@ -249,7 +249,7 @@ func publishMigration(stage, path string) error {
 	}
 	// hasMigrationData verified these tables are empty. Recreate the current
 	// schema so an abandoned older schema does not lose fork-specific columns.
-	applicationTables := []string{"system_config", "servers", "subscriptions", "accounts", "outbound_names"}
+	applicationTables := []string{"system_config", "servers", "subscriptions", "accounts", "outbound_names", "traffic_hourly"}
 	for _, table := range append([]string{"outbound_connections", "outbound_settings"}, applicationTables...) {
 		if _, err := tx.Exec("DROP TABLE IF EXISTS main." + table); err != nil {
 			return err

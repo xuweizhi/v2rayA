@@ -370,6 +370,9 @@ func (m *CoreProcessManager) Start(t *Template) error {
 		m.stop(true)
 		return err
 	}
+	if m == &ProcessManager && t.ApiPort > 0 {
+		t.ApiCloses = append(t.ApiCloses, TrafficProducer(t.ApiPort))
+	}
 	configure.SetRunning(true)
 	_ = configure.SetLastKernelExitStatus(configure.LastKernelExitRunning)
 	ApiFeed.ProductMessage("running_state", map[string]interface{}{"running": true, "networkPaused": false})

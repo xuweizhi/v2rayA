@@ -13,6 +13,7 @@ import (
 	"github.com/v2fly/v2ray-core/v5/app/observatory"
 	pb "github.com/v2fly/v2ray-core/v5/app/observatory/command"
 	statspb "github.com/v2fly/v2ray-core/v5/app/stats/command"
+	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 	"google.golang.org/grpc"
@@ -101,8 +102,8 @@ func trafficMessage(previous, current TrafficTotals, elapsed time.Duration) Traf
 	return msg
 }
 
-func getTrafficTotals(conn *grpc.ClientConn) (TrafficTotals, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), ApiFeedInterval)
+func getTrafficTotals(parent context.Context, conn *grpc.ClientConn) (TrafficTotals, error) {
+	ctx, cancel := context.WithTimeout(parent, ApiFeedInterval)
 	defer cancel()
 	resp, err := statspb.NewStatsServiceClient(conn).QueryStats(ctx, &statspb.QueryStatsRequest{
 		Pattern: "inbound>>>",
@@ -118,9 +119,11 @@ func getTrafficTotals(conn *grpc.ClientConn) (TrafficTotals, error) {
 // existing v2ray protobuf client can be used without coupling the service to
 // the embedded Xray module.
 func TrafficProducer(apiPort int) (closeFunc func()) {
-	closed := make(chan struct{})
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
 	var closeOnce sync.Once
 	go func() {
+		defer close(done)
 		const product = "traffic"
 		var conn *grpc.ClientConn
 		defer func() {
@@ -135,23 +138,14 @@ func TrafficProducer(apiPort int) (closeFunc func()) {
 		for {
 			timer := time.NewTimer(ApiFeedInterval)
 			select {
-			case <-closed:
+			case <-ctx.Done():
 				timer.Stop()
 				return
 			case <-timer.C:
 			}
 
-			if ProcessManager.Process() == nil {
-				hasPrevious = false
-				if conn != nil {
-					_ = conn.Close()
-					conn = nil
-				}
-				continue
-			}
-
 			if conn == nil {
-				ctx, cancel := context.WithTimeout(context.Background(), ApiFeedInterval)
+				ctx, cancel := context.WithTimeout(ctx, ApiFeedInterval)
 				newConn, err := grpc.DialContext(
 					ctx,
 					net.JoinHostPort("127.0.0.1", strconv.Itoa(apiPort)),
@@ -165,7 +159,7 @@ func TrafficProducer(apiPort int) (closeFunc func()) {
 				conn = newConn
 			}
 
-			current, err := getTrafficTotals(conn)
+			current, err := getTrafficTotals(ctx, conn)
 			if err != nil {
 				if status.Code(err) == codes.Unavailable {
 					_ = conn.Close()
@@ -178,6 +172,9 @@ func TrafficProducer(apiPort int) (closeFunc func()) {
 			now := time.Now()
 			if hasPrevious {
 				ApiFeed.ProductMessage(product, trafficMessage(previous, current, now.Sub(previousAt)))
+				if current.Uplink >= previous.Uplink && current.Downlink >= previous.Downlink {
+					db.TrafficHistory.Record(previousAt, now, current.Uplink-previous.Uplink, current.Downlink-previous.Downlink)
+				}
 			} else {
 				ApiFeed.ProductMessage(product, TrafficMessage{UpTotal: current.Uplink, DownTotal: current.Downlink})
 			}
@@ -188,7 +185,8 @@ func TrafficProducer(apiPort int) (closeFunc func()) {
 	}()
 	return func() {
 		closeOnce.Do(func() {
-			close(closed)
+			stop()
+			<-done
 		})
 	}
 }

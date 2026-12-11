@@ -59,3 +59,35 @@ func TestConcurrentMigrationPublication(t *testing.T) {
 		published.Close()
 	}
 }
+
+func TestMigrationKeepsExistingTrafficHistory(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "v2raya.db")
+	stage := filepath.Join(dir, "incoming.db")
+	existing, err := createSQLiteDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer existing.Close()
+	incoming, err := createSQLiteDB(stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer incoming.Close()
+	if _, err := existing.Exec("INSERT INTO traffic_hourly VALUES(3600,17,34,1000)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := incoming.Exec("INSERT INTO system_config VALUES('incoming','true')"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := sqliteHoldsData(path); err != nil || !ok {
+		t.Fatalf("history-only database reported empty: %v", err)
+	}
+	if err := publishMigration(stage, path); err != nil {
+		t.Fatal(err)
+	}
+	var up, configs int
+	if err := existing.QueryRow("SELECT upload_bytes,(SELECT count(*) FROM system_config) FROM traffic_hourly WHERE hour_start=3600").Scan(&up, &configs); err != nil || up != 17 || configs != 0 {
+		t.Fatalf("migration overwrote existing history: up=%d, configs=%d: %v", up, configs, err)
+	}
+}

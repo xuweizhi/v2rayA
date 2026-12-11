@@ -136,6 +136,5 @@ func (t *Template) SetAPI(serverData *ServerData) (port int, err error) {
 		OutboundTag: "api-out",
 	})
 	t.ApiPort = port
-	t.ApiCloses = append(t.ApiCloses, TrafficProducer(port))
 	return port, nil
 }

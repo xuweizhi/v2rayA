@@ -398,6 +398,7 @@ func RestoreFromBackup(source, name string) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		err := previous.WaitUntilExit(ctx)
 		cancel()
+		restartHistory := err == nil && db.TrafficHistory.Running()
 		if err == nil {
 			err = db.Close()
 		}
@@ -407,6 +408,9 @@ func RestoreFromBackup(source, name string) error {
 		if err != nil {
 			restoreMu.Lock()
 			defer restoreMu.Unlock()
+			if restartHistory {
+				err = errors.Join(err, db.TrafficHistory.Start(db.GetDB()))
+			}
 			err = errors.Join(err, os.Remove(staging), os.Remove(marker))
 			if previous != nil {
 				err = errors.Join(err, v2ray.UpdateV2RayConfig())

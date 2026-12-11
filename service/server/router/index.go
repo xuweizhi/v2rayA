@@ -280,6 +280,8 @@ func Run() error {
 		auth.GET("routingRules", controller.GetRoutingRules)
 		auth.PUT("routingRules", controller.PutRoutingRules)
 		auth.GET("connections", controller.GetConnections)
+		auth.GET("trafficHistory", controller.GetTrafficHistory)
+		auth.PUT("trafficHistory/settings", controller.PutTrafficHistorySettings)
 		auth.GET("httpLatency", controller.GetHttpLatency)
 		auth.POST("httpLatency", controller.GetHttpLatency)
 		auth.GET("sharingAddress", controller.GetSharingAddress)

@@ -16,6 +16,9 @@ import (
 )
 
 func run() (err error) {
+	if err := db.TrafficHistory.Start(db.GetDB()); err != nil {
+		log.Warn("traffic history unavailable: %v", err)
+	}
 	// Check the last kernel exit status to decide startup behavior.
 	lastExit := configure.GetLastKernelExitStatus()
 	shouldStart := configure.GetRunning()
@@ -76,6 +79,8 @@ func run() (err error) {
 	service.StopLatencyTests()
 	v2ray.ProcessManager.CheckAndStopTransparentProxy(nil)
 	v2ray.ProcessManager.Stop(false)
-	_ = db.Close()
+	if closeErr := db.Close(); closeErr != nil {
+		log.Warn("closing database: %v", closeErr)
+	}
 	return err
 }

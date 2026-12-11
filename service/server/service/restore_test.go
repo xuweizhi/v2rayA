@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/v2rayA/v2rayA/db"
 )
@@ -227,6 +228,56 @@ func TestRestoreAcrossOutboundSchemas(t *testing.T) {
 			}
 			if _, err := restored.Exec("PRAGMA foreign_keys=ON; DELETE FROM servers WHERE id=7"); err != nil {
 				t.Fatalf("stale foreign key: %v", err)
+			}
+		})
+	}
+}
+
+func TestRestoreTrafficHistoryAcrossSchemas(t *testing.T) {
+	for _, old := range []bool{true, false} {
+		t.Run(map[bool]string{true: "old", false: "current"}[old], func(t *testing.T) {
+			dir := t.TempDir()
+			source, err := db.OpenStandalone(filepath.Join(dir, "source.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer source.Close()
+			if err := db.InitSchema(source); err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now()
+			if old {
+				_, err = source.Exec("DROP TABLE traffic_hourly")
+			} else {
+				_, err = source.Exec("INSERT INTO traffic_hourly VALUES(?,125,950,1000)", now.UTC().Truncate(time.Hour).Unix())
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := source.Exec("VACUUM INTO ?", stageRestore(t, dir)); err != nil {
+				t.Fatal(err)
+			}
+			if err := applyPendingRestore(dir); err != nil {
+				t.Fatal(err)
+			}
+			restored, err := db.OpenStandalone(filepath.Join(dir, "v2raya.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer restored.Close()
+			if err := db.InitSchema(restored); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.TrafficHistory.Start(restored); err != nil {
+				t.Fatal(err)
+			}
+			defer db.TrafficHistory.Stop()
+			w, err := db.TrafficHistory.Window(now, 24)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if old && (w.UploadBytes != 0 || w.DownloadBytes != 0) || !old && (w.UploadBytes != 125 || w.DownloadBytes != 950) {
+				t.Fatalf("restored history: %+v", w)
 			}
 		})
 	}
