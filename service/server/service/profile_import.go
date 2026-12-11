@@ -33,10 +33,11 @@ func (r *ImportResult) skip(reason string) {
 }
 
 type parsedProfile struct {
-	nodes   []serverObj.ServerObj
-	status  string
-	nodeDNS []string
-	report  ImportResult
+	nodes           []serverObj.ServerObj
+	status          string
+	nodeDNS         []string
+	report          ImportResult
+	rawAnnouncement *string
 }
 
 func decodeProfileText(raw string) string {
@@ -83,7 +84,16 @@ func parseProfile(raw string) (p parsedProfile, err error) {
 	default:
 		for i, line := range strings.Split(raw, "\n") {
 			line = strings.TrimSpace(line)
-			if line == "" || strings.HasPrefix(line, "#") {
+			if line == "" {
+				continue
+			}
+			if strings.HasPrefix(line, "#") {
+				if p.rawAnnouncement == nil {
+					key, value, found := strings.Cut(line, ":")
+					if found && strings.EqualFold(key, "#announce") {
+						p.rawAnnouncement = &value
+					}
+				}
 				continue
 			}
 			if value, ok := strings.CutPrefix(line, "STATUS="); ok {

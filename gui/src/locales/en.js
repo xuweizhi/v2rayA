@@ -85,6 +85,7 @@ export default {
     nodeDNS: "Custom node DNS",
     nodeDNSHelp: "One per line. Leave empty for provider DNS. Resolvers are tried in order and only match this subscription’s node hostnames. TinyTun mode is not supported; use redirect/tproxy.",
     providerDNS: "Provider DNS",
+    announcement: "Provider announcement",
     host: "Host",
     remarks: "Remarks",
     timeLastUpdate: "Datetime of Last Update",

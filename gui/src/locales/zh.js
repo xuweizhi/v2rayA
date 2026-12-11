@@ -85,6 +85,7 @@ export default {
     nodeDNS: "自定义节点 DNS",
     nodeDNSHelp: "每行一个。留空使用订阅提供的 DNS，按顺序失败切换；仅影响本订阅的节点域名。 TinyTun 模式暂不支持；启用前请切换为 redirect/tproxy。",
     providerDNS: "订阅提供的 DNS",
+    announcement: "服务商公告",
     host: "域名",
     remarks: "别名",
     timeLastUpdate: "上次更新时间",

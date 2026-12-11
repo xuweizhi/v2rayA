@@ -101,6 +101,7 @@ func ImportProfile(req ImportRequest) (ImportResult, error) {
 		servers[i] = configure.ServerRaw{ServerObj: node}
 	}
 	extra.Upload = result.traffic.Upload
+	extra.Announce = result.announce
 	extra.Download = result.traffic.Download
 	extra.Total = result.traffic.Total
 	if !result.traffic.Expire.IsZero() {

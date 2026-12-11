@@ -47,6 +47,8 @@ type SubscriptionExtra struct {
 	UpdateIntervalHour int `json:"updateIntervalHour,omitempty"`
 	// LastUpdateTime is the unix timestamp of the last successful update.
 	LastUpdateTime int64 `json:"lastUpdateTime,omitempty"`
+	// Announce is the plain-text announcement from the last successful provider update.
+	Announce string `json:"announce,omitempty"`
 	// DisabledTags are node names that the user disabled.
 	DisabledTags []string `json:"disabledTags,omitempty"`
 	// RemovedTags are node names deleted by the user; they stay removed

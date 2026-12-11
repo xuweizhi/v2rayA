@@ -145,11 +145,12 @@ func parseSubscriptionUserInfo(str string) SubscriptionUserInfo {
 
 // subscriptionFetchResult is the parsed result of fetching a subscription.
 type subscriptionFetchResult struct {
-	report  ImportResult
-	infos   []serverObj.ServerObj
-	status  string
-	traffic SubscriptionUserInfo
-	nodeDNS []string
+	report   ImportResult
+	infos    []serverObj.ServerObj
+	status   string
+	traffic  SubscriptionUserInfo
+	nodeDNS  []string
+	announce string
 }
 
 // ResolveSubscriptionWithClient downloads and parses a subscription. The
@@ -244,7 +245,10 @@ func ResolveSubscriptionWithClient(source string, client *http.Client, password 
 	} else {
 		status = sui.String()
 	}
-	return subscriptionFetchResult{infos: infos, status: status, traffic: sui, nodeDNS: profile.nodeDNS, report: profile.report}, nil
+	return subscriptionFetchResult{
+		infos: infos, status: status, traffic: sui, nodeDNS: profile.nodeDNS, report: profile.report,
+		announce: subscriptionAnnouncement(res.Header, profile.rawAnnouncement, extra.Announce),
+	}, nil
 }
 
 // subscriptionDownloadClients returns the HTTP clients to try in order,
@@ -650,6 +654,7 @@ func updateSubscription(index int, disconnectIfNecessary bool, scheduledID int64
 	subscriptions[index].Status = string(touch.NewUpdateStatus())
 	subscriptions[index].Info = status
 	subscriptions[index].Extra.LastUpdateTime = time.Now().Unix()
+	subscriptions[index].Extra.Announce = result.announce
 	dnsChanged := strings.Join(subscriptions[index].Extra.ProviderNodeDNS, "\n") != strings.Join(result.nodeDNS, "\n")
 	subscriptions[index].Extra.ProviderNodeDNS = result.nodeDNS
 	subscriptions[index].Extra.Upload = result.traffic.Upload
@@ -715,6 +720,10 @@ func ModifySubscriptionRemark(subscription touch.Subscription) error {
 	updated := *previous
 
 	// Provider and telemetry data come from subscription downloads, never from the editor.
+	subscription.Extra.Announce = previous.Extra.Announce
+	if addr != previous.Address {
+		subscription.Extra.Announce = ""
+	}
 	subscription.Extra.ProviderNodeDNS = previous.Extra.ProviderNodeDNS
 	subscription.Extra.LastUpdateTime = previous.Extra.LastUpdateTime
 	subscription.Extra.Upload = previous.Extra.Upload

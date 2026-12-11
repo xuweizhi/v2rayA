@@ -397,6 +397,11 @@
                 sortable
               >
                 {{ props.row.remarks }}
+                <details v-if="props.row.extra && props.row.extra.announce"
+                  :key="props.row.address" class="subscription-announcement" @click.stop>
+                  <summary>{{ $t("subscription.announcement") }}</summary>
+                  <p>{{ props.row.extra.announce }}</p>
+                </details>
               </b-table-column>
               <b-table-column
                 v-slot="props"
@@ -3092,6 +3097,20 @@ td {
 
 .ping-latency {
   font-size: 0.85em;
+}
+
+.subscription-announcement {
+  max-width: 36ch;
+  font-size: 0.875rem;
+  summary {
+    color: var(--va-primary);
+    cursor: pointer;
+  }
+  p {
+    margin-top: 0.35rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
 
 .traffic-column {
