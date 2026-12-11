@@ -187,7 +187,7 @@ export default {
     conflict: "Rules changed in another session. Reload to keep the connection draft and replace other local edits with the latest rules.",
     ips: "IP addresses and ranges (one per line)",
     title: "Routing Rules",
-    note: "Rules are matched before the auto-generated ones. Outbound can be direct/block/proxy or any connected node/group.",
+    note: "Rules in this list are checked from top to bottom. The first match sends the connection to the selected outbound group, direct, or block.",
     domains: "Domains (one per line)",
     domainPlaceholder: "domain:example.com\ngeosite:google\nwww.foo.com",
   },

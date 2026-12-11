@@ -187,7 +187,7 @@ export default {
     conflict: "另一页面已更新规则。重新载入会保留本连接的草稿，其他本页编辑将被最新规则替换。",
     ips: "IP 地址和网段（每行一个）",
     title: "路由规则",
-    note: "自定义规则优先于自动生成的规则。出站可选 直连/拦截/代理 或任意已连接节点/分组。",
+    note: "列表中的规则从上往下匹配。首条命中的规则决定此连接走哪个出站组、直连或拦截。",
     domains: "域名（每行一个）",
     domainPlaceholder: "domain:example.com\ngeosite:google\nwww.foo.com",
   },
