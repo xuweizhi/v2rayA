@@ -302,6 +302,8 @@ export default {
     password: "Password",
   },
   setting: {
+    applyPendingRules:
+      "Previously saved rules are pending. Applying them will reload the proxy core and may interrupt connections. Continue?",
     noviceMode: "Novice Mode",
     noviceModeDesc: "Hide advanced settings for a simpler experience",
     transparentProxy: "Transparent Proxy/System Proxy",

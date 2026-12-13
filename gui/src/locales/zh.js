@@ -302,6 +302,8 @@ export default {
     password: "密码",
   },
   setting: {
+    applyPendingRules:
+      "之前保存的规则尚未生效。现在应用会重载代理核心，可能中断现有连接。是否继续？",
     noviceMode: "新手模式",
     noviceModeDesc: "隐藏高级设置，简化界面",
     inboundSniffing: "嗅探",

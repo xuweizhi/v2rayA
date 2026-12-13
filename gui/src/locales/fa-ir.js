@@ -120,6 +120,8 @@ export default {
     password: "رمز عبور",
   },
   setting: {
+    applyPendingRules:
+      "قوانین ذخیره‌شده هنوز اعمال نشده‌اند. اعمال آن‌ها هستهٔ پروکسی را دوباره راه‌اندازی می‌کند و ممکن است اتصال‌ها قطع شوند. ادامه می‌دهید؟",
     transparentProxy: "Transparent Proxy/System Proxy",
     transparentType: "Transparent Proxy/System Proxy Implementation",
     logLevel: "Log Level",

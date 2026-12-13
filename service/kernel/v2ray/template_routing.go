@@ -242,7 +242,8 @@ func appendRoutingADomains(domains []string, f RoutingA.Function, hasAsset func(
 }
 
 func parseRoutingA(t *Template, routingInboundTags []string) error {
-	rules, err := parseRoutingAProgram(configure.GetRoutingA())
+	t.editorRules.routingA = configure.GetRoutingA()
+	rules, err := parseRoutingAProgram(t.editorRules.routingA)
 	if err != nil {
 		log.Warn("parseRoutingA: %v", err)
 		return err

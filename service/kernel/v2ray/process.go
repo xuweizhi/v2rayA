@@ -187,7 +187,7 @@ func NewProcess(tmpl *Template,
 			continue
 		}
 		if startupState.Load() == startupStateExitedEarly {
-			if log.Log.GetLevel() > log.ParseLevel("info") {
+			if log.GetLevel() > log.ParseLevel("info") {
 				log.Error("some critical information may lost due to your log level")
 			}
 			return nil, fmt.Errorf("unexpected exiting: check the log for more information")

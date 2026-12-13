@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +48,7 @@ type Template struct {
 	ProbePaths         map[string]string  `json:"-"`
 	ProbeRotating      map[string]bool    `json:"-"`
 	observatoryTags    []string
+	editorRules        editorRules
 	preview            *sitePreview
 	pluginManagers     []pluginManagerNode
 	outboundNames      []string
@@ -56,6 +58,39 @@ type Template struct {
 	probeReservations  []net.Listener
 	serverInfoMap      map[string]*serverInfo `json:"-"` // outbound tag -> server info
 	closeOnce          sync.Once
+}
+
+// These three editors persist their changes separately. The settings dialog
+// applies them together, even when the main settings themselves did not change.
+// Keep the snapshot private to the template that actually started.
+type editorRules struct {
+	routingA        string
+	domainsExcluded []string
+	whiteIPs        configure.TproxyWhiteIpGroups
+}
+
+func usesIPWhitelist(s *configure.Setting) bool {
+	return IsTransparentOn(s) && (s.TransparentType == configure.TransparentRedirect || s.TransparentType == configure.TransparentTproxy)
+}
+
+func (t *Template) HasPendingRuleChanges() bool {
+	if t == nil || t.Setting == nil {
+		return false
+	}
+	s, applied := t.Setting, t.editorRules
+	if s.RulePortMode == configure.RoutingAMode && applied.routingA != configure.GetRoutingA() {
+		return true
+	}
+	if s.InboundSniffing != "" && s.InboundSniffing != configure.InboundSniffingDisable &&
+		!slices.Equal(applied.domainsExcluded, splitNonEmptyLines(configure.GetDomainsExcluded())) {
+		return true
+	}
+	if usesIPWhitelist(s) {
+		current := configure.GetTproxyWhiteIpGroups()
+		return !slices.Equal(applied.whiteIPs.CountryCodes, current.CountryCodes) ||
+			!slices.Equal(applied.whiteIPs.CustomIps, current.CustomIps)
+	}
+	return false
 }
 
 func (t *Template) Close() error {
@@ -104,6 +139,9 @@ func newTemplate(serverInfos []serverInfo, setting *configure.Setting, preview *
 		}
 	}(t)
 	t.Setting = setting
+	if usesIPWhitelist(setting) {
+		t.editorRules.whiteIPs = configure.GetTproxyWhiteIpGroups()
+	}
 	// log
 	logLevel := setting.LogLevel
 	if logLevel == "" {

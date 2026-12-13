@@ -140,6 +140,7 @@ export default {
         },
       }).then((res) => {
         handleResponse(res, this, () => {
+          this.$emit("saved");
           // Show warning from server if any
           if (res.data.data && res.data.data.warning) {
             this.$buefy.toast.open({

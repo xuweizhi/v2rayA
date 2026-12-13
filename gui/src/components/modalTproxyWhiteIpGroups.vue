@@ -122,6 +122,7 @@ export default {
                 },
             }).then((res) => {
                 handleResponse(res, this, () => {
+                    this.$emit("saved");
                     this.$emit("close");
                 });
             });

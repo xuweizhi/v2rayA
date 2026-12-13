@@ -440,6 +440,10 @@ import modalDiagnose from "./modalDiagnose";
 import modalNotice from "./modalNotice";
 import AppearancePanel from "./appearancePanel";
 import axios from "../plugins/axios";
+import {
+  changedSettings,
+  readSettingsForm,
+} from "@/assets/js/settingChanges.mjs";
 import { waitingConnected } from "@/assets/js/networkInspect";
 
 export default {
@@ -466,6 +470,8 @@ export default {
     tunBypassInterfacesList: [],
     tunBypassCustom: "",
     settingLoaded: false,
+    savedRuleEdit: false,
+    pendingRuleChanges: false,
     availableInterfaces: [],
     submitting: false,
     tunRouteShellType: "",
@@ -640,7 +646,6 @@ export default {
             delete res.data.data["setting"];
             Object.assign(this, res.data.data);
             this.tunBypassInterfacesComputed = this.tunBypassInterfaces || "";
-            this.settingLoaded = true;
             this.subscriptionAutoUpdateTime = new Date(this.subscriptionAutoUpdateTime);
             this.pacAutoUpdateTime = new Date(this.pacAutoUpdateTime);
             // Get OS and isRoot info from version API
@@ -661,44 +666,18 @@ export default {
             if (this.lite) {
               this.transparentType = "system_proxy";
             }
+            this._initialSettings = readSettingsForm(this);
+            this.settingLoaded = true;
           });
         })
         .catch(() => {});
     },
-    requestUpdateSetting() {
+    requestUpdateSetting(changes) {
       if (!this.settingLoaded || this.submitting) return;
       this.submitting = true;
       let loading = this.$buefy.loading.open();
       const cancelSource = axios.CancelToken.source();
-      const editedSetting = {
-        novice: this.novice,
-        proxyModeWhenSubscribe: this.proxyModeWhenSubscribe,
-        pacAutoUpdateMode: this.pacAutoUpdateMode,
-        pacAutoUpdateIntervalHour: parseInt(this.pacAutoUpdateIntervalHour, 10) || 0,
-        subscriptionAutoUpdateMode: this.subscriptionAutoUpdateMode,
-        subscriptionAutoUpdateIntervalHour:
-          parseInt(this.subscriptionAutoUpdateIntervalHour, 10) || 0,
-        pacMode: this.pacMode,
-        tcpFastOpen: this.tcpFastOpen,
-        logLevel: this.logLevel,
-        inboundSniffing: this.inboundSniffing,
-        muxOn: this.muxOn,
-        mux: parseInt(this.mux, 10) || 8,
-        transparent: this.transparent,
-        transparentType: this.transparentType,
-        ipforward: this.ipforward,
-        portSharing: this.portSharing,
-        routeOnly: this.routeOnly,
-        tproxyExcludedInterfaces: this.tproxyExcludedInterfaces,
-        tunAutoRoute: this.tunAutoRoute,
-        tunBypassInterfaces: this.tunBypassInterfacesComputed,
-        tunRouteShellType: this.tunRouteShellType,
-        tunRouteShellPath: this.tunRouteShellPath,
-        tunSetupScript: this.tunSetupScript,
-        tunTeardownScript: this.tunTeardownScript,
-        tunProcessBackend: this.tunProcessBackend,
-        tunExcludeProcesses: this.tunExcludeProcesses,
-      };
+      let appliedNovice;
       const request = this.$axios({ url: apiRoot + "/setting", method: "get" })
         .then((res) => {
           if (
@@ -709,7 +688,8 @@ export default {
           ) {
             throw new Error(res.data?.message || this.$t("common.fail"));
           }
-          const setting = Object.assign({}, res.data.data.setting, editedSetting);
+          const setting = { ...res.data.data.setting, ...changes };
+          appliedNovice = setting.novice;
           return this.$axios({
             url: apiRoot + "/setting",
             method: "put",
@@ -725,7 +705,7 @@ export default {
               position: "is-top",
               queue: false,
             });
-            this.$emit("novice-change", this.novice);
+            this.$emit("novice-change", appliedNovice);
             this.$emit("settings-updated");
             this.$parent.close();
           });
@@ -780,13 +760,34 @@ export default {
         this.activeTab = 2;
         return;
       }
-      console.log(apiRoot);
-      this.requestUpdateSetting();
+      const changes = changedSettings(
+        this._initialSettings,
+        readSettingsForm(this)
+      );
+      if (Object.keys(changes).length || this.savedRuleEdit) {
+        this.requestUpdateSetting(changes);
+      } else if (this.pendingRuleChanges) {
+        // An editor can save rules before the main dialog is closed without applying.
+        this.$buefy.dialog.confirm({
+          message: this.$t("setting.applyPendingRules"),
+          confirmText: this.$t("operations.saveApply"),
+          cancelText: this.$t("operations.close"),
+          onConfirm: () => this.requestUpdateSetting(changes),
+          onCancel: () => this.$parent.close(),
+        });
+      } else {
+        // AppearancePanel has already saved this browser's preferences locally.
+        this.$parent.close();
+      }
+    },
+    onRuleSaved() {
+      this.savedRuleEdit = true;
     },
     handleClickConfigureRoutingA() {
       this.$buefy.modal.open({
         parent: this,
         component: ModalCustomRoutingA,
+        events: { saved: this.onRuleSaved },
         hasModalCard: true,
         canCancel: true,
       });
@@ -808,6 +809,7 @@ export default {
       this.$buefy.modal.open({
         parent: this,
         component: modalTproxyWhiteIpGroups,
+        events: { saved: this.onRuleSaved },
         hasModalCard: true,
         canCancel: true,
       });
@@ -816,6 +818,7 @@ export default {
       this.$buefy.modal.open({
         parent: this,
         component: modalDomainsExcluded,
+        events: { saved: this.onRuleSaved },
         hasModalCard: true,
         canCancel: true,
       });

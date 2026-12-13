@@ -120,6 +120,8 @@ export default {
     password: "Senha",
   },
   setting: {
+    applyPendingRules:
+      "Há regras salvas que ainda não foram aplicadas. Aplicá-las reiniciará o núcleo do proxy e poderá interromper as conexões. Continuar?",
     transparentProxy: "Proxy Transparente/Proxy do Sistema",
     transparentType: "Implementação do Proxy Transparente/Proxy do Sistema",
     logLevel: "Nível de Log",

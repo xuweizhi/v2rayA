@@ -16,6 +16,7 @@ package log
 
 import (
 	"os"
+	"sync"
 
 	jsoniter "github.com/json-iterator/go"
 
@@ -24,6 +25,10 @@ import (
 
 // Log is the under log object
 var Log *logs.BeeLogger
+
+// BeeLogger reads its level without locking on each log call. A settings
+// update can change it while the running core is still writing output.
+var logMu sync.RWMutex
 
 func init() {
 	Log = logs.NewLogger(200)
@@ -39,6 +44,8 @@ func InitLog(logWay string, logFile string, logLevel string, maxdays int64, disa
 // SetLogFile to configure log params
 // logWay: file or console
 func SetLogFile(logWay string, logFile string, maxdays int64, disableLogColor bool, disableTimestamp bool) {
+	logMu.Lock()
+	defer logMu.Unlock()
 	if logWay == "console" {
 		params := ""
 		b, _ := jsoniter.Marshal(map[string]interface{}{
@@ -80,37 +87,58 @@ func ParseLevel(logLevel string) int {
 // SetLogLevel set log level, default is warning
 // value: error, warning, info, debug, trace
 func SetLogLevel(logLevel string) {
-	level := ParseLevel(logLevel)
-	Log.SetLevel(level)
+	logMu.Lock()
+	defer logMu.Unlock()
+	Log.SetLevel(ParseLevel(logLevel))
+}
+
+func GetLevel() int {
+	logMu.RLock()
+	defer logMu.RUnlock()
+	return Log.GetLevel()
 }
 
 // wrap log
 
 func Alert(format string, v ...interface{}) {
+	logMu.RLock()
+	defer logMu.RUnlock()
 	Log.Alert(format, v...)
 }
 
 func Error(format string, v ...interface{}) {
+	logMu.RLock()
+	defer logMu.RUnlock()
 	Log.Error(format, v...)
 }
 
 func Fatal(format string, v ...interface{}) {
+	logMu.RLock()
 	Log.Error(format, v...)
+	logMu.RUnlock()
 	os.Exit(1)
 }
 
 func Warn(format string, v ...interface{}) {
+	logMu.RLock()
+	defer logMu.RUnlock()
 	Log.Warn(format, v...)
 }
 
 func Info(format string, v ...interface{}) {
+	logMu.RLock()
+	defer logMu.RUnlock()
 	Log.Info(format, v...)
 }
 
 func Debug(format string, v ...interface{}) {
+	logMu.RLock()
+	defer logMu.RUnlock()
 	Log.Debug(format, v...)
 }
 
 func Trace(format string, v ...interface{}) {
+	logMu.RLock()
+	defer logMu.RUnlock()
 	Log.Trace(format, v...)
 }

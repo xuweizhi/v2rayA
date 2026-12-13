@@ -296,6 +296,7 @@ func (t *Template) setInbound(setting *configure.Setting) error {
 	if setting.InboundSniffing != configure.InboundSniffingDisable && setting.InboundSniffing != "" {
 		enableSniffingRouteOnly := configure.GetSettingNotNil().RouteOnly
 		domainsExcluded := splitNonEmptyLines(configure.GetDomainsExcluded())
+		t.editorRules.domainsExcluded = domainsExcluded
 		for i := len(t.Inbounds) - 1; i >= 0; i-- {
 			if setting.InboundSniffing == configure.InboundSniffingHttpTLS {
 				t.Inbounds[i].Sniffing.DestOverride = []string{"http", "tls"}

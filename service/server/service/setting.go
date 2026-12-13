@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/v2rayA/v2rayA/conf"
@@ -32,9 +33,9 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 		return errors.New("missing settings")
 	}
 	previous := GetSetting()
-	if setting.RoutingRules == nil {
+	if setting.RoutingRules == nil || routingRulesRevision(setting.RoutingRules) == routingRulesRevision(previous.RoutingRules) {
 		setting.RoutingRules = previous.RoutingRules
-	} else if routingRulesRevision(setting.RoutingRules) != routingRulesRevision(previous.RoutingRules) {
+	} else {
 		for _, r := range previous.RoutingRules {
 			if r.Enabled != nil || len(r.Source) > 0 || len(r.InboundTag) > 0 {
 				return ErrRoutingRulesChanged
@@ -53,15 +54,32 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 	if !configure.IsValidWebdavConnectionMode(setting.WebdavConnectionMode) {
 		return fmt.Errorf("invalid WebDAV connection mode")
 	}
+	// A duplicate PUT must leave existing connections, forwarding and timers
+	// untouched. Separately saved rule edits may still need to be applied.
+	if !v2ray.ProcessManager.GetRunningTemplate().HasPendingRuleChanges() {
+		if reflect.DeepEqual(setting, previous) {
+			return nil
+		}
+		if reflect.DeepEqual(proxySettings(*setting), proxySettings(*previous)) {
+			if err := configure.SetSetting(setting); err != nil {
+				return err
+			}
+			updateSettingTimers(setting, previous)
+			return nil
+		}
+	}
 	if (setting.Transparent == configure.TransparentGfwlist || setting.RulePortMode == configure.GfwlistMode) && !asset.DoesV2rayAssetExist("LoyalsoldierSite.dat") {
 		return fmt.Errorf("cannot find GFWList files. update GFWList and try again")
 	}
 	ipForwardWasOn := ipforward.IsIpForwardOn()
+	levelChanged := setting.LogLevel != previous.LogLevel
 	defer func() {
 		if err == nil {
 			return
 		}
-		log.SetLogLevel(previous.LogLevel)
+		if levelChanged {
+			log.SetLogLevel(previous.LogLevel)
+		}
 		if ipforward.IsIpForwardOn() != ipForwardWasOn {
 			err = errors.Join(err, ipforward.WriteIpForward(ipForwardWasOn))
 		}
@@ -72,25 +90,44 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 			log.Warn("UpdateSetting: %v", e)
 		}
 	}
-	log.SetLogLevel(setting.LogLevel)
+	if levelChanged {
+		log.SetLogLevel(setting.LogLevel)
+	}
 	if err := persistAndApplySettingLocked(setting, previous); err != nil {
 		return err
 	}
-	if conf.TickerUpdateGFWList != nil {
+	updateSettingTimers(setting, previous)
+	return nil
+}
+
+// Only exclude values consumed outside the proxy. New settings continue to
+// require a reload by default.
+func proxySettings(s configure.Setting) configure.Setting {
+	s.Novice, s.AutoBackup = false, false
+	s.WebdavUrl, s.WebdavUsername, s.WebdavPassword, s.WebdavConnectionMode = "", "", "", ""
+	s.ProxyModeWhenSubscribe = ""
+	s.GFWListAutoUpdateMode, s.GFWListAutoUpdateIntervalHour = "", 0
+	s.SubscriptionAutoUpdateMode, s.SubscriptionAutoUpdateIntervalHour = "", 0
+	return s
+}
+
+func updateSettingTimers(setting, previous *configure.Setting) {
+	if conf.TickerUpdateGFWList != nil && (setting.GFWListAutoUpdateMode != previous.GFWListAutoUpdateMode ||
+		setting.GFWListAutoUpdateIntervalHour != previous.GFWListAutoUpdateIntervalHour) {
 		if setting.GFWListAutoUpdateMode == configure.AutoUpdateAtIntervals {
 			conf.TickerUpdateGFWList.Reset(configure.AutoUpdateInterval(setting.GFWListAutoUpdateIntervalHour))
 		} else {
 			conf.TickerUpdateGFWList.Reset(24 * time.Hour * 365 * 100)
 		}
 	}
-	if conf.TickerUpdateSubscription != nil {
+	if conf.TickerUpdateSubscription != nil && (setting.SubscriptionAutoUpdateMode != previous.SubscriptionAutoUpdateMode ||
+		setting.SubscriptionAutoUpdateIntervalHour != previous.SubscriptionAutoUpdateIntervalHour) {
 		if setting.SubscriptionAutoUpdateMode == configure.AutoUpdateAtIntervals {
 			conf.TickerUpdateSubscription.Reset(configure.AutoUpdateInterval(setting.SubscriptionAutoUpdateIntervalHour))
 		} else {
 			conf.TickerUpdateSubscription.Reset(24 * time.Hour * 365 * 100)
 		}
 	}
-	return
 }
 
 // The caller holds membershipMu while publishing or restoring the settings and core.
