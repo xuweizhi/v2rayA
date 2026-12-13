@@ -40,6 +40,9 @@
           </b-select>
           <b-input v-model="setting.memberRule.pattern" :aria-label="$t('outbound.nameMatch')" expanded />
         </b-field>
+        <b-field :label="$t('regions.excludePattern')">
+          <b-input v-model="setting.memberRule.excludePattern" />
+        </b-field>
         <b-button :disabled="!ruleReady" @click="previewMembers">{{ $t("outbound.previewMembers") }}</b-button>
         <div v-if="preview" aria-live="polite" class="member-preview">
           <p>{{ $t("outbound.matched", { count: preview.matched }) }}</p>
@@ -165,6 +168,9 @@ export default {
       .then((res) => {
         handleResponse(res, this, () => {
           Object.assign(this.setting, res.data.data.setting);
+          if (this.setting.memberRule) {
+            this.setting.memberRule = { excludePattern: "", ...this.setting.memberRule };
+          }
           this.sources = res.data.data.subscriptionSources || [];
           this.backendReady = true;
         });
@@ -173,7 +179,7 @@ export default {
   },
   methods: {
     toggleRule(enabled) {
-      this.setting.memberRule = enabled ? { subscriptionIDs: [], mode: "keyword", pattern: "" } : null;
+      this.setting.memberRule = enabled ? { subscriptionIDs: [], mode: "keyword", pattern: "", excludePattern: "" } : null;
     },
     previewMembers() {
       const sequence = ++this.previewSequence;

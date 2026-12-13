@@ -497,7 +497,7 @@ func InitDefaultOutbound() error {
 	return db.SetAdd("outbounds", "names", DefaultOutboundName)
 }
 
-func AddOutbound(outbound string) (err error) {
+func ValidateOutboundName(outbound string) error {
 	outbound = strings.TrimSpace(outbound)
 	lower := strings.ToLower(outbound)
 	if outbound == "" || strings.HasPrefix(lower, "v2raya-") {
@@ -508,22 +508,11 @@ func AddOutbound(outbound string) (err error) {
 		lower == "block" {
 		return fmt.Errorf("cannot add %v as the outbound name", outbound)
 	}
-	for _, existing := range GetOutbounds() {
-		if strings.EqualFold(existing, outbound) {
-			return fmt.Errorf("outbound %q already exists", outbound)
-		}
-	}
-	setting, err := jsoniter.MarshalToString(DefaultOutboundSetting())
-	if err != nil {
-		return err
-	}
-	return db.ReadModifyWrite(func(tx *sql.Tx) error {
-		if _, err := tx.Exec("INSERT INTO outbound_names (name, sort) SELECT ?, COALESCE(MAX(sort), -1) + 1 FROM outbound_names", outbound); err != nil {
-			return err
-		}
-		_, err := tx.Exec("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)", "outbound."+outbound+":setting", setting)
-		return err
-	})
+	return nil
+}
+
+func AddOutbound(outbound string) error {
+	return InsertOutboundGroups([]NewOutboundGroup{{Name: strings.TrimSpace(outbound), Setting: DefaultOutboundSetting()}}, "")
 }
 
 func SetOutboundSetting(outbound string, setting OutboundSetting) (err error) {

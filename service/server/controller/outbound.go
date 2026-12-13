@@ -297,3 +297,31 @@ func routingARulesReferenceOutbound(rulesText, outbound string) bool {
 	}
 	return false
 }
+
+func PostOutboundRegionPreview(ctx *gin.Context) {
+	var request service.RegionRequest
+	if err := ctx.ShouldBindJSON(&request); err != nil {
+		common.ResponseError(ctx, fmt.Errorf("invalid region request"))
+		return
+	}
+	preview, err := service.PreviewRegionGroups(request)
+	if err != nil {
+		common.ResponseError(ctx, err)
+		return
+	}
+	common.ResponseSuccess(ctx, preview)
+}
+
+func PostOutboundRegionGroups(ctx *gin.Context) {
+	var request service.RegionRequest
+	if err := ctx.ShouldBindJSON(&request); err != nil {
+		common.ResponseError(ctx, fmt.Errorf("invalid region request"))
+		return
+	}
+	result, err := service.CreateRegionGroups(request)
+	if err != nil {
+		common.ResponseError(ctx, err)
+		return
+	}
+	common.ResponseSuccess(ctx, result)
+}

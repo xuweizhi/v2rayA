@@ -195,6 +195,7 @@
       :outbound-strategy="outboundStrategies[outboundName] || 'leastping'"
       :load-balance-valid="loadBalanceValid"
       @novice-mode-change="handleNoviceModeChange"
+      @groups-changed="refreshOutboundGroups"
     >
       <DashboardSummary
         ref="dashboardSummary"

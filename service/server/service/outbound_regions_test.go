@@ -1,0 +1,168 @@
+package service
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/v2rayA/v2rayA/db"
+	"github.com/v2rayA/v2rayA/db/configure"
+	"github.com/v2rayA/v2rayA/kernel/touch"
+)
+
+func regionSources(t *testing.T) RegionRequest {
+	t.Helper()
+	resetReviewDB(t)
+	add := func(host string, names ...string) {
+		sub := configure.SubscriptionRaw{Address: "https://" + host + ".example/?secret=test"}
+		for i, name := range names {
+			n := reviewNode(t, fmt.Sprintf("%s%d", host, i))
+			n.ServerObj.SetName(name)
+			n.Retained = name == "hk-retained"
+			n.Disabled = name == "hk-disabled"
+			sub.Servers = append(sub.Servers, n)
+		}
+		if err := configure.AppendSubscriptions([]*configure.SubscriptionRaw{&sub}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("first", "香港01", "HK 02", "🇭🇰-03", "Hong Kong 4", "HK 到期信息", "印度尼西亚", "hk-retained", "hk-disabled", "other")
+	add("second", "HK → JP", "JP01", "Mumbai India", "Indonesia 3")
+	add("ignored", "HK-other")
+	view := touch.GenerateTouch()
+	return RegionRequest{SubscriptionIDs: []int64{view.Subscriptions[0].SourceID, view.Subscriptions[1].SourceID}, Prefix: "Demo-"}
+}
+
+func TestRegionPreviewAndCreation(t *testing.T) {
+	req := regionSources(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(configure.AddOutbound("demo-jp"))
+	must(configure.AddOutbound("zzz"))
+	must(configure.AddConnect(configure.Which{TYPE: configure.SubscriptionServerType, Sub: 0, ID: 1, Outbound: "zzz"}))
+	preview, err := PreviewRegionGroups(req)
+	must(err)
+	raw, err := json.Marshal(preview)
+	must(err)
+	if strings.Contains(string(raw), "secret") || strings.Contains(string(raw), "00000000") || strings.Contains(string(raw), ".example") {
+		t.Fatal("private fields in preview")
+	}
+	if len(preview.Regions) != 17 || preview.Excluded.Count != 3 || preview.Unmatched.Count != 1 || preview.Multiple.Count != 1 || outboundExists("Demo-HK") {
+		t.Fatalf("unexpected preview: %s", raw)
+	}
+	for _, r := range preview.Regions {
+		want := map[string]int{"HK": 5, "JP": 2, "ID": 2, "IN": 1}[r.Code]
+		if r.Matched != want || r.Conflict != (r.Code == "JP") {
+			t.Errorf("region %s = %d (%v), want %d", r.Code, r.Matched, r.Examples, want)
+		}
+	}
+	req.Revision = preview.Revision
+	req.Regions = []string{"HK", "JP", "IN", "FR"}
+	result, err := CreateRegionGroups(req)
+	must(err)
+	if !slices.Equal(result.Created, []string{"Demo-HK", "Demo-IN"}) || len(result.Skipped) != 2 || ActiveOutbound() != "zzz" || configure.GetConnectedServersByOutbound("Demo-HK").Len() != 5 || configure.GetOutboundSetting("demo-jp").MemberRule != nil {
+		t.Fatalf("changed user groups or active exit: %+v / %s", result, ActiveOutbound())
+	}
+	if _, err = CreateRegionGroups(req); !errors.Is(err, ErrPreviewChanged) {
+		t.Fatalf("duplicate creation: %v", err)
+	}
+	setting := configure.GetOutboundSetting("Demo-HK")
+	rule := setting.MemberRule
+	if rule == nil || rule.ExcludePattern == nil || !slices.Equal(rule.SubscriptionIDs, req.SubscriptionIDs) {
+		t.Fatal("missing dynamic rule")
+	}
+	rule.ExcludePattern = nil
+	must(ApplyOutboundSetting("Demo-HK", setting))
+	if configure.GetConnectedServersByOutbound("Demo-HK").Len() != 5 {
+		t.Fatal("legacy client silently removed exclusion")
+	}
+	empty := ""
+	rule.ExcludePattern = &empty
+	must(ApplyOutboundSetting("Demo-HK", setting))
+	if configure.GetConnectedServersByOutbound("Demo-HK").Len() != 6 {
+		t.Fatal("explicit clearing ignored")
+	}
+}
+
+func TestRegionPreviewChanged(t *testing.T) {
+	for _, op := range []string{"sourceDeleted", "nodeEdited", "groupAdded"} {
+		t.Run(op, func(t *testing.T) {
+			req := regionSources(t)
+			p, err := PreviewRegionGroups(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Revision = p.Revision
+			req.Regions = []string{"HK", "ID"}
+			switch op {
+			case "sourceDeleted":
+				err = configure.RemoveSubscriptions([]int{0})
+			case "nodeEdited":
+				sub := configure.GetSubscription(0)
+				sub.Servers[0] = reviewNode(t, "edited")
+				sub.Servers[0].ServerObj.SetName("香港01")
+				err = configure.SetSubscription(0, sub)
+			case "groupAdded":
+				err = configure.AddOutbound("DEMO-hk")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = CreateRegionGroups(req); !errors.Is(err, ErrPreviewChanged) || outboundExists("Demo-ID") {
+				t.Fatalf("mutated a stale preview: %v", err)
+			}
+		})
+	}
+}
+
+func TestRegionBatchRollback(t *testing.T) {
+	for _, op := range []string{"db", "reload", "success"} {
+		t.Run(op, func(t *testing.T) {
+			req := regionSources(t)
+			p, err := PreviewRegionGroups(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Revision = p.Revision
+			req.Regions = []string{"HK", "ID"}
+			if op == "db" {
+				_, err = db.GetDB().Exec(`CREATE TRIGGER fail_region BEFORE INSERT ON outbound_names WHEN NEW.name='Demo-ID' BEGIN SELECT RAISE(ABORT,'db test'); END`)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer db.GetDB().Exec("DROP TRIGGER fail_region")
+			}
+			calls := 0
+			_, err = createRegions(req, func() error {
+				calls++
+				if op == "reload" && calls == 1 {
+					return errors.New("bad generation")
+				}
+				return nil
+			})
+			if op == "success" {
+				if err != nil || calls != 1 || configure.GetActiveOutbound() != "proxy" {
+					t.Fatalf("created batch: %v / %d", err, calls)
+				}
+				return
+			}
+			if err == nil || calls != map[string]int{"db": 0, "reload": 2}[op] {
+				t.Fatalf("unexpected recovery: %v / %d", err, calls)
+			}
+			var orphan int
+			if err := db.GetDB().QueryRow("SELECT count(*) FROM system_config WHERE key LIKE 'outbound.Demo-%'").Scan(&orphan); err != nil {
+				t.Fatal(err)
+			}
+			if len(configure.GetOutbounds()) != 1 || orphan != 0 || configure.GetPreferredOutbound() != "" {
+				t.Fatal("partial groups or settings left behind")
+			}
+		})
+	}
+}

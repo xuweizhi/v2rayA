@@ -320,6 +320,8 @@ func Run() error {
 		auth.POST("outbound", controller.PostOutbound)
 		auth.PUT("outbound", controller.PutOutbound)
 		auth.POST("outboundMemberPreview", controller.PostOutboundMemberPreview)
+		auth.POST("outboundRegionPreview", controller.PostOutboundRegionPreview)
+		auth.POST("outboundRegionGroups", controller.PostOutboundRegionGroups)
 		auth.PUT("outboundConnections", controller.PutOutboundConnections)
 		auth.DELETE("outbound", controller.DeleteOutbound)
 		auth.GET("message", controller.WsMessage)

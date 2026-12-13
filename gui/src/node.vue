@@ -99,6 +99,8 @@
           {{ $t("nodeFilter.selectedCount", { count: checkedRows.length }) }}
         </span>
         <div class="batch-toolbar__actions">
+          <b-button v-if="selectedSourceIDs.length" size="is-small" type="is-primary"
+            icon-left="earth" @click="openRegionGroups">{{ $t("regions.title") }}</b-button>
           <div
             v-if="isCheckedRowsConnectable() && (hasUnconnectedCheckedRows || showGroupSplitDropdown)"
             class="node-connect-split"
@@ -1124,6 +1126,11 @@ export default {
         this.hideDisabled
       );
     },
+    selectedSourceIDs() {
+      if (!this.checkedRows.length || !this.checkedRows.every(row =>
+        row._type === CONST.SubscriptionType && row.sourceID && this.getTouchFromCheckedRow(row))) return [];
+      return this.checkedRows.map(row => row.sourceID);
+    },
     connectableCheckedTouches() {
       return this.checkedRows
         .filter(
@@ -1286,6 +1293,22 @@ export default {
     }
   },
   methods: {
+    async openRegionGroups() {
+      const subscriptionIDs = this.selectedSourceIDs;
+      if (!subscriptionIDs.length) return;
+      const { default: component } = await import("@/components/modalRegionGroups.vue");
+      this.$buefy.modal.open({
+        parent: this, component, hasModalCard: true, canCancel: ["escape"],
+        props: { subscriptionIDs },
+        events: {
+          saved: (created) => {
+            this.$emit("groups-changed");
+            this.syncLatestNodeOverview(true);
+            this.$buefy.toast.open({ message: this.$t("regions.created", { count: created.length }), type: "is-success" });
+          },
+        },
+      });
+    },
     toggleSidebar() {
       this.showSidebar = !this.showSidebar;
     },

@@ -59,6 +59,14 @@ func matchOutboundMembers(group string, rule configure.OutboundMemberRule, subs 
 	if len(rule.SubscriptionIDs) == 0 {
 		return nil, errors.New("select at least one source subscription")
 	}
+	var exclude *regexp.Regexp
+	if rule.ExcludePattern != nil && strings.TrimSpace(*rule.ExcludePattern) != "" {
+		var err error
+		exclude, err = regexp.Compile(strings.TrimSpace(*rule.ExcludePattern))
+		if err != nil {
+			return nil, fmt.Errorf("invalid exclusion expression: %w", err)
+		}
+	}
 	pattern := strings.TrimSpace(rule.Pattern)
 	if pattern == "" {
 		return nil, errors.New("a node name pattern is required")
@@ -83,7 +91,11 @@ func matchOutboundMembers(group string, rule configure.OutboundMemberRule, subs 
 			continue
 		}
 		for j, s := range sub.Servers {
-			if !s.Retained && enabledNode(&s, &sub.Extra) && matches(s.ServerObj.GetName()) {
+			if s.Retained || !enabledNode(&s, &sub.Extra) {
+				continue
+			}
+			name := s.ServerObj.GetName()
+			if (exclude == nil || !exclude.MatchString(name)) && matches(name) {
 				members = append(members, &configure.Which{ID: j + 1, TYPE: configure.SubscriptionServerType, Sub: i, Outbound: group})
 			}
 		}
@@ -218,6 +230,9 @@ func PreviewOutboundMembers(group string, rule configure.OutboundMemberRule) (Me
 	if err != nil {
 		return MemberPreview{}, err
 	}
+	if old := configure.GetOutboundSetting(group).MemberRule; old != nil && rule.ExcludePattern == nil {
+		rule.ExcludePattern = old.ExcludePattern
+	}
 	matches, err := resolveRequestedRule(group, rule, subs)
 	if err != nil {
 		return MemberPreview{}, err
@@ -240,6 +255,11 @@ func ApplyOutboundSetting(group string, setting configure.OutboundSetting) error
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
 	previousSetting := configure.GetOutboundSetting(group)
+	// Clients predating exclusions omit the key. Only an explicit empty
+	// string removes an existing filter.
+	if rule := setting.MemberRule; rule != nil && rule.ExcludePattern == nil && previousSetting.MemberRule != nil {
+		rule.ExcludePattern = previousSetting.MemberRule.ExcludePattern
+	}
 	if err := setting.Normalize(previousSetting); err != nil {
 		return err
 	}

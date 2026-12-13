@@ -32,6 +32,7 @@ type Server struct {
 	Fav         bool                   `json:"fav,omitempty"`
 }
 type Subscription struct {
+	SourceID        int64                       `json:"sourceID"`
 	HasAgePassword  bool                        `json:"hasAgePassword,omitempty"`
 	AgePassword     *string                     `json:"agePassword,omitempty"` // Write-only: nil keeps the stored credential.
 	Remarks         string                      `json:"remarks,omitempty"`
@@ -108,6 +109,7 @@ func GenerateTouch() (t Touch) {
 		publicExtra := v.Extra
 		publicExtra.AgePassword = ""
 		t.Subscriptions[i] = Subscription{
+			SourceID:        v.DatabaseID,
 			HasAgePassword:  v.Extra.AgePassword != "",
 			Remarks:         v.Remarks,
 			ID:              i + 1,

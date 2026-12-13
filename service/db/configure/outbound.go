@@ -50,6 +50,7 @@ type OutboundMemberRule struct {
 	SubscriptionIDs []int64 `json:"subscriptionIDs"`
 	Mode            string  `json:"mode"`
 	Pattern         string  `json:"pattern"`
+	ExcludePattern  *string `json:"excludePattern,omitempty"`
 }
 
 type OutboundSetting struct {
