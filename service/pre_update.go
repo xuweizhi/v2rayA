@@ -1,12 +1,13 @@
 package main
 
 import (
+	"context"
 	"sync"
 	"time"
 
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
-	"github.com/v2rayA/v2rayA/kernel/v2ray/asset/dat"
+
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 	"github.com/v2rayA/v2rayA/server/service"
 )
@@ -34,7 +35,7 @@ func initUpdatingTicker() {
 	conf.TickerUpdateSubscription = time.NewTicker(24 * time.Hour * 365 * 100)
 	go func() {
 		for range conf.TickerUpdateGFWList.C {
-			_, err := dat.CheckAndUpdateGFWList("")
+			_, err := service.UpdateGFWList(context.Background(), "")
 			if err != nil {
 				log.Info("[AutoUpdate] GFWList: %v", err)
 			}
@@ -63,7 +64,7 @@ func checkUpdate() {
 		if setting.RulePortMode == configure.GfwlistMode || setting.Transparent == configure.TransparentGfwlist {
 			go func() {
 				/* Update LoyalsoldierSite.dat */
-				localGFWListVersion, err := dat.CheckAndUpdateGFWList("")
+				localGFWListVersion, err := service.UpdateGFWList(context.Background(), "")
 				if err != nil {
 					log.Warn("Failed to update PAC file: %v", err.Error())
 					return

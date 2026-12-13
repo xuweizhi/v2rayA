@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,6 +45,8 @@ type Template struct {
 	Setting            *configure.Setting `json:"-"`
 	ProbePorts         map[string]int     `json:"-"`
 	ProbePaths         map[string]string  `json:"-"`
+	observatoryTags    []string
+	preview            *sitePreview
 	pluginManagers     []pluginManagerNode
 	outboundNames      []string
 	defaultProxyTag    string
@@ -71,6 +74,10 @@ func (t *Template) Close() error {
 }
 
 func NewTemplate(serverInfos []serverInfo, setting *configure.Setting) (t *Template, err error) {
+	return newTemplate(serverInfos, setting, nil)
+}
+
+func newTemplate(serverInfos []serverInfo, setting *configure.Setting, preview *sitePreview) (t *Template, err error) {
 	serverData := NewServerData(serverInfos)
 	if setting != nil {
 		setting.FillEmpty()
@@ -88,6 +95,7 @@ func NewTemplate(serverInfos []serverInfo, setting *configure.Setting) (t *Templ
 	}
 	tmplJson.Variant, tmplJson.CoreVersion, _ = where.GetV2rayServiceVersion()
 	t = &tmplJson
+	t.preview = preview
 	defer t.releaseProbeReservations()
 	defer func(tmpl *Template) {
 		if err != nil {
@@ -241,7 +249,19 @@ func (t *Template) ToConfigBytes() []byte {
 }
 
 func WriteV2rayConfig(content []byte) (err error) {
-	err = os.WriteFile(asset.GetV2rayConfigPath(), content, os.FileMode(0600))
+	path := asset.GetV2rayConfigPath()
+	f, err := os.CreateTemp(filepath.Dir(path), ".config-*.new")
+	if err != nil {
+		return fmt.Errorf("WriteV2rayConfig: %w", err)
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(content)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
 	if err != nil {
 		return fmt.Errorf("WriteV2rayConfig: %w", err)
 	}

@@ -105,7 +105,7 @@ func (t *Template) SetAPI(serverData *ServerData) (port int, err error) {
 		}
 		if len(observatoryTags) > 0 && t.Variant == where.V2rayaCore {
 			// v2raya_core supports ObservatoryService via the v2ray-compat gRPC path.
-			t.ApiCloses = append(t.ApiCloses, ObservatoryProducer(port, observatoryTags))
+			t.observatoryTags = observatoryTags
 		}
 	}
 	t.API = &coreObj.APIObject{

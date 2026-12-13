@@ -73,6 +73,14 @@ func initConfigure() {
 	if err := initializeEmptyDatabase(); err != nil {
 		log.Fatal("First-run configuration: %v", err)
 	}
+	if running, err := asset.RecoverPendingSite(); err != nil {
+		log.Fatal("Recovering interrupted rules update: %v", err)
+	} else if running {
+		if err := configure.SetRunning(true); err != nil {
+			log.Fatal("Restoring proxy state: %v", err)
+		}
+		_ = configure.SetLastKernelExitStatus(configure.LastKernelExitRunning)
+	}
 	if err := configure.InitDefaultOutbound(); err != nil {
 		log.Warn("initDefaultOutbound: %v", err)
 	}

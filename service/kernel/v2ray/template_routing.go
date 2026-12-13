@@ -43,7 +43,7 @@ func (t *Template) AppendRoutingRuleByMode(mode configure.RulePortMode, inbounds
 	switch mode {
 	case configure.WhitelistMode:
 		// foreign domains with intranet IP should be proxied first rather than directly connected
-		if asset.DoesV2rayAssetExist("LoyalsoldierSite.dat") {
+		if t.hasAsset("LoyalsoldierSite.dat") {
 			t.Routing.Rules = append(t.Routing.Rules,
 				coreObj.RoutingRule{
 					Type:        "field",
@@ -88,7 +88,7 @@ func (t *Template) AppendRoutingRuleByMode(mode configure.RulePortMode, inbounds
 			},
 		)
 	case configure.GfwlistMode:
-		if asset.DoesV2rayAssetExist("LoyalsoldierSite.dat") {
+		if t.hasAsset("LoyalsoldierSite.dat") {
 			t.Routing.Rules = append(t.Routing.Rules,
 				coreObj.RoutingRule{
 					Type:        "field",
@@ -343,7 +343,7 @@ func parseRoutingA(t *Template, routingInboundTags []string) error {
 								if len(datFilenameAndTag) < 2 {
 									return fmt.Errorf("%v: tag is not given", v)
 								}
-								if !asset.DoesV2rayAssetExist(datFilenameAndTag[0]) {
+								if !t.hasAsset(datFilenameAndTag[0]) {
 									return fmt.Errorf("%v: file is not found", datFilenameAndTag[0])
 								}
 							}
@@ -360,7 +360,7 @@ func parseRoutingA(t *Template, routingInboundTags []string) error {
 								if len(datFilenameAndTag) < 2 {
 									return fmt.Errorf("%v: tag is not given", v)
 								}
-								if !asset.DoesV2rayAssetExist(datFilenameAndTag[0]) {
+								if !t.hasAsset(datFilenameAndTag[0]) {
 									return fmt.Errorf("%v: file is not found", datFilenameAndTag[0])
 								}
 							}
@@ -410,6 +410,10 @@ func parseRoutingA(t *Template, routingInboundTags []string) error {
 // predicate so rules cannot escape inboundTag, and appends a final fallback rule
 // for inboundTag so unmatched traffic never leaks to the global default outbound.
 func parseRoutingARules(rulesText string, inboundTag string, defaultOutbound string, validOutbounds map[string]bool) (rules []coreObj.RoutingRule, err error) {
+	return parseRoutingARulesWithAssets(rulesText, inboundTag, defaultOutbound, validOutbounds, asset.DoesV2rayAssetExist)
+}
+
+func parseRoutingARulesWithAssets(rulesText, inboundTag, defaultOutbound string, validOutbounds map[string]bool, hasAsset func(string) bool) (rules []coreObj.RoutingRule, err error) {
 	lines := strings.Split(rulesText, "\n")
 	hardcodeReplacement := regexp.MustCompile(`\$\$.+?\$\$`)
 	for i := range lines {
@@ -473,7 +477,7 @@ func parseRoutingARules(rulesText string, inboundTag string, defaultOutbound str
 								if len(datFilenameAndTag) < 2 {
 									return nil, fmt.Errorf("%v: tag is not given", v)
 								}
-								if !asset.DoesV2rayAssetExist(datFilenameAndTag[0]) {
+								if !hasAsset(datFilenameAndTag[0]) {
 									return nil, fmt.Errorf("%v: file is not found", datFilenameAndTag[0])
 								}
 							}
@@ -489,7 +493,7 @@ func parseRoutingARules(rulesText string, inboundTag string, defaultOutbound str
 								if len(datFilenameAndTag) < 2 {
 									return nil, fmt.Errorf("%v: tag is not given", v)
 								}
-								if !asset.DoesV2rayAssetExist(datFilenameAndTag[0]) {
+								if !hasAsset(datFilenameAndTag[0]) {
 									return nil, fmt.Errorf("%v: file is not found", datFilenameAndTag[0])
 								}
 							}
@@ -632,7 +636,7 @@ func (t *Template) updatePrivateRouting() {
 }
 
 func (t *Template) optimizeGeoipMemoryOccupation() {
-	if asset.DoesV2rayAssetExist("geoip-only-cn-private.dat") {
+	if t.hasAsset("geoip-only-cn-private.dat") {
 		for i := range t.Routing.Rules {
 			for j := range t.Routing.Rules[i].IP {
 				switch t.Routing.Rules[i].IP[j] {

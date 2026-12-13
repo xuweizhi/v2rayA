@@ -44,6 +44,22 @@ func GetV2rayLocationAssetOverride() string {
 }
 
 func GetV2rayLocationAsset(filename string) (string, error) {
+	return resolveAsset(filename, true)
+}
+
+// Lookup finds an asset without publishing or altering runtime links.
+func Lookup(filename string) (string, error) { return resolveAsset(filename, false) }
+
+// DownloadTarget always writes to an explicitly selected resource directory,
+// even if a read-only distribution copy exists further down the search path.
+func DownloadTarget(filename string) (string, error) {
+	if dir := getAssetLocationOverride(); dir != "" {
+		return filepath.Join(dir, filename), nil
+	}
+	return Lookup(filename)
+}
+
+func resolveAsset(filename string, publish bool) (string, error) {
 	// Honor V2rayAssetsDirectory, XRAY_LOCATION_ASSET, and V2RAY_LOCATION_ASSET
 	// consistently with GetV2rayLocationAssetOverride; dat files are stored under
 	// v2raya's own XDG data subdirectory ("v2raya/"), not under "xray/".
@@ -85,12 +101,33 @@ func GetV2rayLocationAsset(filename string) (string, error) {
 					return "", err
 				}
 			}
+			if !publish {
+				return fullpath, nil
+			}
 			runtimepath, err := xdg.RuntimeFile(filepath.Join("v2raya", filename))
 			if err != nil {
 				return "", err
 			}
-			os.Remove(runtimepath)
-			err = os.Symlink(fullpath, runtimepath)
+			if runtimepath == fullpath {
+				return fullpath, nil
+			}
+			if link, readErr := os.Readlink(runtimepath); readErr == nil && link == fullpath {
+				return fullpath, nil
+			}
+			// A lookup must never unlink an unrelated regular file.
+			if st, e := os.Lstat(runtimepath); e == nil && st.Mode()&os.ModeSymlink == 0 {
+				return "", fmt.Errorf("asset runtime path already exists: %s", runtimepath)
+			}
+			tmp, e := os.MkdirTemp(filepath.Dir(runtimepath), ".link-")
+			if e != nil {
+				return "", e
+			}
+			defer os.RemoveAll(tmp)
+			linkPath := filepath.Join(tmp, "link")
+			err = os.Symlink(fullpath, linkPath)
+			if err == nil {
+				err = os.Rename(linkPath, runtimepath)
+			}
 			if err != nil {
 				return "", err
 			}

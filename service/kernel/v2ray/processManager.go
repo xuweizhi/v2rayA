@@ -329,6 +329,11 @@ func (m *CoreProcessManager) afterStart(t *Template, gen uint64, process *Proces
 func (m *CoreProcessManager) Start(t *Template) error {
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
+	return m.startLocked(t)
+}
+
+// The caller owns lifecycle across stop, activation and possible recovery.
+func (m *CoreProcessManager) startLocked(t *Template) error {
 	if !shouldLocalDnsListen(t.Setting) {
 		resolv.CheckResolvConf()
 	}
@@ -372,6 +377,9 @@ func (m *CoreProcessManager) Start(t *Template) error {
 	}
 	if m == &ProcessManager && t.ApiPort > 0 {
 		t.ApiCloses = append(t.ApiCloses, TrafficProducer(t.ApiPort))
+		if len(t.observatoryTags) > 0 {
+			t.ApiCloses = append(t.ApiCloses, ObservatoryProducer(t.ApiPort, t.observatoryTags))
+		}
 	}
 	configure.SetRunning(true)
 	_ = configure.SetLastKernelExitStatus(configure.LastKernelExitRunning)

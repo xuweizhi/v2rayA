@@ -237,7 +237,7 @@ func (t *Template) setInbound(setting *configure.Setting) error {
 			case "routingA":
 				// RoutingA rules: parse and apply with pinned InboundTag filter
 				if ci.RoutingARules != "" {
-					rules, err := parseRoutingARules(ci.RoutingARules, ci.Tag, ci.Outbound, t.outNames())
+					rules, err := parseRoutingARulesWithAssets(ci.RoutingARules, ci.Tag, ci.Outbound, t.outNames(), t.hasAsset)
 					if err != nil {
 						log.Warn("setInbound: failed to parse RoutingA rules for inbound %s: %v", ci.Tag, err)
 						return fmt.Errorf("custom inbound %q routingA: %w", ci.Tag, err)

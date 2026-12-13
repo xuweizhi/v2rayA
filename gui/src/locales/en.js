@@ -678,7 +678,7 @@ export default {
     messages: [
       "If accessing GitHub is difficult in your current environment, you can download the latest GFWList（geosite.dat）from GitHub（https://github.com/v2rayA/dist-v2ray-rules-dat）, upload it to your server, and then enter your server address here to download it.",
       "If the input form is empty it will automatically download from Github, otherwise it will download using the custom link",
-      "Please note: Wrong file may cause service startup failure. If the service cannot be started after downloading, you can click the Delete GFWList button"
+      "Rules are checked before installation. Updating rules in use restarts the core and interrupts connections. If startup fails, v2rayA will try to restore the previous version."
     ],
     formName: "Custom Download Link",
     wrongCustomLink: "wrong custom download link"

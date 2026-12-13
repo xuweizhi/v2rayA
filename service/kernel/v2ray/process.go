@@ -352,6 +352,14 @@ func startCoreConfig(ctx context.Context, configPath, confdir, workDir string) (
 	if !privateConfig {
 		workDir = filepath.Dir(v2rayBinPath)
 	}
+	assetDir := asset.GetV2rayLocationAssetOverride()
+	log.Info("Asset directory for %s: %v", "v2raya_core", assetDir)
+	arguments, env := coreArgs(v2rayBinPath, configPath, confdir, assetDir, privateConfig)
+	log.Debug(strings.Join(arguments, " "))
+	return runCoreCommand(ctx, v2rayBinPath, arguments, workDir, env, !privateConfig)
+}
+
+func coreArgs(v2rayBinPath, configPath, confdir, assetDir string, privateConfig bool) ([]string, []string) {
 	var arguments = []string{
 		v2rayBinPath,
 		"run",
@@ -360,10 +368,6 @@ func startCoreConfig(ctx context.Context, configPath, confdir, workDir string) (
 	if confdir != "" {
 		arguments = append(arguments, "--confdir="+confdir)
 	}
-
-	// Get asset directory
-	assetDir := asset.GetV2rayLocationAssetOverride()
-	log.Info("Asset directory for %s: %v", "v2raya_core", assetDir)
 
 	// Prepare environment variables, filtering out duplicates
 	env := make([]string, 0, len(os.Environ())+4)
@@ -377,9 +381,9 @@ func startCoreConfig(ctx context.Context, configPath, confdir, workDir string) (
 			}
 		}
 		// Skip existing V2RAY_LOCATION_ASSET, XRAY_LOCATION_ASSET, V2RAY_CONF_GEOLOADER
-		if strings.HasPrefix(e, "V2RAY_LOCATION_ASSET=") ||
-			strings.HasPrefix(e, "XRAY_LOCATION_ASSET=") ||
-			strings.HasPrefix(e, "V2RAY_CONF_GEOLOADER=") {
+		key, _, _ := strings.Cut(e, "=")
+		switch strings.ToUpper(strings.ReplaceAll(key, ".", "_")) {
+		case "V2RAY_LOCATION_ASSET", "XRAY_LOCATION_ASSET", "V2RAY_CONF_GEOLOADER":
 			continue
 		}
 		env = append(env, e)
@@ -400,12 +404,7 @@ func startCoreConfig(ctx context.Context, configPath, confdir, workDir string) (
 		}
 	}
 
-	log.Debug(strings.Join(arguments, " "))
-	cmd, lw, err := runCoreCommand(ctx, v2rayBinPath, arguments, workDir, env, !privateConfig)
-	if err != nil {
-		return nil, nil, err
-	}
-	return cmd, lw, nil
+	return arguments, env
 }
 
 func StartCoreProcess(ctx context.Context) (*os.Process, error) {
@@ -468,6 +467,10 @@ func getConnectedServerObjs() ([]serverObj.ServerObj, []serverInfo, error) {
 }
 
 func NewTemplateFromConnectedServers(setting *configure.Setting) (tmpl *Template, err error) {
+	return templateFromConnectedServers(setting, nil)
+}
+
+func templateFromConnectedServers(setting *configure.Setting, preview *sitePreview) (tmpl *Template, err error) {
 	//read the database and convert to the v2ray-core template
 	serverObjs, serverInfos, err := getConnectedServerObjs()
 	if err != nil {
@@ -485,7 +488,7 @@ func NewTemplateFromConnectedServers(setting *configure.Setting) (tmpl *Template
 			serverInfos[i].PluginPort = port
 		}
 	}
-	tmpl, err = NewTemplate(serverInfos, setting)
+	tmpl, err = newTemplate(serverInfos, setting, preview)
 	if err != nil {
 		return nil, err
 	}

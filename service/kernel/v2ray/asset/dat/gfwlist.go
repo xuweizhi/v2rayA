@@ -16,8 +16,6 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/v2rayA/v2rayA/common/httpClient"
-	"github.com/v2rayA/v2rayA/db/configure"
-	"github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
@@ -132,21 +130,12 @@ func httpGet(url string) (data string, err error) {
 	return string(b), nil
 }
 
-const SiteFile = "LoyalsoldierSite.dat"
+const SiteFile = asset.SiteFile
 
 var siteUpdate sync.Mutex
 var ErrSiteBusy = errors.New("a rules update is already in progress")
 
-// SiteCandidate is only valid during the publish callback. It has been synced,
-// checked against the upstream checksum (when available), and decoded.
-type SiteCandidate struct {
-	Path, Target string
-	Codes        map[string]bool
-}
-
-func (c *SiteCandidate) Replace() error {
-	return os.Rename(c.Path, c.Target)
-}
+type SiteCandidate = asset.SiteCandidate
 
 // WithSiteUpdate serializes manual and timer downloads, including publishing
 // and any recovery. No membership lock is needed during network I/O.
@@ -165,12 +154,16 @@ func WithSiteUpdate(ctx context.Context, link string, checkVersion bool, publish
 			return "", err
 		}
 		version = g.UpdateTime
-		if checkVersion && asset.DoesV2rayAssetExist(SiteFile) {
-			current, err := asset.GetGFWListModTime()
+		if checkVersion {
+			path, err := asset.Lookup(SiteFile)
 			if err != nil {
 				return "", err
 			}
-			if !current.Before(version) {
+			current, err := os.Stat(path)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return "", err
+			}
+			if err == nil && !current.ModTime().Before(version) {
 				return "", fmt.Errorf("latest version is %v. GFWList is up to date", version.Local().Format("2006-01-02"))
 			}
 		}
@@ -191,8 +184,12 @@ func WithSiteUpdate(ctx context.Context, link string, checkVersion bool, publish
 		}
 		checksum = strings.ToLower(fields[0])
 	}
-	target, err := asset.GetV2rayLocationAsset(SiteFile)
+	target, err := asset.DownloadTarget(SiteFile)
 	if err != nil {
+		return "", err
+	}
+	original, err := os.Lstat(target)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
 	f, err := os.CreateTemp(filepath.Dir(target), "."+SiteFile+"-*.new")
@@ -223,7 +220,7 @@ func WithSiteUpdate(ctx context.Context, link string, checkVersion bool, publish
 	if err = ctx.Err(); err != nil {
 		return "", err
 	}
-	if err = publish(&SiteCandidate{Path: f.Name(), Target: target, Codes: codes}); err != nil {
+	if err = publish(&SiteCandidate{Path: f.Name(), Target: target, Codes: codes, Original: original}); err != nil {
 		return "", err
 	}
 	log.Info("Updated %s (%d bytes)", SiteFile, info.Size())
@@ -240,25 +237,15 @@ func UpdateLocalGFWList() (string, error) {
 	return WithSiteUpdate(context.Background(), "", false, (*SiteCandidate).Replace)
 }
 
-func CheckAndUpdateGFWList(downloadLink string) (string, error) {
-	return WithSiteUpdate(context.Background(), downloadLink, true, func(c *SiteCandidate) error {
-		if err := c.Replace(); err != nil {
-			return err
-		}
-		setting := configure.GetSettingNotNil()
-		if v2ray.ProcessManager.Running() && (setting.Transparent == configure.TransparentGfwlist || !v2ray.IsTransparentOn(setting) && setting.RulePortMode == configure.GfwlistMode) {
-			return v2ray.UpdateV2RayConfig()
-		}
-		return nil
-	})
-}
-
 func DeleteGFWList() error {
 	if !siteUpdate.TryLock() {
 		return ErrSiteBusy
 	}
 	defer siteUpdate.Unlock()
-	path, err := asset.GetV2rayLocationAsset(SiteFile)
+	if asset.HasPendingSite() {
+		return errors.New("a rules update needs recovery")
+	}
+	path, err := asset.DownloadTarget(SiteFile)
 	if err != nil {
 		return err
 	}
