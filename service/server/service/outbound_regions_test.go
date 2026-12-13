@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/db/configure"
+	"github.com/v2rayA/v2rayA/kernel/serverObj"
 	"github.com/v2rayA/v2rayA/kernel/touch"
 )
 
@@ -74,6 +78,58 @@ func TestRegionAliasRetentionAndDiagnosticSelection(t *testing.T) {
 	check(err)
 	if skipped != 1 || len(targets) != 0 {
 		t.Fatal("ambiguous write-back target was allowed")
+	}
+}
+
+func TestRegionAliasDiagnosticsWithRealCore(t *testing.T) {
+	bin := os.Getenv("V2RAYA_NETNS_TEST_CORE")
+	if bin == "" {
+		t.Skip("requires the matching core in a disposable network namespace")
+	}
+	resetReviewDB(t)
+	env := conf.GetEnvironmentConfig()
+	old := *env
+	defer func() { *env = old }()
+	env.Lite, env.CoreStartupTimeout, env.V2rayBin, env.V2rayAssetsDirectory = true, 5, bin, os.Getenv("XRAY_LOCATION_ASSET")
+	seen := make(chan struct{})
+	udp := serverObj.SOCKS{Name: "JP-01", Server: "127.0.0.1", Port: udpFixture(t, "valid", seen), Protocol: "socks5"}
+	endpoint := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "192.0.2.12")
+	}))
+	defer endpoint.Close()
+	env.ExitIPURL = endpoint.URL
+	addr := endpoint.Listener.Addr().String()
+	relay, calls := exitRelay(t, addr, addr, "")
+	relay.Name = "JP-02"
+	oldUDP, oldRelay := udp, *relay
+	oldUDP.Name, oldRelay.Name = "HK-01", "HK-02"
+	if err := configure.AppendSubscriptions([]*configure.SubscriptionRaw{{
+		Address: "https://provider.example",
+		Servers: []configure.ServerRaw{
+			{ServerObj: &udp, Latency: "21ms"}, {ServerObj: relay, Latency: "22ms"},
+			{ServerObj: &oldUDP, Retained: true}, {ServerObj: &oldRelay, Retained: true},
+		},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	view := touch.GenerateTouch()
+	which := []*configure.Which{{TYPE: configure.SubscriptionServerType, ID: 1}}
+	report, err := testUDPBatch(t.Context(), which, view.Revision, udpFixtureTarget, 2*time.Second)
+	if err != nil || report.Skipped != 0 || len(report.Items) != 1 || report.Items[0].State != "passed" {
+		t.Fatalf("provider UDP result %+v: %v", report, err)
+	}
+	select {
+	case <-seen:
+	default:
+		t.Fatal("UDP query did not reach the test relay")
+	}
+	req := ExitIPRequest{Which: &configure.Which{TYPE: configure.SubscriptionServerType, ID: 2}, Revision: view.Revision}
+	got, err := queryExitIP(t.Context(), req, exitTLS(endpoint))
+	if err != nil || calls.Load() != 1 || got.IP != "192.0.2.12" || got.Path != "subscription #1 / node #2" {
+		t.Fatalf("provider exit %+v via %d relay calls: %v", got, calls.Load(), err)
+	}
+	if !slices.Equal(view.Subscriptions[0].Servers, touch.GenerateTouch().Subscriptions[0].Servers) {
+		t.Fatal("read-only diagnostics changed provider or retained rows")
 	}
 }
 
