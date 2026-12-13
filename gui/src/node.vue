@@ -405,6 +405,7 @@
           <b-field :label="`SUBSCRIPTION (${filteredSubscriptions.length}/${tableData.subscriptions.length})`">
             <b-table
               :data="filteredSubscriptions"
+              custom-row-key="rowKey"
               :checked-rows.sync="checkedRows"
               default-sort="id"
               checkable
@@ -553,6 +554,7 @@
               per-page="100"
               :current-page.sync="currentPage.servers"
               :data="filteredServers"
+              custom-row-key="rowKey"
               :checked-rows.sync="checkedRows"
               :row-class="(row) => (isConnectedInCurrent(row, undefined) ? 'is-connected-node-row' : '')"
               checkable
@@ -751,6 +753,7 @@
               :current-page.sync="currentPage[sub.id]"
               per-page="100"
               :data="getFilteredSubServers(sub, subi)"
+              custom-row-key="rowKey"
               :checked-rows.sync="checkedRows"
               :row-class="(row) => [row.disabled ? 'is-disabled-node-row' : '', isConnectedInCurrent(row, subi) ? 'is-connected-node-row' : ''].filter(Boolean).join(' ')"
               checkable
@@ -1021,6 +1024,7 @@
 
 <script>
 import { locateServer, handleResponse } from "@/assets/js/utils";
+import { prepareNodeRows } from "@/assets/js/nodeRows.mjs";
 import { applyObservation } from "@/assets/js/outboundStatus.mjs";
 import CONST from "@/assets/js/const";
 import ModalImport from "@/components/modalImport";
@@ -1266,7 +1270,6 @@ export default {
         if (this._nodeDestroyed) return;
         if (res.data && res.data.code === "SUCCESS") {
           this.refreshTableData(res.data.data.touch, res.data.data.running, res.data.data.networkPaused);
-          this.updateConnectView();
           const maxTab = 1 + (this.tableData.subscriptions?.length || 0);
           const savedTab =
             localStorage.lastNodeTab !== undefined
@@ -1539,24 +1542,24 @@ export default {
       return outbound.toUpperCase();
     },
     refreshTableData(touch, running, networkPaused = false) {
-      touch.servers.forEach((v) => {
-        v.connected = false;
-      });
-      touch.subscriptions.forEach((s) => {
-        s.servers.forEach((v) => {
-          v.connected = false;
-        });
-      });
+      prepareNodeRows(touch, this._overviewRequest);
       this.checkedRows = [];
       this.tableData = touch;
-      if (running !== undefined) {
-        Object.assign(this.runningState, {
-          status: this.getRunningStatusKey(running, networkPaused),
-          running: this.getRunningLabel(running, networkPaused),
-          networkPaused,
-          connectedServer: touch.connectedServer,
-        });
-      }
+      if (running !== undefined) this.applyConnectionState({ touch, running, networkPaused });
+      else this.updateConnectView();
+    },
+    applyConnectionState({ touch, running, networkPaused = false }) {
+      // A late response can describe positions from an entirely different
+      // subscription order. Let the next full overview reconcile that case.
+      if (this._nodeDestroyed || touch.revision !== this.tableData.revision) return false;
+      Object.assign(this.runningState, {
+        status: this.getRunningStatusKey(running, networkPaused),
+        running: this.getRunningLabel(running, networkPaused),
+        networkPaused,
+        connectedServer: touch.connectedServer,
+      });
+      this.updateConnectView();
+      return true;
     },
     async syncLatestNodeOverview(showError = false) {
       const request = ++this._overviewRequest;
@@ -1567,7 +1570,6 @@ export default {
         if (this._nodeDestroyed || request !== this._overviewRequest) return false;
         if (res.data.code === "SUCCESS") {
           this.refreshTableData(res.data.data.touch, res.data.data.running, res.data.data.networkPaused);
-          this.updateConnectView();
           return true;
         }
         if (showError) {
@@ -1991,14 +1993,7 @@ export default {
         .then((res) => {
           if (res.data.message === "preview_changed") return this.reviewStale();
           if (res.data.code === "SUCCESS") {
-            row.connected = false;
-            Object.assign(this.runningState, {
-              status: this.getRunningStatusKey(res.data.data.running, res.data.data.networkPaused),
-              running: this.getRunningLabel(res.data.data.running, res.data.data.networkPaused),
-              networkPaused: !!res.data.data.networkPaused,
-              connectedServer: res.data.data.touch.connectedServer,
-            });
-            this.updateConnectView();
+            this.applyConnectionState(res.data.data);
             this.syncLatestNodeOverview();
           } else {
             this.$buefy.toast.open({
@@ -2117,15 +2112,7 @@ export default {
           loading.close();
           if (res.data.message === "preview_changed") return this.reviewStale();
           if (res.data.code === "SUCCESS") {
-            Object.assign(this.runningState, {
-              status: this.getRunningStatusKey(res.data.data.running, res.data.data.networkPaused),
-              running: this.getRunningLabel(res.data.data.running, res.data.data.networkPaused),
-              networkPaused: !!res.data.data.networkPaused,
-              connectedServer: res.data.data.touch.connectedServer,
-            });
-            this.$nextTick(() => {
-              this.updateConnectView();
-            });
+            this.applyConnectionState(res.data.data);
             this.syncLatestNodeOverview();
           } else {
             this.$buefy.toast.open({
@@ -2199,13 +2186,7 @@ export default {
         loading.close();
         if (res.data.message === "preview_changed") return this.reviewStale();
         if (res.data.code === "SUCCESS") {
-          Object.assign(this.runningState, {
-            status: this.getRunningStatusKey(res.data.data.running, res.data.data.networkPaused),
-            running: this.getRunningLabel(res.data.data.running, res.data.data.networkPaused),
-            networkPaused: !!res.data.data.networkPaused,
-            connectedServer: res.data.data.touch.connectedServer,
-          });
-          this.$nextTick(() => { this.updateConnectView(); });
+          this.applyConnectionState(res.data.data);
           this.syncLatestNodeOverview();
         } else {
           this.$buefy.toast.open({
@@ -2394,7 +2375,6 @@ export default {
           });
           return;
         }
-        this.runningState.connectedServer = res.data.data.touch.connectedServer;
         // Start v2ray-core if it is not yet running so batch connect takes effect immediately
         if (!res.data.data.running && nextMembers.length > 0) {
           const startRes = await this.$axios({
@@ -2406,16 +2386,8 @@ export default {
           }
           res = startRes;
         }
-        Object.assign(this.runningState, {
-          status: this.getRunningStatusKey(res.data.data.running, res.data.data.networkPaused),
-          running: this.getRunningLabel(res.data.data.running, res.data.data.networkPaused),
-          networkPaused: !!res.data.data.networkPaused,
-          connectedServer: res.data.data.touch.connectedServer,
-        });
+        this.applyConnectionState(res.data.data);
         this.checkedRows = [];
-        this.$nextTick(() => {
-          this.updateConnectView();
-        });
         this.$buefy.toast.open({
           message: this.$t("nodeFilter.batchConnectSuccess", {
             count: addedCount || selected.length,
@@ -2490,16 +2462,8 @@ export default {
           });
           return;
         }
-        Object.assign(this.runningState, {
-          status: this.getRunningStatusKey(res.data.data.running, res.data.data.networkPaused),
-          running: this.getRunningLabel(res.data.data.running, res.data.data.networkPaused),
-          networkPaused: !!res.data.data.networkPaused,
-          connectedServer: res.data.data.touch.connectedServer,
-        });
+        this.applyConnectionState(res.data.data);
         this.checkedRows = [];
-        this.$nextTick(() => {
-          this.updateConnectView();
-        });
         this.syncLatestNodeOverview();
         this.$buefy.toast.open({
           message: this.$t("nodeFilter.batchDisconnectSuccess", {

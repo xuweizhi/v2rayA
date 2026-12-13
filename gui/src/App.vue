@@ -878,6 +878,11 @@ export default {
       if (this.statusBusy) return;
       const applyStatusPayload = (data, defaultRunning) => {
         const running = data && data.running !== undefined ? !!data.running : defaultRunning;
+        const node = this.$refs.nodeRef;
+        if (data?.touch && node?.ready) {
+          if (!node.applyConnectionState({ ...data, running })) node.syncLatestNodeOverview(true);
+          return;
+        }
         const networkPaused = !!(data && data.networkPaused);
         const status = running ? "running" : networkPaused ? "waiting" : "stopped";
         const label = running

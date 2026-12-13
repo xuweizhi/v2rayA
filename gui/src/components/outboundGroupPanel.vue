@@ -90,7 +90,7 @@
             <div class="ogp-nodes-scroll">
               <div
                 v-for="node in getGroupNodes(outbound)"
-                :key="node.key"
+                :key="touchData.revision + '/' + node.key"
                 class="ogp-node-row"
               >
                 <span class="mdi mdi-circle has-text-warning" style="font-size: 0.7em"></span>
@@ -162,7 +162,7 @@
           <template v-else>
             <div
               v-for="node in filteredNodes"
-              :key="node.key"
+              :key="touchData.revision + '/' + node.key"
               class="ogp-picker-row"
               :class="{ 'ogp-picker-row--highlight': isPickerNodeHighlighted(node) }"
               role="checkbox"
