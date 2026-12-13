@@ -34,6 +34,11 @@ func getAssetLocationOverride() string {
 
 func GetV2rayLocationAssetOverride() string {
 	if assetDir := getAssetLocationOverride(); assetDir != "" {
+		// The main and probe cores have different working directories.
+		// Resolve a relative override against the service just as downloads do.
+		if absolute, err := filepath.Abs(assetDir); err == nil {
+			return absolute
+		}
 		return assetDir
 	}
 	if runtime.GOOS != "windows" {
@@ -68,6 +73,12 @@ func resolveAsset(filename string, publish bool) (string, error) {
 	location := getAssetLocationOverride()
 	// check if an explicit asset location override is set
 	if location != "" {
+		// The core cannot see a distribution copy in /usr/share/v2raya
+		// when given a separate asset directory. For the managed site file,
+		// check existence and version at the same path we update and delete.
+		if filename == SiteFile {
+			return filepath.Join(location, filename), nil
+		}
 		// add override location to search path
 		searchPaths := []string{
 			filepath.Join(location, filename),
@@ -152,7 +163,7 @@ func DoesV2rayAssetExist(filename string) bool {
 }
 
 func GetGFWListModTime() (time.Time, error) {
-	fullpath, err := GetV2rayLocationAsset("LoyalsoldierSite.dat")
+	fullpath, err := DownloadTarget(SiteFile)
 	if err != nil {
 		return time.Now(), err
 	}

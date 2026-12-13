@@ -1,10 +1,12 @@
 package dat
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,8 +17,66 @@ import (
 
 	"github.com/v2fly/v2ray-core/v5/app/router/routercommon"
 	"github.com/v2rayA/v2rayA/conf"
+	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
 	"google.golang.org/protobuf/proto"
 )
+
+type localSiteRelease []byte
+
+func (data localSiteRelease) RoundTrip(req *http.Request) (*http.Response, error) {
+	body := []byte(data)
+	switch {
+	case req.URL.Host == "api.github.com":
+		body = []byte(`[{"name":"200001010101"}]`)
+	case strings.HasSuffix(req.URL.Path, ".sha256sum"):
+		body = []byte(fmt.Sprintf("%x geosite.dat", sha256.Sum256(data)))
+	}
+	return &http.Response{StatusCode: 200, ContentLength: int64(len(body)), Request: req, Body: io.NopCloser(bytes.NewReader(body))}, nil
+}
+
+func TestSiteVersionFollowsExplicitDownloadTarget(t *testing.T) {
+	env := conf.GetEnvironmentConfig()
+	oldDir, transport := env.V2rayAssetsDirectory, http.DefaultTransport
+	oldRelease, cached := g, gCachedAt
+	t.Cleanup(func() {
+		env.V2rayAssetsDirectory, http.DefaultTransport = oldDir, transport
+		g, gCachedAt = oldRelease, cached
+	})
+	t.Chdir(t.TempDir())
+	env.V2rayAssetsDirectory = "chosen-assets"
+	data := sampleRules(t)
+	http.DefaultTransport = localSiteRelease(data)
+	g = GFWList{}
+	want := filepath.Join(env.V2rayAssetsDirectory, SiteFile)
+	if path, err := asset.Lookup(SiteFile); err != nil || path != want {
+		t.Fatalf("missing override resolved outside the target: %q %v", path, err)
+	}
+	if current, _, err := IsGFWListUpdate(); err != nil || current {
+		t.Fatalf("missing file considered current: %v %v", current, err)
+	}
+	if _, err := WithSiteUpdate(t.Context(), "", true, (*SiteCandidate).Replace); err != nil {
+		t.Fatal(err)
+	}
+	dir := asset.GetV2rayLocationAssetOverride()
+	if !filepath.IsAbs(dir) {
+		t.Fatal("core would interpret the override relative to its own working directory")
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, SiteFile)); err != nil || !bytes.Equal(got, data) {
+		t.Fatal("the core cannot see the installed rules", err)
+	}
+	if current, _, err := IsGFWListUpdate(); err != nil || !current {
+		t.Fatal("installed version was not recognized", err)
+	}
+	if _, err := WithSiteUpdate(t.Context(), "", true, (*SiteCandidate).Replace); err == nil || !strings.Contains(err.Error(), "up to date") {
+		t.Fatalf("did not skip an up-to-date download: %v", err)
+	}
+	if err := DeleteGFWList(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asset.GetGFWListModTime(); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected version after deletion: %v", err)
+	}
+}
 
 func tempSite(t *testing.T) string {
 	t.Helper()

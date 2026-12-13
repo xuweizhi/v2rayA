@@ -83,12 +83,10 @@ func IsGFWListUpdate() (update bool, remoteTime time.Time, err error) {
 		return
 	}
 	remoteTime = gfwlist.UpdateTime
-	if !asset.DoesV2rayAssetExist("LoyalsoldierSite.dat") {
-		//本地文件不存在，那远端必定比本地新
+	t, err := asset.GetGFWListModTime()
+	if errors.Is(err, os.ErrNotExist) {
 		return false, remoteTime, nil
 	}
-	//本地文件存在，检查本地版本是否比远端还新
-	t, err := asset.GetGFWListModTime()
 	if err != nil {
 		return
 	}
@@ -146,6 +144,10 @@ func WithSiteUpdate(ctx context.Context, link string, checkVersion bool, publish
 	defer siteUpdate.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
+	target, err := asset.DownloadTarget(SiteFile)
+	if err != nil {
+		return "", err
+	}
 	var version time.Time
 	var checksum string
 	if link == "" {
@@ -155,11 +157,7 @@ func WithSiteUpdate(ctx context.Context, link string, checkVersion bool, publish
 		}
 		version = g.UpdateTime
 		if checkVersion {
-			path, err := asset.Lookup(SiteFile)
-			if err != nil {
-				return "", err
-			}
-			current, err := os.Stat(path)
+			current, err := os.Stat(target)
 			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				return "", err
 			}
@@ -184,8 +182,7 @@ func WithSiteUpdate(ctx context.Context, link string, checkVersion bool, publish
 		}
 		checksum = strings.ToLower(fields[0])
 	}
-	target, err := asset.DownloadTarget(SiteFile)
-	if err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), 0750); err != nil {
 		return "", err
 	}
 	original, err := os.Lstat(target)
