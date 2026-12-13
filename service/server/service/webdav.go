@@ -391,6 +391,8 @@ func RestoreFromBackup(source, name string) error {
 	}
 	go func() {
 		time.Sleep(restoreExecDelay)
+		StopSubscriptionUpdates()
+		defer resumeSubscriptionUpdates()
 		membershipMu.Lock()
 		defer membershipMu.Unlock()
 		previous := v2ray.ProcessManager.Process()

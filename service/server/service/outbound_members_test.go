@@ -204,8 +204,11 @@ func TestConcurrentRefreshOfSameSourceKeepsNewerNodes(t *testing.T) {
 	err := UpdateSubscription(0, false)
 	close(release)
 	delayedErr := <-finished
-	if err != nil || delayedErr == nil {
-		t.Fatalf("latest: %v, delayed: %v", err, delayedErr)
+	if err != errSourceBusy || delayedErr != nil || requests.Load() != 1 {
+		t.Fatalf("overlapping: %v, first: %v, downloads %d", err, delayedErr, requests.Load())
+	}
+	if err := UpdateSubscription(0, false); err != nil {
+		t.Fatalf("retry: %v", err)
 	}
 	if got := configure.GetSubscription(0).Servers; len(got) != 1 || got[0].ServerObj.GetName() != "latest-result" {
 		t.Fatal("stale refresh replaced newer nodes")

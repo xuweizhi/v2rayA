@@ -1,13 +1,13 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
-	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -17,7 +17,6 @@ import (
 	jsoniter "github.com/json-iterator/go"
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/common/httpClient"
-	"github.com/v2rayA/v2rayA/common/resolv"
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/db/configure"
@@ -158,6 +157,16 @@ type subscriptionFetchResult struct {
 // filters) come from extra; password is the decrypt password for encrypted
 // subscriptions.
 func ResolveSubscriptionWithClient(source string, client *http.Client, password string, extra configure.SubscriptionExtra) (result subscriptionFetchResult, err error) {
+	return resolveSubscriptionContext(context.Background(), source, client, password, extra)
+}
+
+type subscriptionHTTPError int
+
+func (e subscriptionHTTPError) Error() string {
+	return fmt.Sprintf("subscription server returned HTTP %d", e)
+}
+
+func resolveSubscriptionContext(ctx context.Context, source string, client *http.Client, password string, extra configure.SubscriptionExtra) (result subscriptionFetchResult, err error) {
 	if err = extra.Validate(); err != nil {
 		return result, err
 	}
@@ -196,7 +205,10 @@ func ResolveSubscriptionWithClient(source string, client *http.Client, password 
 	}()
 	var res *http.Response
 	for i, cl := range clients {
-		res, err = httpClient.HttpGetUsingSpecificClientWithUAAndHeaders(cl, source, ua, headers)
+		if err = ctx.Err(); err != nil {
+			return
+		}
+		res, err = httpClient.GetWithHeaders(ctx, cl, source, ua, headers)
 		if err == nil {
 			break
 		}
@@ -205,6 +217,9 @@ func ResolveSubscriptionWithClient(source string, client *http.Client, password 
 		var urlErr *url.Error
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
+		}
+		if ctx.Err() != nil {
+			return result, ctx.Err()
 		}
 		if i < len(clients)-1 {
 			log.Warn("subscription download via client %d/%d failed: %v; trying next", i+1, len(clients), err)
@@ -215,10 +230,13 @@ func ResolveSubscriptionWithClient(source string, client *http.Client, password 
 	}
 	defer res.Body.Close()
 	if res.StatusCode < http.StatusOK || res.StatusCode >= http.StatusMultipleChoices {
-		return result, fmt.Errorf("subscription server returned HTTP %d", res.StatusCode)
+		return result, subscriptionHTTPError(res.StatusCode)
 	}
 	b, err := io.ReadAll(res.Body)
 	if err != nil {
+		return result, err
+	}
+	if err = ctx.Err(); err != nil {
 		return result, err
 	}
 	b, err = common.DecodeSubscriptionBody(b, res.Header.Get("Subscription-Encryption"), password, extra.AgePassword)
@@ -390,59 +408,10 @@ func getDataUsageStatus(bytesUsed, bytesRemaining uint64) (status string) {
 	return
 }
 
-func UpdateSubscription(index int, disconnectIfNecessary bool) error {
-	return updateSubscription(index, disconnectIfNecessary, 0)
-}
-
-func UpdateScheduledSubscription(index int, sourceID int64) error {
-	if sourceID <= 0 {
-		return errors.New("missing scheduled subscription ID")
-	}
-	return updateSubscription(index, false, sourceID)
-}
-
-func updateSubscription(index int, disconnectIfNecessary bool, scheduledID int64) (err error) {
-	membershipMu.Lock()
-	source := configure.GetSubscription(index)
-	membershipMu.Unlock()
-	if source == nil {
-		return fmt.Errorf("subscription not found")
-	}
-	if scheduledID != 0 {
-		if source.DatabaseID != scheduledID {
-			return errors.New("scheduled subscription moved or was removed")
-		}
-		extra := source.Extra
-		if extra.UpdateIntervalHour > 0 && extra.LastUpdateTime > 0 &&
-			time.Now().Unix()-extra.LastUpdateTime < int64(extra.UpdateIntervalHour)*3600 {
-			return nil
-		}
-	}
-	addr := source.Address
-	password := source.DecryptPassword
-	extra := source.Extra
-	c := httpClient.GetHttpClientAutomatically()
-	resolv.CheckResolvConf()
-	result, err := ResolveSubscriptionWithClient(addr, c, password, extra)
-	if err != nil {
-		reason := "failed to resolve subscription address: " + err.Error()
-		log.Warn("UpdateSubscription: %v: %v", err, result.infos)
-		return fmt.Errorf("UpdateSubscription: %v", reason)
-	}
-	membershipMu.Lock()
-	defer membershipMu.Unlock()
-	subscriptions, err := configure.ReadSubscriptions()
-	if err != nil {
-		return err
-	}
-	if index >= len(subscriptions) {
-		return fmt.Errorf("subscription removed during download")
-	}
+func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, result subscriptionFetchResult, opt refreshOptions, out *refreshOutcome) (err error) {
 	oldRaw := subscriptions[index]
-	if oldRaw.DatabaseID != source.DatabaseID || oldRaw.Address != addr || oldRaw.DecryptPassword != password ||
-		!reflect.DeepEqual(oldRaw.Extra, extra) || !sameSubscriptionInput(oldRaw.Servers, source.Servers) {
-		return fmt.Errorf("subscription changed during download; retry the refresh")
-	}
+	extra := oldRaw.Extra
+	disconnectIfNecessary := opt.disconnect
 	subscriptionInfos := result.infos
 	status := result.status
 	nextExtra := oldRaw.Extra
@@ -451,7 +420,7 @@ func updateSubscription(index int, disconnectIfNecessary bool, scheduledID int64
 	infoServerRaws := make([]configure.ServerRaw, len(subscriptionInfos))
 	groups := configure.GetOutbounds()
 	previous := make(map[string]*configure.Whiches, len(groups))
-	autoSelect := scheduledID != 0 && oldRaw.AutoSelect && configure.GetOutboundSetting("proxy").MemberRule == nil
+	autoSelect := opt.scheduled && oldRaw.AutoSelect && configure.GetOutboundSetting("proxy").MemberRule == nil
 	var connections []*configure.Which
 	for _, group := range groups {
 		previous[group] = configure.GetConnectedServersByOutbound(group)
@@ -469,7 +438,7 @@ func updateSubscription(index int, disconnectIfNecessary bool, scheduledID int64
 		applyServerFlags(&raw, extra)
 		infoServerRaws[i] = raw
 	}
-	if _, err = reconcileMeasurements(&oldRaw, infoServerRaws, nextExtra, configure.GetSettingNotNil()); err != nil {
+	if out.delta, err = reconcileMeasurements(&oldRaw, infoServerRaws, nextExtra, configure.GetSettingNotNil()); err != nil {
 		return err
 	}
 	ruleMembers, err := refreshRuleMembers(index, subscriptions, infoServerRaws, previous)
@@ -497,6 +466,9 @@ func updateSubscription(index int, disconnectIfNecessary bool, scheduledID int64
 				continue
 			}
 			if id == 0 {
+				if !n.Retained {
+					out.delta.Retained++
+				}
 				n.Retained = true
 				if dnsChanged {
 					n.Latency, n.LatencyMeta = "", nil
@@ -606,7 +578,13 @@ func updateSubscription(index int, disconnectIfNecessary bool, scheduledID int64
 		id := retained[link]
 		if !disconnectIfNecessary && id == 0 {
 			n := *link2Raw[link]
+			if !n.Retained {
+				out.delta.Retained++
+			}
 			n.Retained = true
+			if dnsChanged {
+				n.Latency, n.LatencyMeta = "", nil
+			}
 			infoServerRaws = append(infoServerRaws, n)
 			id = len(infoServerRaws)
 		}
@@ -666,7 +644,10 @@ func updateSubscription(index int, disconnectIfNecessary bool, scheduledID int64
 	} else {
 		subscriptions[index].Extra.Expire = 0
 	}
-	return publishSubscriptionMembers(index, &oldRaw, &subscriptions[index], oldStates, nextStates, connectedServerChanged || dnsChanged, startIfStopped)
+	out.delta.Retained = min(out.delta.Removed, out.delta.Retained)
+	reload := connectedServerChanged || dnsChanged
+	out.reloaded = reload && v2ray.ProcessManager.Running()
+	return publishSubscriptionMembers(index, &oldRaw, &subscriptions[index], oldStates, nextStates, reload, startIfStopped)
 }
 
 func memberEndpointsChanged(members []*configure.Which, index int, before, after []configure.ServerRaw) bool {

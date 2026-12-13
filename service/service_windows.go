@@ -171,6 +171,7 @@ func doCleanup() {
 	// Step 1: stop accepting new HTTP requests so the frontend receives no
 	// further responses after this point.
 	elog.Info(1, "Shutting down HTTP server...")
+	service.StopSubscriptionUpdates()
 	service.StopLatencyTests()
 	httpCtx, httpCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer httpCancel()

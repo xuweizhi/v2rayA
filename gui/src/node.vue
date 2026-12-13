@@ -89,6 +89,8 @@
     </b-message>
     <div v-if="ready" class="hero-body">
       <slot />
+      <SubscriptionUpdates ref="subscriptionJobs" :subscriptions="tableData.subscriptions"
+        @busy="updatingBatch = $event" @finished="syncLatestNodeOverview(true)" />
       <div
         v-if="checkedRows.length > 0 || latencyCancel"
         id="toolbar"
@@ -99,6 +101,10 @@
           {{ $t("nodeFilter.selectedCount", { count: checkedRows.length }) }}
         </span>
         <div class="batch-toolbar__actions">
+          <b-button v-if="selectedSourceIDs.length" size="is-small" type="is-info"
+            icon-left="update" :disabled="updatingBatch" @click="$refs.subscriptionJobs.start(selectedSourceIDs)">
+            {{ $t("updates.start") }}
+          </b-button>
           <b-button v-if="selectedSourceIDs.length" size="is-small" type="is-primary"
             icon-left="earth" @click="openRegionGroups">{{ $t("regions.title") }}</b-button>
           <div
@@ -986,6 +992,7 @@ import { applyObservation } from "@/assets/js/outboundStatus.mjs";
 import CONST from "@/assets/js/const";
 import ModalImport from "@/components/modalImport";
 import ModalServer from "@/components/modalServer";
+import SubscriptionUpdates from "@/components/subscriptionUpdates";
 import ModalSubscription from "@/components/modalSubcription";
 import modalConnections from "@/components/modalConnections";
 import modalDetectRule from "@/components/modalDetectRule";
@@ -997,7 +1004,7 @@ import dayjs from "dayjs";
 
 export default {
   name: "NodeManager",
-  components: { ModalSubscription, ModalServer, ModalImport },
+  components: { SubscriptionUpdates, ModalSubscription, ModalServer, ModalImport },
   filters: {
     unix2datetime(x) {
       x = dayjs.unix(x);
@@ -1081,6 +1088,7 @@ export default {
       disconnecting: false,
       deletingSelected: false,
       updatingSubscriptions: {},
+      updatingBatch: false,
     };
   },
   computed: {
@@ -2562,6 +2570,7 @@ export default {
         method: "put",
         data: {
           id: row.id,
+          sourceID: row.sourceID,
           _type: row._type,
         },
       })

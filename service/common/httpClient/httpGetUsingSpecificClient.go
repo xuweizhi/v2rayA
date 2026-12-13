@@ -1,6 +1,7 @@
 package httpClient
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -16,7 +17,11 @@ func HttpGetUsingSpecificClientWithUA(c *http.Client, url string, userAgent stri
 }
 
 func HttpGetUsingSpecificClientWithUAAndHeaders(c *http.Client, url string, userAgent string, headers map[string]string) (resp *http.Response, err error) {
-	req, err := http.NewRequest("GET", url, nil)
+	return GetWithHeaders(context.Background(), c, url, userAgent, headers)
+}
+
+func GetWithHeaders(ctx context.Context, c *http.Client, url, userAgent string, headers map[string]string) (resp *http.Response, err error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return
 	}

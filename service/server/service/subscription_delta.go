@@ -1,7 +1,6 @@
 package service
 
 import (
-	"reflect"
 	"strings"
 
 	"github.com/v2rayA/v2rayA/db/configure"
@@ -12,12 +11,14 @@ import (
 // retained connections. Retained is a subset of Removed. Probe identities
 // stay in memory and are never returned by the API.
 type SubscriptionDelta struct {
-	Added      int `json:"added"`
-	Changed    int `json:"changed"`
-	Removed    int `json:"removed"`
-	Retained   int `json:"retained"`
-	Skipped    int `json:"skipped"`
-	candidates []probeRef
+	Added          int  `json:"added"`
+	Changed        int  `json:"changed"`
+	Removed        int  `json:"removed"`
+	Retained       int  `json:"retained"`
+	Skipped        int  `json:"skipped"`
+	DNSChanged     bool `json:"dnsChanged,omitempty"`
+	BackendChanged int  `json:"backendChanged,omitempty"`
+	candidates     []probeRef
 }
 
 type probeRef struct {
@@ -58,23 +59,6 @@ func indexConnections(nodes []configure.ServerRaw) (connectionIndex, error) {
 	return idx, nil
 }
 
-// A completed HTTP test may update just latency and its metadata while a
-// provider is downloading. Merge from the latest snapshot in that case.
-func sameSubscriptionInput(before, after []configure.ServerRaw) bool {
-	if len(before) != len(after) {
-		return false
-	}
-	for i, a := range before {
-		b := after[i]
-		a.Latency, b.Latency = "", ""
-		a.LatencyMeta, b.LatencyMeta = nil, nil
-		if !reflect.DeepEqual(a, b) {
-			return false
-		}
-	}
-	return true
-}
-
 func reconcileMeasurements(old *configure.SubscriptionRaw, fresh []configure.ServerRaw, next configure.SubscriptionExtra, setting *configure.Setting) (delta SubscriptionDelta, err error) {
 	before, err := indexConnections(old.Servers)
 	if err != nil {
@@ -86,6 +70,7 @@ func reconcileMeasurements(old *configure.SubscriptionRaw, fresh []configure.Ser
 	}
 	oldPolicy := strings.Join(old.Extra.EffectiveNodeDNS(), "\x00")
 	newPolicy := strings.Join(next.EffectiveNodeDNS(), "\x00")
+	delta.DNSChanged = oldPolicy != newPolicy
 	consumed := make([]bool, len(old.Servers))
 	for i := range fresh {
 		n := &fresh[i]
@@ -102,6 +87,9 @@ func reconcileMeasurements(old *configure.SubscriptionRaw, fresh []configure.Ser
 		if found {
 			consumed[j] = true
 			prev := old.Servers[j]
+			if prev.LatencyMeta != nil && prev.LatencyMeta.Backend != backend {
+				delta.BackendChanged++
+			}
 			if oldPolicy == newPolicy && (prev.LatencyMeta == nil || prev.LatencyMeta.Backend == backend) {
 				n.Latency, n.LatencyMeta = prev.Latency, prev.LatencyMeta
 				continue

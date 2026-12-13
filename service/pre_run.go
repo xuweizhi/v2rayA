@@ -76,6 +76,7 @@ func run() (err error) {
 	}()
 	err = <-errch
 	fmt.Println("Quitting...")
+	service.StopSubscriptionUpdates()
 	service.StopLatencyTests()
 	v2ray.ProcessManager.CheckAndStopTransparentProxy(nil)
 	v2ray.ProcessManager.Stop(false)
