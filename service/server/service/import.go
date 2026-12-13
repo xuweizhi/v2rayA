@@ -27,14 +27,17 @@ func PluginManagerValidateLink(url string) bool {
 }
 
 type ImportRequest struct {
-	CheckRevision string           `json:"checkRevision"`
-	URL           string           `json:"url"`
-	Which         *configure.Which `json:"which"`
-	Password      string           `json:"password"`
-	AgePassword   string           `json:"agePassword"`
-	Content       bool             `json:"content"`
-	Remarks       *string          `json:"remarks"`
-	NodeDNS       []string         `json:"nodeDNS"`
+	Format          string           `json:"format,omitempty"`
+	SelectedIndexes []int            `json:"selectedIndexes,omitempty"`
+	Revision        string           `json:"revision,omitempty"`
+	CheckRevision   string           `json:"checkRevision"`
+	URL             string           `json:"url"`
+	Which           *configure.Which `json:"which"`
+	Password        string           `json:"password"`
+	AgePassword     string           `json:"agePassword"`
+	Content         bool             `json:"content"`
+	Remarks         *string          `json:"remarks"`
+	NodeDNS         []string         `json:"nodeDNS"`
 }
 
 // Import is also used by database migration at startup.
@@ -44,6 +47,9 @@ func Import(source string, which *configure.Which, password string) error {
 }
 
 func ImportProfile(req ImportRequest) (ImportResult, error) {
+	if req.Format != "" || req.Revision != "" || req.SelectedIndexes != nil {
+		return importJSONOutbounds(req)
+	}
 	var report ImportResult
 	source := strings.TrimSpace(req.URL)
 	if source == "" {

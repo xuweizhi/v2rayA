@@ -268,6 +268,7 @@ func Run() error {
 	)
 	{
 		auth.POST("import", controller.PostImport)
+		auth.POST("importPreview", controller.PostImportPreview)
 		auth.POST("importLink", controller.PostImportLink)
 		auth.GET("touch", controller.GetTouch)
 		auth.DELETE("touch", controller.DeleteTouch)

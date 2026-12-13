@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/server/service"
@@ -20,6 +22,22 @@ func PostImportLink(ctx *gin.Context) {
 		return
 	}
 	common.ResponseSuccess(ctx, link)
+}
+
+func PostImportPreview(ctx *gin.Context) {
+	// Allow JSON escaping of a bounded text body plus the request envelope.
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, 6*service.MaxOutboundJSON+4096)
+	var req service.ImportRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		common.Response(ctx, common.FAIL, "json_invalid")
+		return
+	}
+	preview, err := service.PreviewImport(req)
+	if err != nil {
+		common.ResponseError(ctx, err)
+		return
+	}
+	common.ResponseSuccess(ctx, preview)
 }
 
 func PostImport(ctx *gin.Context) {
