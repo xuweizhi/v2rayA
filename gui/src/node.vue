@@ -788,6 +788,9 @@
               >
                 <div class="node-name-cell">
                   <span class="node-name-text">{{ props.row.name }}</span>
+                  <span v-if="props.row.retained" class="node-retained-badge" :title="$t('nodeFilter.retainedHint')">
+                    {{ $t("nodeFilter.retainedTag") }}
+                  </span>
                   <span
                     v-if="props.row.disabled"
                     class="node-disabled-badge"
@@ -3063,7 +3066,8 @@ td {
   border: 1px solid rgba(59, 108, 245, 0.2);
 }
 
-.node-disabled-badge {
+.node-disabled-badge,
+.node-retained-badge {
   display: inline-flex;
   align-items: center;
   padding: 0.08rem 0.42rem;
@@ -3072,6 +3076,11 @@ td {
   font-weight: 600;
   background: var(--va-danger-soft);
   color: var(--va-danger);
+}
+
+.node-retained-badge {
+  background: var(--va-proto-other-bg);
+  color: var(--va-proto-other-fg);
 }
 
 .protocol-pill {

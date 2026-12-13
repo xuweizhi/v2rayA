@@ -466,9 +466,6 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 				continue
 			}
 			if id == 0 {
-				if !n.Retained {
-					out.delta.Retained++
-				}
 				n.Retained = true
 				if dnsChanged {
 					n.Latency, n.LatencyMeta = "", nil
@@ -578,9 +575,6 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 		id := retained[link]
 		if !disconnectIfNecessary && id == 0 {
 			n := *link2Raw[link]
-			if !n.Retained {
-				out.delta.Retained++
-			}
 			n.Retained = true
 			if dnsChanged {
 				n.Latency, n.LatencyMeta = "", nil
@@ -644,7 +638,10 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 	} else {
 		subscriptions[index].Extra.Expire = 0
 	}
-	out.delta.Retained = min(out.delta.Removed, out.delta.Retained)
+	// All rows appended after the provider list are local copies. An older
+	// name may still be needed by a group even when the provider offers
+	// the identical connection under a new name (Removed == 0).
+	out.delta.Retained = len(infoServerRaws) - len(subscriptionInfos)
 	reload := connectedServerChanged || dnsChanged
 	out.reloaded = reload && v2ray.ProcessManager.Running()
 	return publishSubscriptionMembers(index, &oldRaw, &subscriptions[index], oldStates, nextStates, reload, startIfStopped)

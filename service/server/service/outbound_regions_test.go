@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +14,68 @@ import (
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/touch"
 )
+
+func TestRegionAliasRetentionAndDiagnosticSelection(t *testing.T) {
+	resetJobTests(t)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, fresh := reviewNode(t, "one"), reviewNode(t, "one")
+	old.ServerObj.SetName("HK-01")
+	fresh.ServerObj.SetName("JP-01")
+	old.Latency = "21ms"
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintln(w, fresh.ServerObj.ExportToURL())
+	}))
+	defer provider.Close()
+	check(configure.AppendSubscriptions([]*configure.SubscriptionRaw{{Address: provider.URL, Servers: []configure.ServerRaw{old}}}))
+	initial := touch.GenerateTouch()
+	ids := []int64{initial.Subscriptions[0].SourceID}
+	req := RegionRequest{SubscriptionIDs: ids, Regions: []string{"HK"}}
+	p, err := PreviewRegionGroups(req)
+	check(err)
+	req.Revision = p.Revision
+	groups, err := CreateRegionGroups(req)
+	check(err)
+	if len(groups.Created) != 1 {
+		t.Fatal("missing HK group")
+	}
+	for _, key := range []string{"renamed", "unchanged"} {
+		job, err := StartSubscriptionUpdate("owner", SubscriptionUpdateRequest{SubscriptionIDs: ids, ProbeMode: "changed", RequestKey: key})
+		check(err)
+		got := awaitUpdate(t, job.JobID)
+		s := got.Sources[0]
+		if got.State != "succeeded" || s.Added != 0 || s.Changed != 0 || s.Removed != 0 || s.Retained != 1 || s.Probe.Planned != 0 {
+			t.Fatalf("%s: unexpected source delta %+v", key, s)
+		}
+	}
+	view := touch.GenerateTouch()
+	nodes := view.Subscriptions[0].Servers
+	if len(nodes) != 2 || nodes[0].Retained || nodes[0].Name != "JP-01" || nodes[0].PingLatency != "21ms" || !nodes[1].Retained || nodes[1].Name != "HK-01" {
+		t.Fatalf("wrong provider and retained rows: %+v", nodes)
+	}
+	members := configure.GetConnectedServersByOutbound(groups.Created[0]).Get()
+	if len(members) != 1 || members[0].ID != 2 {
+		t.Fatal("original group was redirected to the renamed node")
+	}
+	which := []*configure.Which{{ID: 1, TYPE: configure.SubscriptionServerType}}
+	if _, _, _, err := snapshotDiagnostics(t.Context(), which, initial.Revision); !errors.Is(err, ErrPreviewChanged) {
+		t.Fatal("stale selection was accepted")
+	}
+	targets, _, skipped, err := snapshotDiagnostics(t.Context(), which, view.Revision)
+	check(err)
+	if skipped != 0 || len(targets) != 1 || targets[0].node.GetName() != "JP-01" {
+		t.Fatal("could not select the provider row for read-only diagnostics")
+	}
+	targets, _, skipped, err = snapshotSelectedNodes(t.Context(), which, view.Revision, true)
+	check(err)
+	if skipped != 1 || len(targets) != 0 {
+		t.Fatal("ambiguous write-back target was allowed")
+	}
+}
 
 func regionSources(t *testing.T) RegionRequest {
 	t.Helper()

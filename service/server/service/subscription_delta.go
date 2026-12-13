@@ -8,8 +8,8 @@ import (
 )
 
 // SubscriptionDelta is the difference between provider lists, excluding
-// retained connections. Retained is a subset of Removed. Probe identities
-// stay in memory and are never returned by the API.
+// local copies. Retained separately counts all rows still kept for existing
+// connections. Probe identities stay in memory and never enter the API.
 type SubscriptionDelta struct {
 	Added          int  `json:"added"`
 	Changed        int  `json:"changed"`

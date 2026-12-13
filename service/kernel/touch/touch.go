@@ -33,6 +33,7 @@ type Server struct {
 	PingLatency string                 `json:"pingLatency"`
 	LatencyMeta *configure.LatencyMeta `json:"latencyMeta,omitempty"`
 	Disabled    bool                   `json:"disabled,omitempty"`
+	Retained    bool                   `json:"retained,omitempty"`
 	Fav         bool                   `json:"fav,omitempty"`
 }
 type Subscription struct {
@@ -82,6 +83,7 @@ func serverRawsToServers(rss []configure.ServerRaw, setting *configure.Setting) 
 			PingLatency: v.Latency,
 			LatencyMeta: v.LatencyMeta,
 			Disabled:    v.Disabled,
+			Retained:    v.Retained,
 			Fav:         v.Fav,
 		}
 	}
