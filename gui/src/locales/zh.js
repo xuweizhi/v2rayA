@@ -615,6 +615,7 @@ export default {
     MX: "墨西哥",
   },
   updates: {
+    retrySource: "仅重试此订阅",
     changedProbes: "更新并复测变化节点",
     retry: "只重试复测",
     progress: "复测 {completed}/{planned} · 成功 {succeeded} · 失败 {failed} · 写回 {saved} · 跳过 {skipped}",

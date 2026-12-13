@@ -622,6 +622,7 @@ export default {
     MX: "Mexico",
   },
   updates: {
+    retrySource: "Retry this subscription",
     changedProbes: "Update and test changed nodes",
     retry: "Retry tests only",
     progress: "Tests {completed}/{planned} · passed {succeeded} · failed {failed} · saved {saved} · skipped {skipped}",

@@ -29,6 +29,9 @@
           <strong>#{{ s.sourceID }} {{ label(s.sourceID) }}</strong>
           <span :class="{ 'has-text-danger': s.state === 'failed' }">{{ state(s.state) }}</span>
           <span v-if="s.reason">{{ reason(s.reason) }}</span>
+          <b-button v-if="!active && s.state === 'failed' && subscriptions.some(item => item.sourceID === s.sourceID)"
+            size="is-small" type="is-info" outlined :disabled="busy"
+            @click="start([s.sourceID], job.probeMode)">{{ $t("updates.retrySource") }}</b-button>
           <span v-if="s.state === 'succeeded'">{{ $t("updates.delta", s) }}</span>
           <span v-if="s.probe && s.probe.planned">
             {{ $t("updates.progress", s.probe) }} {{ s.probe.reason ? reason(s.probe.reason) : "" }}
@@ -146,6 +149,11 @@ export default {
           this._submission = null;
           this.expanded = true;
           this.receive(data.data);
+          // On narrow screens the sticky toolbar can be several screens
+          // below the progress panel. Reveal it once after an explicit start.
+          if (config.method === "post") {
+            this.$nextTick(() => this.$el?.scrollIntoView?.({ block: "nearest" }));
+          }
         } else {
           this.error = this.reason(data.message);
           this.schedule();
@@ -162,7 +170,7 @@ export default {
 };
 </script>
 <style scoped>
-.subscription-progress { margin: .75rem 0; padding: .55rem .75rem; border: 1px solid rgba(128,128,128,.3); border-radius: .5rem; font-size: .85rem; }
+.subscription-progress { scroll-margin-top: 4.5rem; margin: .75rem 0; padding: .55rem .75rem; border: 1px solid rgba(128,128,128,.3); border-radius: .5rem; font-size: .85rem; }
 .progress-summary, .progress-source { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
 .progress-summary > span { flex: 1; }
 .progress-source { padding: .5rem 0; border-top: 1px solid rgba(128,128,128,.2); overflow-wrap: anywhere; }

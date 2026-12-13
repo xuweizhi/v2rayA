@@ -1285,6 +1285,7 @@ export default {
   },
   watch: {
     tabChoice(val) {
+      this.inspection = null;
       if (val === 0) this.v2ray.protocol = "vmess";
       if (val === 1) this.v2ray.protocol = "vless";
     },
@@ -2302,16 +2303,18 @@ export default {
         coded = this.nodeLink.trim();
       }
       if (inspect) {
+        const tab = this.tabChoice;
         this.checking = true;
         try {
           const { data } = await this.$axios.post(apiRoot + "/nodeChecks", { link: coded });
+          if (tab !== this.tabChoice) return;
           this.inspection = data.code === "SUCCESS" ? data.data.items[0] : { code: "failed" };
           this.$nextTick(() => {
             const body = this.$el.querySelector(".modal-card-body");
             if (body) body.scrollTop = body.scrollHeight;
           });
         } catch {
-          this.inspection = { code: "failed" };
+          if (tab === this.tabChoice) this.inspection = { code: "failed" };
         } finally { this.checking = false; }
         return;
       }
