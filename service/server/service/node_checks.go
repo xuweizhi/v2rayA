@@ -102,18 +102,17 @@ func inspectNode(node serverObj.ServerObj, setting *configure.Setting) NodeCheck
 		if !ok || len(servers) != 1 || len(servers[0].Users) != 1 {
 			return unknown
 		}
-		u := servers[0].Users[0]
-		if strings.EqualFold(out.Protocol, "vless") {
-			if u.Encryption != "" && !strings.EqualFold(u.Encryption, "none") {
-				return clean
-			}
-			field = "encryption"
-		} else {
-			if u.Security != "none" && u.Security != "zero" {
-				return clean
-			}
-			field = "security"
+		if strings.EqualFold(out.Protocol, "vmess") {
+			// The bundled Xray VMessAccount.Build accepts AES-GCM and
+			// ChaCha20-Poly1305, and maps other values (including "none"
+			// and "zero") to AUTO, which selects one of those two ciphers.
+			return clean
 		}
+		u := servers[0].Users[0]
+		if u.Encryption != "" && !strings.EqualFold(u.Encryption, "none") {
+			return clean
+		}
+		field = "encryption"
 	case "shadowsocks":
 		servers, ok := out.Settings.Servers.([]coreObj.Server)
 		if !ok || len(servers) != 1 {

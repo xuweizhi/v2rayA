@@ -1,8 +1,10 @@
 package service
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,18 @@ import (
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
 	"github.com/v2rayA/v2rayA/kernel/touch"
 )
+
+func TestVMessChecksFollowBundledCoreSecurity(t *testing.T) {
+	resetReviewDB(t)
+	for _, security := range []string{"", "auto", "none", "NONE", "zero", "ZeRo", "aes-128-gcm", "chacha20-poly1305"} {
+		raw := fmt.Sprintf(`{"v":"2","add":"public.example","port":"443","id":"11111111-1111-4111-a111-111111111111","net":"tcp","scy":%q}`, security)
+		link := "vmess://" + base64.StdEncoding.EncodeToString([]byte(raw))
+		page, err := CheckNodes(NodeCheckRequest{Link: link})
+		if err != nil || len(page.Items) != 1 || page.Items[0].Code != "noFinding" || page.Items[0].Severity != "ok" {
+			t.Errorf("scy=%q: %+v, %v", security, page.Items, err)
+		}
+	}
+}
 
 func TestNodeChecksUseEmittedSettings(t *testing.T) {
 	resetReviewDB(t)
