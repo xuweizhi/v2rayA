@@ -65,6 +65,22 @@ func (m *CoreProcessManager) GetRunningTemplate() *Template {
 	return m.p.template
 }
 
+// StableProbeTemplate returns an immutable routing snapshot only while no
+// lifecycle operation is in progress. Recheck its identity before accepting
+// probe results, without blocking a stop or restart on an external endpoint.
+func (m *CoreProcessManager) StableProbeTemplate() *Template {
+	if !m.lifecycle.TryLock() {
+		return nil
+	}
+	defer m.lifecycle.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.p == nil || m.networkPaused {
+		return nil
+	}
+	return m.p.template
+}
+
 // ServiceRunning reports whether the proxy service should be treated as running
 // by the frontend while its network is available.
 func (m *CoreProcessManager) ServiceRunning() bool {

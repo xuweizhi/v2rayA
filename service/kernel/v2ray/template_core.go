@@ -45,6 +45,7 @@ type Template struct {
 	Setting            *configure.Setting `json:"-"`
 	ProbePorts         map[string]int     `json:"-"`
 	ProbePaths         map[string]string  `json:"-"`
+	ProbeRotating      map[string]bool    `json:"-"`
 	observatoryTags    []string
 	preview            *sitePreview
 	pluginManagers     []pluginManagerNode

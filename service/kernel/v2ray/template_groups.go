@@ -109,6 +109,7 @@ func (t *Template) applyPreProxies(sd *ServerData) error {
 func (t *Template) addProbeInbounds(sd *ServerData) error {
 	t.ProbePorts = map[string]int{}
 	t.ProbePaths = map[string]string{}
+	t.ProbeRotating = map[string]bool{}
 	var groups []string
 	for group := range sd.OutboundName2ServerObjs {
 		groups = append(groups, group)
@@ -127,6 +128,12 @@ func (t *Template) addProbeInbounds(sd *ServerData) error {
 			path = append(path, pre)
 		}
 		t.ProbePaths[group] = strings.Join(path, " via ")
+		for _, step := range path {
+			strategy, _ := sd.OutboundName2Setting[step].Type.Canonical()
+			if strategy == configure.RoundRobin || strategy == configure.Random {
+				t.ProbeRotating[group] = true
+			}
+		}
 		tag := internalGroupTag("probe", group)
 		t.Inbounds = append(t.Inbounds, coreObj.Inbound{Tag: tag, Port: port, Listen: "127.0.0.1", Protocol: "socks", Settings: &coreObj.InboundSettings{Auth: "noauth"}})
 		t.internalRoutes = append(t.internalRoutes, coreObj.RoutingRule{Type: "field", InboundTag: []string{tag}, OutboundTag: group})

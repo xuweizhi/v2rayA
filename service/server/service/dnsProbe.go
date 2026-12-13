@@ -36,15 +36,24 @@ func dnsProbeRoute(outbound string) (dnsProbeDial, string, error) {
 	if tmpl == nil || !v2ray.ProcessManager.ServiceRunning() {
 		return nil, "", fmt.Errorf("proxy core is not running")
 	}
+	return groupProbeDial(tmpl, outbound)
+}
+
+func groupProbeDial(tmpl *v2ray.Template, outbound string) (dnsProbeDial, string, error) {
 	port := tmpl.ProbePorts[outbound]
 	if port == 0 {
 		return nil, "", fmt.Errorf("outbound group %q has no active probe entry; connect its nodes first", outbound)
 	}
-	dialer, err := proxy.SOCKS5("tcp", net.JoinHostPort("127.0.0.1", fmt.Sprint(port)), nil, &net.Dialer{Timeout: 8 * time.Second})
+	dial, err := localProbeDial(fmt.Sprint(port))
+	return dial, tmpl.ProbePaths[outbound], err
+}
+
+func localProbeDial(port string) (dnsProbeDial, error) {
+	dialer, err := proxy.SOCKS5("tcp", net.JoinHostPort("127.0.0.1", port), nil, &net.Dialer{Timeout: 8 * time.Second})
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	return dialer.(proxy.ContextDialer).DialContext, tmpl.ProbePaths[outbound], nil
+	return dialer.(proxy.ContextDialer).DialContext, nil
 }
 
 // validateDNSProbe requires an actual answer to the exact question. HTTP 200,

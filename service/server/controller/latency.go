@@ -66,7 +66,24 @@ func GetHttpLatency(ctx *gin.Context) {
 }
 
 func GetDiagnosticTargets(ctx *gin.Context) {
-	common.ResponseSuccess(ctx, gin.H{"udpTarget": service.UDPTestResolver, "udpDomain": service.UDPTestDomain})
+	common.ResponseSuccess(ctx, gin.H{"udpTarget": service.UDPTestResolver, "udpDomain": service.UDPTestDomain, "exitIP": service.ExitIPTarget()})
+}
+
+func PostExitIP(ctx *gin.Context) {
+	// The result belongs only to the open dialog, not the retry cache.
+	ctx.Set(common.RequestCacheContextKey, "")
+	ctx.Header("Cache-Control", "no-store")
+	var req service.ExitIPRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		common.Response(ctx, common.FAIL, "exit_choice")
+		return
+	}
+	result, err := service.QueryExitIP(ctx.Request.Context(), req)
+	if err != nil {
+		common.ResponseError(ctx, err)
+		return
+	}
+	common.ResponseSuccess(ctx, result)
 }
 
 func PostUDPLatency(ctx *gin.Context) {

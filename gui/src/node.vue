@@ -206,6 +206,16 @@
           >
             UDP
           </b-button>
+          <b-button
+            v-if="isCheckedRowsPingable() && checkedRows.length === 1"
+            size="is-small"
+            type="is-info"
+            outlined
+            :disabled="latencyTesting"
+            @click="openExitIP"
+          >
+            {{ $t("exitIP.title") }}
+          </b-button>
           <b-button v-if="latencyCancel" size="is-small" @click="latencyCancel.cancel()">
             {{ $t("operations.cancel") }}
           </b-button>
@@ -1320,6 +1330,18 @@ export default {
     }
   },
   methods: {
+    async openExitIP() {
+      const node = this.checkedRows[0];
+      const which = this.getTouchFromCheckedRow(node);
+      const revision = this.tableData.revision;
+      if (!which) return this.syncLatestNodeOverview(true);
+      const { default: component } = await import("@/components/exitIPCheck.vue");
+      this.$buefy.modal.open({
+        parent: this, component, hasModalCard: true,
+        props: { which, revision, nodeName: node.name || node.net },
+        events: { refresh: () => this.syncLatestNodeOverview(true) },
+      });
+    },
     async openUDPTest() {
       const view = this.tableData;
       const whiches = this.checkedRows.map(row => this.getTouchFromCheckedRow(row)).filter(Boolean);

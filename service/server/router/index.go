@@ -286,6 +286,7 @@ func Run() error {
 		auth.POST("httpLatency", controller.GetHttpLatency)
 		auth.GET("diagnosticTargets", controller.GetDiagnosticTargets)
 		auth.POST("udpLatency", controller.PostUDPLatency)
+		auth.POST("exitIP", controller.PostExitIP)
 		auth.GET("sharingAddress", controller.GetSharingAddress)
 		auth.GET("remoteGFWListVersion", controller.GetRemoteGFWListVersion)
 		auth.GET("setting", controller.GetSetting)

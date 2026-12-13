@@ -34,6 +34,7 @@
           {{ $t("diagnose.run") }}
         </b-button>
       </div>
+      <exit-ip-check v-if="outbound && outbound !== 'direct'" :key="outbound" :outbound="outbound" />
       <div v-if="report" class="diagnose-report">
         <div class="diagnose-toolbar">
           <b-button size="is-small" type="is-info" outlined icon-left="content-copy" @click="copyReport">
@@ -53,6 +54,7 @@
 import { handleResponse } from "@/assets/js/utils";
 export default {
   name: "ModalDiagnose",
+  components: { ExitIpCheck: () => import("./exitIPCheck.vue") },
   props: { initialOutbound: { type: String, default: 'proxy' } },
   data() { return {
     outbound: this.initialOutbound,
