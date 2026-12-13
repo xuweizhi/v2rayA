@@ -14,6 +14,7 @@ import (
 
 	"github.com/muhammadmuzzammil1998/jsonc"
 	"github.com/pelletier/go-toml/v2"
+	"github.com/v2rayA/RoutingA"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/where"
@@ -76,6 +77,33 @@ func (v *sitePreview) checkDomains(domains []string) error {
 	return nil
 }
 
+func (v *sitePreview) checkRoutingA(text string) error {
+	program, err := parseRoutingAProgram(text)
+	if err != nil {
+		// Parse errors may contain expanded credentials.
+		return errors.New("cannot check configured RoutingA rules")
+	}
+	for _, stmt := range program {
+		rule, ok := stmt.(RoutingA.Routing)
+		if !ok {
+			continue
+		}
+		for _, f := range rule.And {
+			if f.Name != "domain" && f.Name != "domains" {
+				continue
+			}
+			domains, err := appendRoutingADomains(nil, f, nil)
+			if err != nil {
+				return err
+			}
+			if err := v.checkDomains(domains); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (v *sitePreview) checkStopped(s *configure.Setting) error {
 	// With no connected nodes a full template may be unavailable.
 	if s.RulePortMode == configure.GfwlistMode || s.Transparent == configure.TransparentGfwlist {
@@ -85,6 +113,23 @@ func (v *sitePreview) checkStopped(s *configure.Setting) error {
 	}
 	if s.RulePortMode == configure.WhitelistMode || s.Transparent == configure.TransparentWhitelist {
 		if err := v.checkReference("ext:" + asset.SiteFile + ":geolocation-!cn"); err != nil {
+			return err
+		}
+	}
+	if s.RulePortMode == configure.RoutingAMode {
+		if err := v.checkRoutingA(configure.GetRoutingA()); err != nil {
+			return err
+		}
+	}
+	for _, ci := range configure.GetCustomInbounds() {
+		if customInboundEnabled(ci) && ci.OutboundType == "routingA" && ci.RoutingARules != "" {
+			if err := v.checkRoutingA(ci.RoutingARules); err != nil {
+				return err
+			}
+		}
+	}
+	if s.InboundSniffing != configure.InboundSniffingDisable && s.InboundSniffing != "" {
+		if err := v.checkDomains(splitNonEmptyLines(configure.GetDomainsExcluded())); err != nil {
 			return err
 		}
 	}

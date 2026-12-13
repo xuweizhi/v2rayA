@@ -205,23 +205,44 @@ func (t *Template) PrependCustomRoutingRules() {
 		log.Info("custom routing rules applied: %d", len(inserted))
 	}
 }
-func parseRoutingA(t *Template, routingInboundTags []string) error {
-	lines := strings.Split(configure.GetRoutingA(), "\n")
-	hardcodeReplacement := regexp.MustCompile(`\$\$.+?\$\$`)
-	for i := range lines {
-		hardcodes := hardcodeReplacement.FindAllString(lines[i], -1)
-		for _, hardcode := range hardcodes {
-			env := strings.TrimSuffix(strings.TrimPrefix(hardcode, "$$"), "$$")
-			val, ok := os.LookupEnv(env)
-			if !ok {
-				log.Error("RoutingA: Environment variable \"%v\" is not found", env)
-			} else {
-				log.Info("RoutingA: Environment variable %v=%v", env, strconv.Quote(val))
+
+var routingAVariable = regexp.MustCompile(`\$\$.+?\$\$`)
+
+// Expand once using the same syntax for both inbound and global rules.
+// Do not log substituted values, which can include outbound credentials.
+func parseRoutingAProgram(text string) (RoutingA.RoutingA, error) {
+	text = routingAVariable.ReplaceAllStringFunc(text, func(token string) string {
+		return os.Getenv(token[2 : len(token)-2])
+	})
+	return RoutingA.Parse(text)
+}
+
+// A stopped preflight only needs the emitted domain strings. It must not
+// publish asset links or require any particular outbound to be connected.
+func appendRoutingADomains(domains []string, f RoutingA.Function, hasAsset func(string) bool) ([]string, error) {
+	for key, values := range f.NamedParams {
+		for _, value := range values {
+			if key == "contains" {
+				domains = append(domains, value)
+				continue
 			}
-			lines[i] = strings.Replace(lines[i], hardcode, val, 1)
+			if key == "ext" && hasAsset != nil {
+				file, _, ok := strings.Cut(value, ":")
+				if !ok {
+					return nil, fmt.Errorf("%v: tag is not given", value)
+				}
+				if !hasAsset(file) {
+					return nil, fmt.Errorf("%v: file is not found", file)
+				}
+			}
+			domains = append(domains, key+":"+value)
 		}
 	}
-	rules, err := RoutingA.Parse(strings.Join(lines, "\n"))
+	return append(domains, f.Params...), nil
+}
+
+func parseRoutingA(t *Template, routingInboundTags []string) error {
+	rules, err := parseRoutingAProgram(configure.GetRoutingA())
 	if err != nil {
 		log.Warn("parseRoutingA: %v", err)
 		return err
@@ -332,26 +353,10 @@ func parseRoutingA(t *Template, routingInboundTags []string) error {
 			for _, f := range rule.And {
 				switch f.Name {
 				case "domain", "domains":
-					for k, vv := range f.NamedParams {
-						for _, v := range vv {
-							if k == "contains" {
-								rr.Domain = append(rr.Domain, v)
-								continue
-							}
-							if k == "ext" {
-								datFilenameAndTag := strings.SplitN(v, ":", 2)
-								if len(datFilenameAndTag) < 2 {
-									return fmt.Errorf("%v: tag is not given", v)
-								}
-								if !t.hasAsset(datFilenameAndTag[0]) {
-									return fmt.Errorf("%v: file is not found", datFilenameAndTag[0])
-								}
-							}
-							rr.Domain = append(rr.Domain, fmt.Sprintf("%v:%v", k, v))
-						}
+					rr.Domain, err = appendRoutingADomains(rr.Domain, f, t.hasAsset)
+					if err != nil {
+						return err
 					}
-					// unnamed param is not recommended
-					rr.Domain = append(rr.Domain, f.Params...)
 				case "ip":
 					for k, vv := range f.NamedParams {
 						for _, v := range vv {
@@ -414,22 +419,7 @@ func parseRoutingARules(rulesText string, inboundTag string, defaultOutbound str
 }
 
 func parseRoutingARulesWithAssets(rulesText, inboundTag, defaultOutbound string, validOutbounds map[string]bool, hasAsset func(string) bool) (rules []coreObj.RoutingRule, err error) {
-	lines := strings.Split(rulesText, "\n")
-	hardcodeReplacement := regexp.MustCompile(`\$\$.+?\$\$`)
-	for i := range lines {
-		hardcodes := hardcodeReplacement.FindAllString(lines[i], -1)
-		for _, hardcode := range hardcodes {
-			env := strings.TrimSuffix(strings.TrimPrefix(hardcode, "$$"), "$$")
-			val, ok := os.LookupEnv(env)
-			if !ok {
-				log.Error("parseRoutingARules: Environment variable \"%v\" is not found", env)
-			} else {
-				log.Info("parseRoutingARules: Environment variable %v=%v", env, strconv.Quote(val))
-			}
-			lines[i] = strings.Replace(lines[i], hardcode, val, 1)
-		}
-	}
-	parsedRules, err := RoutingA.Parse(strings.Join(lines, "\n"))
+	parsedRules, err := parseRoutingAProgram(rulesText)
 	if err != nil {
 		return nil, err
 	}
@@ -466,25 +456,10 @@ func parseRoutingARulesWithAssets(rulesText, inboundTag, defaultOutbound string,
 			for _, f := range rule.And {
 				switch f.Name {
 				case "domain", "domains":
-					for k, vv := range f.NamedParams {
-						for _, v := range vv {
-							if k == "contains" {
-								rr.Domain = append(rr.Domain, v)
-								continue
-							}
-							if k == "ext" {
-								datFilenameAndTag := strings.SplitN(v, ":", 2)
-								if len(datFilenameAndTag) < 2 {
-									return nil, fmt.Errorf("%v: tag is not given", v)
-								}
-								if !hasAsset(datFilenameAndTag[0]) {
-									return nil, fmt.Errorf("%v: file is not found", datFilenameAndTag[0])
-								}
-							}
-							rr.Domain = append(rr.Domain, fmt.Sprintf("%v:%v", k, v))
-						}
+					rr.Domain, err = appendRoutingADomains(rr.Domain, f, hasAsset)
+					if err != nil {
+						return nil, err
 					}
-					rr.Domain = append(rr.Domain, f.Params...)
 				case "ip":
 					for k, vv := range f.NamedParams {
 						for _, v := range vv {

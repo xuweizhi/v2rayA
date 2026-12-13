@@ -200,15 +200,14 @@ fi
 
 	// Each of these is the only reference in the effective configuration.
 	// A missing category must preserve the process. A valid update must reload it.
+	hosts := filepath.Join(env.V2rayConfigDirectory, "hosts.json")
 	for _, mode := range []string{"ext-site", "dns-hosts"} {
 		t.Log("checking sole rule dependency", mode)
 		setting.RoutingRules = nil
 		if mode == "ext-site" {
 			setting.RoutingRules = []configure.RoutingRuleItem{{Outbound: "block", Domain: []string{"ext-site:LoyalsoldierSite.dat:gfw"}}}
 		} else {
-			name := filepath.Join(env.V2rayConfigDirectory, "hosts.json")
-			check(os.WriteFile(name, []byte(`{"dns":{"hosts":{"ext:LoyalsoldierSite.dat:gfw":"192.0.2.1"}}}`), 0600))
-			defer os.Remove(name)
+			check(os.WriteFile(hosts, []byte(`{"dns":{"hosts":{"ext:LoyalsoldierSite.dat:gfw":"192.0.2.1"}}}`), 0600))
 		}
 		check(configure.SetSetting(setting))
 		check(v2ray.UpdateV2RayConfig())
@@ -223,6 +222,33 @@ fi
 			t.Fatal("valid update did not reload the affected core")
 		}
 		check(update("next"))
+		checkFile(next)
+	}
+	check(os.Remove(hosts))
+	const rulesText = "default: proxy\ndomain(ext:'LoyalsoldierSite.dat:gfw')->block"
+	for _, mode := range []string{"global", "custom-inbound"} {
+		t.Log("checking stopped RoutingA dependency", mode)
+		v2ray.ProcessManager.Stop(true)
+		route = rulesText
+		if mode == "custom-inbound" {
+			route = "default: proxy"
+			check(configure.SetCustomInbounds([]configure.CustomInbound{{
+				Tag: "private-proxy", Port: free(), Protocol: "socks", Outbound: "proxy",
+				OutboundType: "routingA", RoutingARules: rulesText,
+			}}))
+		}
+		check(configure.SetRoutingA(&route))
+		before, err := os.Stat(site)
+		check(err)
+		if err := update("invalid"); err == nil || !strings.Contains(err.Error(), "gfw") {
+			t.Fatalf("stopped update should reject missing category: %v", err)
+		}
+		after, err := os.Stat(site)
+		check(err)
+		if v2ray.ProcessManager.Running() || !before.ModTime().Equal(after.ModTime()) || !os.SameFile(before, after) {
+			t.Fatal("stopped validation changed the file or launched a core")
+		}
+		check(v2ray.UpdateV2RayConfig())
 		checkFile(next)
 	}
 }

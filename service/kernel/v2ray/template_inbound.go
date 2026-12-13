@@ -208,7 +208,7 @@ func (t *Template) setInbound(setting *configure.Setting) error {
 		listenAddrForCustom = "0.0.0.0"
 	}
 	for _, ci := range configure.GetCustomInbounds() {
-		if ci.Port <= 0 || (ci.Protocol != "socks" && ci.Protocol != "http") {
+		if !customInboundEnabled(ci) {
 			continue
 		}
 		ib := coreObj.Inbound{
@@ -309,6 +309,10 @@ func (t *Template) setInbound(setting *configure.Setting) error {
 
 	}
 	return nil
+}
+
+func customInboundEnabled(ci configure.CustomInbound) bool {
+	return ci.Port > 0 && (ci.Protocol == "socks" || ci.Protocol == "http")
 }
 
 func splitNonEmptyLines(text string) []string {
