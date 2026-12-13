@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/v2rayA/v2rayA/conf"
+	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
 	"github.com/v2rayA/v2rayA/kernel/touch"
@@ -117,6 +118,74 @@ func TestSubscriptionDeltaAndIdentity(t *testing.T) {
 			t.Fatal("stored URL fragments affected node identity")
 		}
 		prior = digest
+	}
+}
+
+func TestManualDNSChangeSchedulesOnlyUnmeasuredNodes(t *testing.T) {
+	resetJobTests(t)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := reviewNode(t, "first"), reviewNode(t, "second")
+	a.Latency, b.Latency = "21ms", "92ms"
+	// The provider returns the same endpoints in reverse order.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintln(w, b.ServerObj.ExportToURL())
+		fmt.Fprintln(w, a.ServerObj.ExportToURL())
+	}))
+	defer srv.Close()
+	check(configure.AppendSubscriptions([]*configure.SubscriptionRaw{{Address: srv.URL, Servers: []configure.ServerRaw{a, b}}}))
+	edit := touch.GenerateTouch().Subscriptions[0]
+	edit.Extra.NodeDNS = []string{"udp://127.0.0.1:5553"}
+	check(ModifySubscriptionRemark(edit))
+	if first := configure.GetSubscription(0).Servers[0]; first.DNSChanged || first.Latency != "21ms" {
+		t.Fatal("inactive DNS settings invalidated a measurement")
+	}
+	edit.Extra.PreferNodeDNS = true
+	_, err := db.GetDB().Exec(`CREATE TRIGGER reject_dns_edit BEFORE UPDATE ON servers
+	    WHEN NEW.sort=1 BEGIN SELECT RAISE(ABORT,'injected failure'); END`)
+	check(err)
+	editErr := ModifySubscriptionRemark(edit)
+	_, err = db.GetDB().Exec("DROP TRIGGER reject_dns_edit")
+	check(err)
+	before := configure.GetSubscription(0)
+	if editErr == nil || before.Extra.PreferNodeDNS || before.Servers[0].Latency != "21ms" || before.Servers[0].DNSChanged {
+		t.Fatal("failed edit left a changed DNS policy, latency or pending probe")
+	}
+	check(ModifySubscriptionRemark(edit))
+	for _, n := range configure.GetSubscription(0).Servers {
+		if n.Latency != "" || !n.DNSChanged {
+			t.Fatal("effective DNS edit did not invalidate a node")
+		}
+	}
+	rev := touch.GenerateTouch().Revision
+	targets, _, _, err := snapshotSelectedNodes(t.Context(), []*configure.Which{{TYPE: configure.SubscriptionServerType, ID: 1}}, rev, true)
+	check(err)
+	if len(targets) != 1 {
+		t.Fatal("expected one manual measurement")
+	}
+	targets[0].which.Latency = "44ms"
+	_, err = saveProbeResults(t.Context(), targets)
+	check(err)
+	if touch.GenerateTouch().Revision != rev {
+		t.Fatal("saving a measurement changed the list revision")
+	}
+	// Occupy the probe slot to inspect the plan without making a network probe.
+	_, finish, err := beginProbeRun(t.Context())
+	check(err)
+	defer finish()
+	job, err := StartSubscriptionUpdate("owner", SubscriptionUpdateRequest{SubscriptionIDs: []int64{edit.SourceID}, RequestKey: "dns-edit", ProbeMode: "changed"})
+	check(err)
+	got := awaitUpdate(t, job.JobID)
+	if got.Probe.Planned != 1 || !got.Sources[0].DNSChanged || got.Sources[0].Changed != 1 || got.Probe.Reason != "probe_busy" {
+		t.Fatalf("unexpected retest plan: %+v", got)
+	}
+	sub := configure.GetSubscription(0)
+	if sub.Servers[0].Latency != "" || sub.Servers[1].Latency != "44ms" || sub.Servers[0].DNSChanged || sub.Servers[1].DNSChanged {
+		t.Fatal("retained an obsolete marker or lost the fresh manual measurement")
 	}
 }
 

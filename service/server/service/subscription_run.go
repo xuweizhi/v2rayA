@@ -96,7 +96,7 @@ func subscriptionRevision(source *configure.SubscriptionRaw, setting *configure.
 		return sum, err
 	}
 	for _, node := range source.Servers {
-		node.Latency, node.LatencyMeta, node.BackendChanged = "", nil, false
+		node.ClearMeasurement()
 		if err := enc.Encode(node); err != nil {
 			return sum, err
 		}

@@ -17,16 +17,24 @@ type LatencyMeta struct {
 }
 
 type ServerRaw struct {
+	// These invalidation markers are consumed by a successful subscription
+	// reconciliation or a persisted measurement of this particular node.
+	BackendChanged bool `json:"backendChanged,omitempty"`
+	DNSChanged     bool `json:"dnsChanged,omitempty"`
 	// Retained marks a missing provider node kept for a still-active connection.
-	// BackendChanged is consumed by the next subscription reconciliation or
-	// successful manual measurement. It is never exposed as a latency value.
-	BackendChanged bool                `json:"backendChanged,omitempty"`
-	Retained       bool                `json:"retained,omitempty"`
-	ServerObj      serverObj.ServerObj `json:"serverObj"`
-	Latency        string              `json:"latency"`
-	LatencyMeta    *LatencyMeta        `json:"latencyMeta,omitempty"`
-	Disabled       bool                `json:"disabled,omitempty"`
-	Fav            bool                `json:"fav,omitempty"`
+	Retained    bool                `json:"retained,omitempty"`
+	ServerObj   serverObj.ServerObj `json:"serverObj"`
+	Latency     string              `json:"latency"`
+	LatencyMeta *LatencyMeta        `json:"latencyMeta,omitempty"`
+	Disabled    bool                `json:"disabled,omitempty"`
+	Fav         bool                `json:"fav,omitempty"`
+}
+
+// ClearMeasurement also removes internal probe state. Neither belongs to
+// the node's configuration when computing list or subscription revisions.
+func (s *ServerRaw) ClearMeasurement() {
+	s.Latency, s.LatencyMeta = "", nil
+	s.BackendChanged, s.DNSChanged = false, false
 }
 
 // SubscriptionExtra holds per-subscription advanced settings that are stored

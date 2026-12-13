@@ -162,7 +162,7 @@ func NodesRevision(servers []configure.ServerRaw, subs []configure.SubscriptionR
 			return false
 		}
 		for _, n := range nodes {
-			n.Latency, n.LatencyMeta, n.BackendChanged = "", nil, false
+			n.ClearMeasurement()
 			if err := enc.Encode(n); err != nil {
 				return false
 			}

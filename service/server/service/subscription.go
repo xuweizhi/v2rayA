@@ -744,6 +744,11 @@ func ModifySubscriptionRemark(subscription touch.Subscription) error {
 		if reload || addr != previous.Address {
 			node.Latency, node.LatencyMeta = "", nil
 		}
+		// The next refresh sees the edited DNS in both snapshots. Remember
+		// the invalidation until that refresh or a new measurement commits.
+		if reload && !node.Retained {
+			node.DNSChanged = true
+		}
 		wasDisabled := node.Disabled
 		applyServerFlags(&node, updated.Extra)
 		if wasDisabled != node.Disabled {

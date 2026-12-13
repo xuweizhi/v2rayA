@@ -91,7 +91,10 @@ func reconcileMeasurements(old *configure.SubscriptionRaw, fresh []configure.Ser
 			if backendChanged {
 				delta.BackendChanged++
 			}
-			if oldPolicy == newPolicy && !backendChanged {
+			if prev.DNSChanged {
+				delta.DNSChanged = true
+			}
+			if oldPolicy == newPolicy && !prev.DNSChanged && !backendChanged {
 				n.Latency, n.LatencyMeta = prev.Latency, prev.LatencyMeta
 				continue
 			}
