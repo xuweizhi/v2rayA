@@ -422,7 +422,35 @@ func setLegacyKCP(stream *coreObj.StreamSettings, header, seed string) {
 	stream.FinalMask = &coreObj.FinalMask{Udp: masks}
 }
 
-func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
+// WithConnectionDefaults returns the effective defaults used when constructing
+// the outbound. Matching a refresh must use the same values without changing
+// the user's original link or the stored node.
+func (v V2Ray) WithConnectionDefaults() V2Ray {
+	v.Net = v2rayNetwork(v.Net)
+	if v.Net == "grpc" && v.Path == "" {
+		v.Path = "GunService"
+	}
+	if v.TLS == "" {
+		v.TLS = "none"
+	}
+	switch strings.ToLower(v.Protocol) {
+	case "vmess":
+		if v.Security == "" {
+			v.Security = "auto"
+		}
+		if v.Aid == "" {
+			v.Aid = "0"
+		}
+	case "vless":
+		if v.Encryption == "" {
+			v.Encryption = "none"
+		}
+	}
+	return v
+}
+
+func (original *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
+	v := original.WithConnectionDefaults()
 	core := coreObj.OutboundObject{
 		Tag:      info.Tag,
 		Protocol: v.Protocol,
@@ -437,7 +465,7 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 		if !info.Offline && (v.BrutalUp != "" || v.BrutalDown != "") {
 			log.Warn("node %q: brutal congestion control (%v,%v) is not supported by the core yet, ignoring", v.Ps, v.BrutalUp, v.BrutalDown)
 		}
-		network := v2rayNetwork(v.Net)
+		network := v.Net
 		if l := len([]byte(id)); l < 32 || l > 36 {
 			id = common.StringToUUID5(id)
 		}
@@ -452,10 +480,6 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 						"correct datetime is %v", time.Now().Local().Format(ntp.DisplayFormat), t.Local().Format(ntp.DisplayFormat))
 				}
 			}
-			security := v.Security
-			if security == "" {
-				security = "auto"
-			}
 			var aid int
 			if _aid, err := strconv.Atoi(v.Aid); err == nil {
 				aid = _aid
@@ -468,20 +492,12 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 						{
 							ID:       id,
 							AlterID:  aid,
-							Security: security,
+							Security: v.Security,
 						},
 					},
 				},
 			}
 		case "vless":
-			security := v.Security
-			if security == "" {
-				security = "auto"
-			}
-			encryption := v.Encryption
-			if encryption == "" {
-				encryption = "none"
-			}
 			core.Settings.Vnext = []coreObj.Vnext{
 				{
 					Address: v.Add,
@@ -489,7 +505,7 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 					Users: []coreObj.User{
 						{
 							ID:         id,
-							Encryption: encryption,
+							Encryption: v.Encryption,
 						},
 					},
 				},
@@ -507,9 +523,6 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 		//TODO: QUIC
 		switch network {
 		case "grpc":
-			if v.Path == "" {
-				v.Path = "GunService"
-			}
 			grpcSettings := coreObj.GrpcSettings{
 				ServiceName: v.Path,
 			}

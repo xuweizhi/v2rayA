@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -118,6 +119,56 @@ func TestSubscriptionDeltaAndIdentity(t *testing.T) {
 			t.Fatal("stored URL fragments affected node identity")
 		}
 		prior = digest
+	}
+}
+
+func TestV2RayDefaultsMatchOnlyEquivalentConnections(t *testing.T) {
+	const link = "vless://11111111-1111-4111-a111-111111111111@demo.example:443?type=tcp"
+	parse := func(raw string) *serverObj.V2Ray {
+		t.Helper()
+		v, err := serverObj.ParseVlessURL(raw + "#Alpha")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	implicit, explicit := parse(link), parse(link+"&encryption=none")
+	vmess := &serverObj.V2Ray{Protocol: "vmess", Net: "grpc", Add: "demo.example", Port: "443", ID: implicit.ID}
+	expanded := *vmess
+	expanded.Aid, expanded.Security, expanded.Path, expanded.TLS = "0", "auto", "GunService", "none"
+	for _, tc := range []struct {
+		name  string
+		a, b  *serverObj.V2Ray
+		equal bool
+	}{
+		{"omitted", explicit, implicit, true},
+		{"specified", implicit, explicit, true},
+		{"grpc", vmess, &expanded, true},
+		{"encryption changed", implicit, parse(link + "&encryption=mlkem768x25519plus.native.0rtt.test"), false},
+		{"transport changed", implicit, parse(strings.Replace(link, "tcp", "ws", 1)), false},
+		{"credentials changed", implicit, parse(strings.Replace(link, "11111111-", "21111111-", 1)), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			beforeA, beforeB := *tc.a, *tc.b
+			cfg := configure.NewSetting()
+			a, err := offlineOutbound(tc.a, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := offlineOutbound(tc.b, cfg)
+			if err != nil || reflect.DeepEqual(a.CoreOutbound, b.CoreOutbound) != tc.equal {
+				t.Fatalf("unexpected effective outbound comparison: %v", err)
+			}
+			old := &configure.SubscriptionRaw{DatabaseID: 7, Servers: []configure.ServerRaw{{ServerObj: tc.a, Latency: "21ms"}}}
+			fresh := []configure.ServerRaw{{ServerObj: tc.b}}
+			d, err := reconcileMeasurements(old, fresh, old.Extra, cfg)
+			if err != nil || (fresh[0].Latency == "21ms") != tc.equal || (len(d.candidates) == 0) != tc.equal || (d.Changed == 0) != tc.equal {
+				t.Fatalf("changed=%d planned=%d latency=%q err=%v", d.Changed, len(d.candidates), fresh[0].Latency, err)
+			}
+			if *tc.a != beforeA || *tc.b != beforeB {
+				t.Fatal("normalization mutated a node")
+			}
+		})
 	}
 }
 
