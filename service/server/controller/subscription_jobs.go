@@ -35,3 +35,8 @@ func CancelSubscriptionUpdate(ctx *gin.Context) {
 	status, err := service.CancelSubscriptionUpdate(ctx.GetString("Name"), ctx.Param("id"))
 	writeUpdate(ctx, status, err)
 }
+
+func RetrySubscriptionProbes(ctx *gin.Context) {
+	status, err := service.RetrySubscriptionProbes(ctx.GetString("Name"), ctx.Param("id"))
+	writeUpdate(ctx, status, err)
+}

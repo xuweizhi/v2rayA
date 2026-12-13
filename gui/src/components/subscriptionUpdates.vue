@@ -8,10 +8,16 @@
           <strong>{{ $t("updates.title") }} · {{ state(job.state) }} ({{ done }}/{{ job.sources.length }})</strong>
         </button>
         <span>{{ $t("updates.reloads", { count: job.reloadCount }) }}</span>
+        <b-button v-if="job.canRetry" type="is-info" size="is-small" outlined
+          :disabled="busy" @click="retry">{{ $t("updates.retry") }}</b-button>
         <b-button v-if="active" type="is-danger" outlined size="is-small"
           :disabled="job.state === 'cancelling' || sending" @click="cancel">{{ $t("operations.cancel") }}</b-button>
         <button v-else type="button" class="delete" :aria-label="$t('operations.close')" @click="dismiss" />
       </div>
+      <p v-if="job.probeMode === 'changed' && job.probe" class="progress-probe">
+        {{ $t("updates.progress", job.probe) }}
+        <span v-if="job.probe.reason" class="has-text-danger">{{ reason(job.probe.reason) }}</span>
+      </p>
       <div v-if="expanded" class="progress-sources">
         <b-select v-if="!active && recent.length > 1" size="is-small" :value="job.jobID"
           :aria-label="$t('updates.recent')" @input="switchJob">
@@ -24,6 +30,9 @@
           <span :class="{ 'has-text-danger': s.state === 'failed' }">{{ state(s.state) }}</span>
           <span v-if="s.reason">{{ reason(s.reason) }}</span>
           <span v-if="s.state === 'succeeded'">{{ $t("updates.delta", s) }}</span>
+          <span v-if="s.probe && s.probe.planned">
+            {{ $t("updates.progress", s.probe) }} {{ s.probe.reason ? reason(s.probe.reason) : "" }}
+          </span>
           <span v-if="s.dnsChanged">{{ $t("updates.dnsChanged") }}</span>
           <span v-if="s.backendChanged">{{ $t("updates.backendChanged", { count: s.backendChanged }) }}</span>
         </div>
@@ -117,6 +126,10 @@ export default {
       if (this._submission?.signature !== signature) this._submission = { signature, requestKey: nanoid() };
       await this.send({ method: "post", url: endpoint(),
         data: { subscriptionIDs: ids, probeMode, requestKey: this._submission.requestKey } });
+    },
+    retry() {
+      if (this.busy || !this.job?.canRetry) return;
+      this.send({ method: "post", url: endpoint() + "/" + this.job.jobID + "/retryProbe" });
     },
     cancel() {
       if (this.sending || !this.active) return;

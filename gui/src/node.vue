@@ -105,6 +105,10 @@
             icon-left="update" :disabled="updatingBatch" @click="$refs.subscriptionJobs.start(selectedSourceIDs)">
             {{ $t("updates.start") }}
           </b-button>
+          <b-button v-if="selectedSourceIDs.length" size="is-small" type="is-info" outlined
+            icon-left="speedometer" :disabled="updatingBatch" @click="$refs.subscriptionJobs.start(selectedSourceIDs, 'changed')">
+            {{ $t("updates.changedProbes") }}
+          </b-button>
           <b-button v-if="selectedSourceIDs.length" size="is-small" type="is-primary"
             icon-left="earth" @click="openRegionGroups">{{ $t("regions.title") }}</b-button>
           <div

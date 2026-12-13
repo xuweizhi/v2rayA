@@ -32,6 +32,7 @@ type latencyRow struct {
 	position latencyPosition
 	identity latencyIdentity
 	server   *configure.ServerRaw
+	eligible bool
 	dns      []string
 }
 
@@ -41,6 +42,7 @@ type latencyTarget struct {
 	backend      string
 	customTarget bool
 	automatic    bool
+	saved        bool
 	node         serverObj.ServerObj
 	dns          []string
 }
@@ -89,7 +91,7 @@ func latencyRows(ctx context.Context, tx *sql.Tx, standalone, subs []int64, byID
 		return nil, err
 	}
 	defer rows.Close()
-	policies := make(map[int64][]string)
+	policies := make(map[int64]*configure.SubscriptionExtra)
 	var result []latencyRow
 	for rows.Next() {
 		var r latencyRow
@@ -104,21 +106,20 @@ func latencyRows(ctx context.Context, tx *sql.Tx, standalone, subs []int64, byID
 			r.identity.standalone = r.rowID
 		} else {
 			r.position.kind = configure.SubscriptionServerType
-			var ok bool
-			r.dns, ok = policies[r.identity.subscription]
-			if !ok {
+			if policies[r.identity.subscription] == nil {
 				var e configure.SubscriptionExtra
 				if err := json.Unmarshal(extra, &e); err != nil {
 					return nil, err
 				}
-				r.dns = e.EffectiveNodeDNS()
-				policies[r.identity.subscription] = r.dns
+				policies[r.identity.subscription] = &e
 			}
+			r.dns = policies[r.identity.subscription].EffectiveNodeDNS()
 		}
 		r.server, err = configure.Bytes2ServerRaw(raw)
 		if err != nil || r.server.ServerObj == nil {
 			return nil, fmt.Errorf("cannot read latency target %d", r.rowID)
 		}
+		r.eligible = !r.server.Retained && enabledNode(r.server, policies[r.identity.subscription])
 		r.identity.digest, err = connectionDigest(r.server.ServerObj)
 		if err != nil {
 			return nil, err
@@ -223,13 +224,14 @@ func saveProbeResults(ctx context.Context, targets []latencyTarget) ([]*configur
 		return nil, err
 	}
 	result := make([]*configure.Which, 0, len(targets))
-	for _, target := range targets {
+	var saved []int
+	for idx, target := range targets {
 		matches := current[target.identity]
 		if len(matches) != 1 || v2ray.EffectiveBackend(target.node, defaults) != target.backend {
 			continue
 		}
 		r := matches[0]
-		if target.automatic && (r.server.Disabled || r.server.Retained) {
+		if target.automatic && !r.eligible {
 			continue
 		}
 		w := target.which
@@ -242,9 +244,62 @@ func saveProbeResults(ctx context.Context, targets []latencyTarget) ([]*configur
 			return nil, err
 		}
 		result = append(result, &w)
+		saved = append(saved, idx)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	for _, index := range saved {
+		targets[index].saved = true
+	}
 	return result, nil
+}
+
+// Probe candidates have no stable row number. Resolve identity, policy and
+// backend in one snapshot and reject both duplicates and stale candidates.
+func snapshotProbeRefs(ctx context.Context, refs []probeRef) ([]latencyTarget, *configure.Setting, error) {
+	membershipMu.Lock()
+	defer membershipMu.Unlock()
+	setting := configure.GetSettingNotNil()
+	tx, err := db.GetDB().BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback()
+	ids := []int64{}
+	seen := map[int64]bool{}
+	for _, ref := range refs {
+		id := ref.identity.subscription
+		if !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+	}
+	rows, err := latencyRows(ctx, tx, nil, ids, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	unique := map[latencyIdentity]*latencyRow{}
+	for i := range rows {
+		key := rows[i].identity
+		if _, ok := unique[key]; ok {
+			unique[key] = nil
+		} else {
+			unique[key] = &rows[i]
+		}
+	}
+	targets := make([]latencyTarget, 0, len(refs))
+	for _, ref := range refs {
+		row := unique[ref.identity]
+		if row == nil || !row.eligible || v2ray.EffectiveBackend(row.server.ServerObj, setting) != ref.backend {
+			continue
+		}
+		delete(unique, ref.identity)
+		targets = append(targets, latencyTarget{identity: ref.identity, backend: ref.backend, automatic: true, node: row.server.ServerObj, dns: row.dns,
+			which: configure.Which{TYPE: row.position.kind, Sub: row.position.sub, ID: row.position.index}})
+	}
+	return targets, setting, nil
 }

@@ -27,12 +27,15 @@ type SubscriptionUpdateRequest struct {
 	RequestKey      string  `json:"requestKey"`
 }
 type SourceUpdate struct {
-	SourceID int64  `json:"sourceID"`
-	State    string `json:"state"`
-	Reason   string `json:"reason,omitempty"`
+	Probe    ProbeProgress `json:"probe"`
+	SourceID int64         `json:"sourceID"`
+	State    string        `json:"state"`
+	Reason   string        `json:"reason,omitempty"`
 	SubscriptionDelta
 }
 type SubscriptionUpdateStatus struct {
+	Probe       ProbeProgress  `json:"probe"`
+	CanRetry    bool           `json:"canRetry"`
 	JobID       string         `json:"jobID"`
 	State       string         `json:"state"`
 	Sources     []SourceUpdate `json:"sources"`
@@ -43,12 +46,14 @@ type SubscriptionUpdateStatus struct {
 }
 
 type subscriptionJob struct {
-	owner   string
-	request SubscriptionUpdateRequest
-	status  SubscriptionUpdateStatus
-	expires time.Time
-	run     *subscriptionRun
-	done    chan struct{}
+	probeURL string
+	pending  []probeRef
+	owner    string
+	request  SubscriptionUpdateRequest
+	status   SubscriptionUpdateStatus
+	expires  time.Time
+	run      *subscriptionRun
+	done     chan struct{}
 }
 
 // The mutex protects the registry and mutable progress. Neither DB access,
@@ -173,10 +178,14 @@ func updateInputs(ids []int64) ([]refreshOptions, error) {
 }
 
 func StartSubscriptionUpdate(owner string, req SubscriptionUpdateRequest) (status SubscriptionUpdateStatus, err error) {
+	return startSubscriptionUpdate(owner, req, HttpTestURL)
+}
+
+func startSubscriptionUpdate(owner string, req SubscriptionUpdateRequest, probeURL string) (status SubscriptionUpdateStatus, err error) {
 	if req.ProbeMode == "" {
 		req.ProbeMode = "none"
 	}
-	if req.ProbeMode != "none" || strings.TrimSpace(req.RequestKey) == "" || len(req.RequestKey) > 128 || len(req.SubscriptionIDs) == 0 {
+	if (req.ProbeMode != "none" && req.ProbeMode != "changed") || strings.TrimSpace(req.RequestKey) == "" || len(req.RequestKey) > 128 || len(req.SubscriptionIDs) == 0 {
 		return status, errors.New("invalid update request")
 	}
 	seen := map[int64]bool{}
@@ -228,7 +237,7 @@ func StartSubscriptionUpdate(owner string, req SubscriptionUpdateRequest) (statu
 	for _, id := range ids {
 		status.Sources = append(status.Sources, SourceUpdate{SourceID: id, State: "queued"})
 	}
-	j := &subscriptionJob{owner: owner, request: req, status: status, run: run, done: make(chan struct{})}
+	j := &subscriptionJob{probeURL: probeURL, owner: owner, request: req, status: status, run: run, done: make(chan struct{})}
 	updates.active = j
 	go j.execute(inputs)
 	return j.snapshot(), nil
@@ -251,6 +260,11 @@ func (j *subscriptionJob) execute(inputs []refreshOptions) {
 		if err == nil {
 			source.State = "succeeded"
 			source.SubscriptionDelta = outcome.delta
+			if j.request.ProbeMode == "changed" {
+				j.pending = append(j.pending, source.candidates...)
+				source.Probe.Planned = len(source.candidates)
+				j.status.Probe.Planned += source.Probe.Planned
+			}
 			source.candidates = nil
 			if outcome.reloaded {
 				j.status.ReloadCount++
@@ -263,6 +277,7 @@ func (j *subscriptionJob) execute(inputs []refreshOptions) {
 		}
 		updates.Unlock()
 	}
+	j.probeChanges()
 }
 
 func (j *subscriptionJob) complete() {
@@ -282,11 +297,12 @@ func (j *subscriptionJob) complete() {
 		j.status.State = "cancelled"
 	case successes == 0:
 		j.status.State = "failed"
-	case successes != len(j.status.Sources):
+	case successes != len(j.status.Sources) || j.status.Probe.Saved < j.status.Probe.Planned || j.status.Probe.Failed != 0:
 		j.status.State = "partial"
 	default:
 		j.status.State = "succeeded"
 	}
+	j.status.CanRetry = len(j.pending) > 0
 	now := time.Now()
 	j.status.FinishedAt = now.Unix()
 	j.expires = now.Add(jobLifetime)

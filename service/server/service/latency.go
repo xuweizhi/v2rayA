@@ -80,27 +80,68 @@ func TestHttpLatency(which []*configure.Which, timeout time.Duration, maxParalle
 	return result, err
 }
 
-func TestHttpLatencyContext(parent context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, url string) ([]*configure.Which, int, error) {
+var errProbeBusy = errors.New("HTTP latency test busy or service shutting down")
+
+// All standalone probes share a single temporary core budget.
+func beginProbeRun(parent context.Context) (context.Context, func(), error) {
 	latencyRuns.Lock()
 	if latencyRuns.stopping || latencyRuns.done != nil {
 		latencyRuns.Unlock()
-		return nil, 0, fmt.Errorf("HTTP latency test busy or service shutting down")
+		return nil, nil, errProbeBusy
 	}
 	ctx, cancel := context.WithCancel(parent)
 	latencyRuns.cancel, latencyRuns.done = cancel, make(chan struct{})
 	latencyRuns.Unlock()
-	defer func() {
+	return ctx, func() {
 		cancel()
 		latencyRuns.Lock()
 		close(latencyRuns.done)
 		latencyRuns.done, latencyRuns.cancel = nil, nil
 		latencyRuns.Unlock()
-	}()
+	}, nil
+}
+
+func TestHttpLatencyContext(parent context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, url string) ([]*configure.Which, int, error) {
+	ctx, finish, err := beginProbeRun(parent)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer finish()
 	setting := configure.GetSettingNotNil()
 	targets, skipped, err := snapshotLatencyTargets(ctx, which, setting)
 	if err != nil {
 		return nil, 0, err
 	}
+	err = measureHTTP(ctx, targets, setting, maxParallel, timeout, url, func(t *latencyTarget) {
+		if showLog {
+			log.Info("Probe completed for node %d", t.which.ID)
+		}
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	results, err := saveProbeResults(ctx, targets)
+	return results, skipped + len(targets) - len(results), err
+}
+
+func measureHTTP(ctx context.Context, targets []latencyTarget, setting *configure.Setting, maxParallel int, timeout time.Duration, url string, progress func(*latencyTarget)) error {
+	return runProbeTargets(ctx, targets, setting, maxParallel, func(measureCtx context.Context, node v2ray.ProbeNode) {
+		t := &targets[node.Index]
+		t.customTarget = url != "" && url != HttpTestURL
+		if node.Error != "" {
+			t.which.Latency = node.Error
+		} else {
+			httpLatencyContext(measureCtx, &t.which, node.Port, timeout, url)
+		}
+		if progress != nil && ctx.Err() == nil {
+			progress(t)
+		}
+	})
+}
+
+// measure may run concurrently, once per eligible target. Configuration or
+// resolution errors are also delivered to it without making a network test.
+func runProbeTargets(ctx context.Context, targets []latencyTarget, setting *configure.Setting, maxParallel int, measure func(context.Context, v2ray.ProbeNode)) error {
 	dialer := httpClient.GetDirectDialer()
 	if !v2ray.ProcessManager.ServiceRunning() || setting.TransparentType == configure.TransparentTun || setting.TransparentType == configure.TransparentSystemProxy {
 		setting.Transparent = configure.TransparentClose
@@ -110,7 +151,6 @@ func TestHttpLatencyContext(parent context.Context, which []*configure.Which, ti
 	// exact endpoint records, including the default (system) policy.
 	batches := map[string][]int{}
 	for i, t := range targets {
-		targets[i].customTarget = url != "" && url != HttpTestURL
 		key := strings.Join(t.dns, "\x00")
 		batches[key] = append(batches[key], i)
 	}
@@ -139,26 +179,19 @@ func TestHttpLatencyContext(parent context.Context, which []*configure.Which, ti
 			}
 			wg.Wait()
 			if err := ctx.Err(); err != nil {
-				return nil, 0, err
+				return err
 			}
-			err = v2ray.RunProbeBatch(ctx, setting, nodes, func(measureCtx context.Context, node v2ray.ProbeNode) {
-				httpLatencyContext(measureCtx, &targets[node.Index].which, node.Port, timeout, url)
-			})
-			if err != nil {
-				return nil, 0, err
+			if err := v2ray.RunProbeBatch(ctx, setting, nodes, measure); err != nil {
+				return err
 			}
-			for i, index := range batch {
-				if nodes[i].Error != "" {
-					targets[index].which.Latency = nodes[i].Error
-				}
-				if showLog {
-					log.Info("Probe completed for node %d", targets[index].which.ID)
+			for _, node := range nodes {
+				if node.Error != "" {
+					measure(ctx, node)
 				}
 			}
 		}
 	}
-	results, err := saveProbeResults(ctx, targets)
-	return results, skipped + len(targets) - len(results), err
+	return ctx.Err()
 }
 
 func httpLatency(which *configure.Which, port string, timeout time.Duration, customTestUrl string) {
