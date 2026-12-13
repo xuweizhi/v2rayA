@@ -195,6 +195,17 @@
           >
             HTTP
           </b-button>
+          <b-button
+            v-if="isCheckedRowsPingable()"
+            size="is-small"
+            type="is-info"
+            outlined
+            :disabled="latencyTesting"
+            :title="$t('udpTest.title')"
+            @click="openUDPTest"
+          >
+            UDP
+          </b-button>
           <b-button v-if="latencyCancel" size="is-small" @click="latencyCancel.cancel()">
             {{ $t("operations.cancel") }}
           </b-button>
@@ -1309,6 +1320,17 @@ export default {
     }
   },
   methods: {
+    async openUDPTest() {
+      const view = this.tableData;
+      const whiches = this.checkedRows.map(row => this.getTouchFromCheckedRow(row)).filter(Boolean);
+      if (whiches.length !== this.checkedRows.length) return this.syncLatestNodeOverview(true);
+      const { default: component } = await import("@/components/modalUDPTest.vue");
+      this.$buefy.modal.open({
+        parent: this, component, hasModalCard: true,
+        props: { view, whiches },
+        events: { refresh: () => this.syncLatestNodeOverview(true) },
+      });
+    },
     async reviewNodes() {
       const view = this.tableData;
       const whiches = this.checkedRows.map(row => this.getTouchFromCheckedRow(row)).filter(Boolean);

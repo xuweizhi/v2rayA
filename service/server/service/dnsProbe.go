@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -62,9 +63,27 @@ func validateDNSProbe(query, body []byte) error {
 	if len(received.Questions) != 1 || len(sent.Questions) != 1 || received.Questions[0] != sent.Questions[0] {
 		return fmt.Errorf("DNS question mismatch")
 	}
-	for _, answer := range received.Answers {
-		if answer.Header.Type == dnsmessage.TypeA {
-			return nil
+	// Accept an A record only for the question or its actual CNAME chain.
+	names := map[string]bool{strings.ToLower(sent.Questions[0].Name.String()): true}
+	for hop := 0; hop < 16; hop++ {
+		changed := false
+		for _, answer := range received.Answers {
+			if answer.Header.Class != dnsmessage.ClassINET || !names[strings.ToLower(answer.Header.Name.String())] {
+				continue
+			}
+			switch body := answer.Body.(type) {
+			case *dnsmessage.AResource:
+				return nil
+			case *dnsmessage.CNAMEResource:
+				alias := strings.ToLower(body.CNAME.String())
+				if !names[alias] {
+					names[alias] = true
+					changed = true
+				}
+			}
+		}
+		if !changed {
+			break
 		}
 	}
 	return fmt.Errorf("DNS response contains no A answer")
@@ -201,7 +220,7 @@ func measureDNSList(servers []string, outbound string) []DnsLatencyItem {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			item := DnsLatencyItem{Server: server, Outbound: outbound, Path: path}
+			item := DnsLatencyItem{Server: server, Outbound: outbound, Path: path, Transport: dnsTransport(server, outbound != "direct")}
 			err := routeErr
 			if err == nil {
 				ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -226,4 +245,23 @@ func measureDNSList(servers []string, outbound string) []DnsLatencyItem {
 		return items[i].LatencyMs < items[j].LatencyMs
 	})
 	return items
+}
+
+func dnsTransport(server string, proxied bool) string {
+	normalized, err := configure.NormalizeNodeDNS([]string{server})
+	if err != nil || len(normalized) != 1 {
+		return "unknown"
+	}
+	scheme, _, _ := strings.Cut(normalized[0], ":")
+	switch scheme {
+	case "https":
+		return "DoH"
+	case "tls":
+		return "DoT"
+	case "udp":
+		if !proxied {
+			return "UDP"
+		}
+	}
+	return "TCP"
 }

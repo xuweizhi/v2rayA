@@ -80,7 +80,7 @@ func TestHttpLatency(which []*configure.Which, timeout time.Duration, maxParalle
 	return result, err
 }
 
-var errProbeBusy = errors.New("HTTP latency test busy or service shutting down")
+var errProbeBusy = errors.New("probe busy or service shutting down")
 
 // All standalone probes share a single temporary core budget.
 func beginProbeRun(parent context.Context) (context.Context, func(), error) {
@@ -125,7 +125,7 @@ func TestHttpLatencyContext(parent context.Context, which []*configure.Which, ti
 }
 
 func measureHTTP(ctx context.Context, targets []latencyTarget, setting *configure.Setting, maxParallel int, timeout time.Duration, url string, progress func(*latencyTarget)) error {
-	return runProbeTargets(ctx, targets, setting, maxParallel, func(measureCtx context.Context, node v2ray.ProbeNode) {
+	return runProbeTargets(ctx, targets, setting, maxParallel, false, func(measureCtx context.Context, node v2ray.ProbeNode) {
 		t := &targets[node.Index]
 		t.customTarget = url != "" && url != HttpTestURL
 		if node.Error != "" {
@@ -141,7 +141,7 @@ func measureHTTP(ctx context.Context, targets []latencyTarget, setting *configur
 
 // measure may run concurrently, once per eligible target. Configuration or
 // resolution errors are also delivered to it without making a network test.
-func runProbeTargets(ctx context.Context, targets []latencyTarget, setting *configure.Setting, maxParallel int, measure func(context.Context, v2ray.ProbeNode)) error {
+func runProbeTargets(ctx context.Context, targets []latencyTarget, setting *configure.Setting, maxParallel int, udp bool, measure func(context.Context, v2ray.ProbeNode)) error {
 	dialer := httpClient.GetDirectDialer()
 	if !v2ray.ProcessManager.ServiceRunning() || setting.TransparentType == configure.TransparentTun || setting.TransparentType == configure.TransparentSystemProxy {
 		setting.Transparent = configure.TransparentClose
@@ -160,7 +160,7 @@ func runProbeTargets(ctx context.Context, targets []latencyTarget, setting *conf
 			var wg sync.WaitGroup
 			for i, index := range batch {
 				target := &targets[index]
-				nodes[i].Node, nodes[i].Index = target.node, index
+				nodes[i].Node, nodes[i].Index, nodes[i].UDP = target.node, index, udp
 				if (len(target.dns) == 0 && target.node.NeedPluginPort()) || net.ParseIP(target.node.GetHostname()) != nil {
 					continue
 				}

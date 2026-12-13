@@ -326,7 +326,7 @@ func ValidateNodeOutbound(obj serverObj.ServerObj) error {
 	return err
 }
 
-func (t *Template) insertProbeOutbound(ctx context.Context, o serverObj.ServerObj, port, pluginPort int) (err error) {
+func (t *Template) insertProbeOutbound(ctx context.Context, o serverObj.ServerObj, port, pluginPort int, udp bool) (err error) {
 	inboundPort := strconv.Itoa(port)
 	if t.CoreVersion == "" {
 		t.Variant, t.CoreVersion, _ = where.GetV2rayServiceVersion()
@@ -341,6 +341,9 @@ func (t *Template) insertProbeOutbound(ctx context.Context, o serverObj.ServerOb
 	})
 	if err != nil {
 		return err
+	}
+	if udp && !c.UDPSupport {
+		return ErrUnsupportedUDP
 	}
 	if c.PluginManagerServerLink != "" {
 		t.pluginManagers = append(t.pluginManagers, pluginManagerNode{c.PluginManagerServerLink, pluginPort})
@@ -357,7 +360,7 @@ func (t *Template) insertProbeOutbound(ctx context.Context, o serverObj.ServerOb
 		},
 		Settings: &coreObj.InboundSettings{
 			Auth: "noauth",
-			UDP:  false,
+			UDP:  udp,
 		},
 		Tag: "inbound" + inboundPort,
 	})

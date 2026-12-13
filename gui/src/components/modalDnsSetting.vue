@@ -145,7 +145,7 @@
             {{ p.row.path || p.row.outbound }}
           </b-table-column>
           <b-table-column field="server" :label="$t('dns.colServer')" v-slot="p">
-            {{ p.row.server }}
+            {{ p.row.server }} <small v-if="p.row.transport">({{ p.row.transport }})</small>
           </b-table-column>
           <b-table-column field="latency" :label="$t('dns.latency')" width="100" v-slot="p">
             <span v-if="p.row.ok" :class="p.row.ok ? 'has-text-success' : 'has-text-danger'">

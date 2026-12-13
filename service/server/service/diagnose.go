@@ -128,9 +128,9 @@ func Diagnose(domain, outbound string) (report DiagnoseReport) {
 		report.DnsLatency = append(report.DnsLatency, results...)
 		for _, item := range results {
 			if item.Ok {
-				lines = append(lines, fmt.Sprintf("  %s: DNS 查询成功 (%dms)", item.Server, item.LatencyMs))
+				lines = append(lines, fmt.Sprintf("  %s [%s] DNS 查询成功 (%dms)", item.Server, item.Transport, item.LatencyMs))
 			} else {
-				lines = append(lines, fmt.Sprintf("  %s: 失败 (%s)", item.Server, item.Error))
+				lines = append(lines, fmt.Sprintf("  %s [%s] 失败 (%s)", item.Server, item.Transport, item.Error))
 			}
 		}
 	}

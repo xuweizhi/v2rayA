@@ -38,6 +38,7 @@ const dnsTestDomain = "www.gstatic.com"
 
 // DnsLatencyItem is one measured DNS server.
 type DnsLatencyItem struct {
+	Transport string `json:"transport,omitempty"`
 	Outbound  string `json:"outbound,omitempty"`
 	Path      string `json:"path,omitempty"`
 	Server    string `json:"server"`

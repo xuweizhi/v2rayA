@@ -284,6 +284,8 @@ func Run() error {
 		auth.PUT("trafficHistory/settings", controller.PutTrafficHistorySettings)
 		auth.GET("httpLatency", controller.GetHttpLatency)
 		auth.POST("httpLatency", controller.GetHttpLatency)
+		auth.GET("diagnosticTargets", controller.GetDiagnosticTargets)
+		auth.POST("udpLatency", controller.PostUDPLatency)
 		auth.GET("sharingAddress", controller.GetSharingAddress)
 		auth.GET("remoteGFWListVersion", controller.GetRemoteGFWListVersion)
 		auth.GET("setting", controller.GetSetting)

@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -96,7 +97,7 @@ func TestIndependentLatencyCore(t *testing.T) {
 	upstream := map[string]any{
 		"log": map[string]any{"loglevel": "warning"},
 		"inbounds": []any{
-			map[string]any{"listen": "127.0.0.1", "port": upstreamPort, "protocol": "socks", "settings": map[string]any{"auth": "noauth"}},
+			map[string]any{"listen": "127.0.0.1", "port": upstreamPort, "protocol": "socks", "settings": map[string]any{"auth": "noauth", "udp": true}},
 			map[string]any{"listen": "127.0.0.1", "port": wgPort, "protocol": "wireguard", "settings": map[string]any{"secretKey": key(serverKey.Bytes()), "address": []string{"10.92.0.1/32"}, "peers": []any{map[string]any{"publicKey": key(clientKey.PublicKey().Bytes()), "allowedIPs": []string{"10.92.0.2/32"}}}}},
 		},
 		"outbounds": []any{map[string]any{"protocol": "freedom", "settings": map[string]any{"redirect": "127.0.0.1:0", "finalRules": []any{map[string]any{"action": "allow", "ip": []string{"127.0.0.1/32"}}}}}},
@@ -373,6 +374,38 @@ esac
 	measure()
 	echoByte(2)
 	before := configure.GetServers()[0].Latency
+	// This node supports TCP. Drop one UDP request, then reply to a fresh
+	// association while a connection through the production core stays up.
+	udpPeer, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	check(err)
+	peerDone := make(chan struct{})
+	defer func() { udpPeer.Close(); <-peerDone }()
+	go func() {
+		defer close(peerDone)
+		buf := make([]byte, 1500)
+		for i := 0; i < 2; i++ {
+			n, addr, err := udpPeer.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			if i == 1 {
+				_, _ = udpPeer.WriteTo(probeAnswer(t, buf[:n]), addr)
+			}
+		}
+	}()
+	// Only the fixture proxy redirects this reserved target to our DNS peer.
+	goal := netip.AddrPortFrom(udpFixtureTarget.Addr(), uint16(udpPeer.LocalAddr().(*net.UDPAddr).Port))
+	for _, want := range []string{"timeout", "passed"} {
+		report, e := testUDPBatch(context.Background(), nodes[:1], "", goal, 800*time.Millisecond)
+		check(e)
+		if len(report.Items) != 1 || report.Items[0].State != want {
+			t.Fatalf("expected UDP %s, got %+v", want, report)
+		}
+		echoByte(2)
+	}
+	if configure.GetServers()[0].Latency != before {
+		t.Fatal("UDP altered the HTTP measurement")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	finished := make(chan error, 1)
@@ -386,6 +419,9 @@ esac
 		t.Fatal("probe never reached target")
 	}
 	echoByte(3)
+	if _, e := TestUDPLatency(ctx, nodes[:1], ""); !errors.Is(e, errProbeBusy) {
+		t.Fatal("overlapping UDP probe accepted")
+	}
 	if _, e := TestHttpLatency(nodes[:1], time.Second, 1, false, destination.URL); e == nil {
 		t.Fatal("overlapping probe accepted")
 	}

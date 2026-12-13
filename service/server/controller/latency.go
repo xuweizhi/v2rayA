@@ -64,3 +64,24 @@ func GetHttpLatency(ctx *gin.Context) {
 	}
 	common.ResponseSuccess(ctx, gin.H{"whiches": wt, "skipped": skipped})
 }
+
+func GetDiagnosticTargets(ctx *gin.Context) {
+	common.ResponseSuccess(ctx, gin.H{"udpTarget": service.UDPTestResolver, "udpDomain": service.UDPTestDomain})
+}
+
+func PostUDPLatency(ctx *gin.Context) {
+	var req struct {
+		Whiches  []*configure.Which `json:"whiches"`
+		Revision string             `json:"revision"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		common.ResponseError(ctx, logError("invalid UDP test request"))
+		return
+	}
+	report, err := service.TestUDPLatency(ctx.Request.Context(), req.Whiches, req.Revision)
+	if err != nil {
+		common.ResponseError(ctx, err)
+		return
+	}
+	common.ResponseSuccess(ctx, report)
+}

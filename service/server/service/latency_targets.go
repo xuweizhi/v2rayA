@@ -140,6 +140,21 @@ func latencyRows(ctx context.Context, tx *sql.Tx, standalone, subs []int64, byID
 func snapshotLatencyTargets(ctx context.Context, which []*configure.Which, setting *configure.Setting) ([]latencyTarget, int, error) {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	return snapshotLatencyTargetsLocked(ctx, which, setting)
+}
+
+func snapshotDiagnostics(ctx context.Context, which []*configure.Which, revision string) ([]latencyTarget, *configure.Setting, int, error) {
+	membershipMu.Lock()
+	defer membershipMu.Unlock()
+	if err := checkNodesRevision(revision); err != nil {
+		return nil, nil, 0, err
+	}
+	setting := configure.GetSettingNotNil()
+	targets, skipped, err := snapshotLatencyTargetsLocked(ctx, which, setting)
+	return targets, setting, skipped, err
+}
+
+func snapshotLatencyTargetsLocked(ctx context.Context, which []*configure.Which, setting *configure.Setting) ([]latencyTarget, int, error) {
 	tx, err := db.GetDB().BeginTx(ctx, nil)
 	if err != nil {
 		return nil, 0, err

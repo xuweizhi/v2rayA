@@ -23,6 +23,7 @@ import (
 // host networking hooks or reference to the running core's process manager.
 type ProbeNode struct {
 	Index     int
+	UDP       bool
 	Node      serverObj.ServerObj
 	Addresses []string
 	Port      string
@@ -68,7 +69,7 @@ func runProbeOnce(parent context.Context, dir string, setting *configure.Setting
 	tmpl := &Template{Setting: setting}
 	defer tmpl.Close()
 	tmpl.Log = &coreObj.Log{Loglevel: "none", Access: "none", Error: "none"}
-	var listeners []net.Listener
+	var listeners []io.Closer
 	release := func() {
 		for _, l := range listeners {
 			l.Close()
@@ -76,13 +77,10 @@ func runProbeOnce(parent context.Context, dir string, setting *configure.Setting
 		listeners = nil
 	}
 	defer release()
-	reserve := func() (int, error) {
-		l, e := net.Listen("tcp4", "127.0.0.1:0")
-		if e != nil {
-			return 0, e
-		}
-		listeners = append(listeners, l)
-		return l.Addr().(*net.TCPAddr).Port, nil
+	reserve := func(udp bool) (int, error) {
+		port, sockets, err := reserveProbePort(udp, net.ListenPacket)
+		listeners = append(listeners, sockets...)
+		return port, err
 	}
 	for i := range nodes {
 		if err := ctx.Err(); err != nil {
@@ -92,7 +90,7 @@ func runProbeOnce(parent context.Context, dir string, setting *configure.Setting
 		if target.Error != "" {
 			continue
 		}
-		port, err := reserve()
+		port, err := reserve(target.UDP)
 		if err != nil {
 			return err
 		}
@@ -102,7 +100,7 @@ func runProbeOnce(parent context.Context, dir string, setting *configure.Setting
 				target.Error = "plugin does not support subscription DNS in latency tests"
 				continue
 			}
-			pluginPort, err = reserve()
+			pluginPort, err = reserve(false)
 			if err != nil {
 				return err
 			}
@@ -110,10 +108,13 @@ func runProbeOnce(parent context.Context, dir string, setting *configure.Setting
 		target.Port = strconv.Itoa(port)
 		start := len(tmpl.Outbounds)
 		cfgCtx, stopConfig := context.WithTimeout(ctx, time.Duration(conf.GetEnvironmentConfig().CoreStartupTimeout)*time.Second)
-		err = tmpl.insertProbeOutbound(cfgCtx, target.Node, port, pluginPort)
+		err = tmpl.insertProbeOutbound(cfgCtx, target.Node, port, pluginPort, target.UDP)
 		stopConfig()
 		if err != nil {
 			target.Error = "invalid or unsupported probe outbound"
+			if errors.Is(err, ErrUnsupportedUDP) {
+				target.Error = ErrUnsupportedUDP.Error()
+			}
 			target.Port = ""
 			continue
 		}
@@ -209,4 +210,29 @@ func waitProbeSOCKS(ctx context.Context, port string) error {
 		case <-time.After(30 * time.Millisecond):
 		}
 	}
+}
+
+var ErrUnsupportedUDP = errors.New("node does not support UDP")
+
+// Keep the TCP/UDP pair reserved until the entire configuration is built.
+// Never silently fall back to a stream-only inbound on a port collision.
+func reserveProbePort(udp bool, listenPacket func(string, string) (net.PacketConn, error)) (int, []io.Closer, error) {
+	var last error
+	for range 16 {
+		listener, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			return 0, nil, err
+		}
+		port := listener.Addr().(*net.TCPAddr).Port
+		if !udp {
+			return port, []io.Closer{listener}, nil
+		}
+		packet, err := listenPacket("udp4", listener.Addr().String())
+		if err == nil {
+			return port, []io.Closer{listener, packet}, nil
+		}
+		_ = listener.Close()
+		last = err
+	}
+	return 0, nil, fmt.Errorf("reserving probe socket pair: %w", last)
 }
