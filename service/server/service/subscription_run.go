@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/common/httpClient"
 	"github.com/v2rayA/v2rayA/common/resolv"
 	"github.com/v2rayA/v2rayA/db"
@@ -88,7 +89,7 @@ type refreshOutcome struct {
 }
 
 func subscriptionRevision(source *configure.SubscriptionRaw, setting *configure.Setting) ([32]byte, error) {
-	mac := newRevision("subscription-input")
+	mac := common.NewPreviewRevision("subscription-input")
 	enc := json.NewEncoder(mac)
 	var sum [32]byte
 	if err := enc.Encode([]any{source.DatabaseID, source.Address, source.DecryptPassword, source.Extra, setting.ProxyModeWhenSubscribe}); err != nil {

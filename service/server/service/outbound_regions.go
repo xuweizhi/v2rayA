@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
 )
@@ -125,7 +126,7 @@ func buildRegions(req RegionRequest) (preview RegionPreview, err error) {
 	if err != nil {
 		return preview, err
 	}
-	rev := newRevision(regionPresetVersion)
+	rev := common.NewPreviewRevision(regionPresetVersion)
 	enc := json.NewEncoder(rev)
 	_ = enc.Encode(ids)
 	hits := map[memberPosition][]string{}

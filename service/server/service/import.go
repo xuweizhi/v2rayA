@@ -27,13 +27,14 @@ func PluginManagerValidateLink(url string) bool {
 }
 
 type ImportRequest struct {
-	URL         string           `json:"url"`
-	Which       *configure.Which `json:"which"`
-	Password    string           `json:"password"`
-	AgePassword string           `json:"agePassword"`
-	Content     bool             `json:"content"`
-	Remarks     *string          `json:"remarks"`
-	NodeDNS     []string         `json:"nodeDNS"`
+	CheckRevision string           `json:"checkRevision"`
+	URL           string           `json:"url"`
+	Which         *configure.Which `json:"which"`
+	Password      string           `json:"password"`
+	AgePassword   string           `json:"agePassword"`
+	Content       bool             `json:"content"`
+	Remarks       *string          `json:"remarks"`
+	NodeDNS       []string         `json:"nodeDNS"`
 }
 
 // Import is also used by database migration at startup.
@@ -53,11 +54,12 @@ func ImportProfile(req ImportRequest) (ImportResult, error) {
 		if err != nil {
 			return profile.report, err
 		}
+		profile.report.reviewNodes(profile.nodes)
 		if req.Which != nil && req.Which.ID > 0 {
 			if len(profile.nodes) != 1 || profile.report.Skipped > 0 {
 				return report, errors.New("editing a node requires exactly one valid node")
 			}
-			return profile.report, updateImportedServer(req.Which, profile.nodes[0])
+			return profile.report, updateImportedServer(req.Which, profile.nodes[0], req.CheckRevision)
 		}
 		nodes := make([]*configure.ServerRaw, 0, len(profile.nodes))
 		for _, node := range profile.nodes {
@@ -96,6 +98,7 @@ func ImportProfile(req ImportRequest) (ImportResult, error) {
 	if err != nil {
 		return result.report, fmt.Errorf("failed to resolve subscription address: %w", err)
 	}
+	result.report.reviewNodes(result.infos)
 	servers := make([]configure.ServerRaw, len(result.infos))
 	for i, node := range result.infos {
 		servers[i] = configure.ServerRaw{ServerObj: node}
@@ -146,9 +149,12 @@ func isProfileContent(req ImportRequest, source string) bool {
 	return strings.Contains(decoded, "://") || strings.HasPrefix(decoded, "{") || isClashYAML(decoded) || isWireGuardProfile(decoded)
 }
 
-func updateImportedServer(which *configure.Which, obj serverObj.ServerObj) (err error) {
+func updateImportedServer(which *configure.Which, obj serverObj.ServerObj, revision string) (err error) {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	if err := checkNodesRevision(revision); err != nil {
+		return err
+	}
 	ind := which.ID - 1
 	log.Info("Import: modifying server. ind=%v, which.ID=%v, which.TYPE=%v", ind, which.ID, which.TYPE)
 	if which.TYPE != configure.ServerType {

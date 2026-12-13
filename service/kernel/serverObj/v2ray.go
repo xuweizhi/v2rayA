@@ -431,10 +431,10 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 	switch strings.ToLower(v.Protocol) {
 	case "vmess", "vless":
 		id := v.ID
-		if v.Mux != "" && v.Mux != "0" && !strings.EqualFold(v.Mux, "false") && !strings.EqualFold(v.Mux, "none") {
+		if !info.Offline && v.Mux != "" && v.Mux != "0" && !strings.EqualFold(v.Mux, "false") && !strings.EqualFold(v.Mux, "none") {
 			log.Warn("node %q: mux=%v is not supported by the core yet, ignoring multiplex", v.Ps, v.Mux)
 		}
-		if v.BrutalUp != "" || v.BrutalDown != "" {
+		if !info.Offline && (v.BrutalUp != "" || v.BrutalDown != "") {
 			log.Warn("node %q: brutal congestion control (%v,%v) is not supported by the core yet, ignoring", v.Ps, v.BrutalUp, v.BrutalDown)
 		}
 		network := v2rayNetwork(v.Net)
@@ -446,9 +446,11 @@ func (v *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
 		}
 		switch strings.ToLower(v.Protocol) {
 		case "vmess":
-			if ok, t, err := ntp.IsDatetimeSynced(); err == nil && !ok {
-				return Configuration{}, fmt.Errorf("please sync datetime first. Your datetime is %v, and the "+
-					"correct datetime is %v", time.Now().Local().Format(ntp.DisplayFormat), t.Local().Format(ntp.DisplayFormat))
+			if !info.Offline {
+				if ok, t, err := ntp.IsDatetimeSynced(); err == nil && !ok {
+					return Configuration{}, fmt.Errorf("please sync datetime first. Your datetime is %v, and the "+
+						"correct datetime is %v", time.Now().Local().Format(ntp.DisplayFormat), t.Local().Format(ntp.DisplayFormat))
+				}
 			}
 			security := v.Security
 			if security == "" {

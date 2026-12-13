@@ -101,6 +101,8 @@
           {{ $t("nodeFilter.selectedCount", { count: checkedRows.length }) }}
         </span>
         <div class="batch-toolbar__actions">
+          <b-button v-if="isCheckedRowsPingable()" size="is-small" icon-left="clipboard-check-outline"
+            @click="reviewNodes">{{ $t("checks.title") }}</b-button>
           <b-button v-if="selectedSourceIDs.length" size="is-small" type="is-info"
             icon-left="update" :disabled="updatingBatch" @click="$refs.subscriptionJobs.start(selectedSourceIDs)">
             {{ $t("updates.start") }}
@@ -291,6 +293,8 @@
             >
               {{ $t("operations.create") }}
             </b-button>
+            <b-button v-if="tab > 0 && !checkedRows.length" size="is-small" icon-left="clipboard-check-outline"
+              @click="reviewNodes">{{ $t("checks.title") }}</b-button>
           </div>
           <div class="node-action-bar__right">
             <b-input
@@ -1305,6 +1309,29 @@ export default {
     }
   },
   methods: {
+    async reviewNodes() {
+      const view = this.tableData;
+      const whiches = this.checkedRows.map(row => this.getTouchFromCheckedRow(row)).filter(Boolean);
+      if (whiches.length !== this.checkedRows.length) return this.syncLatestNodeOverview(true);
+      const sourceID = whiches.length || this.tab === 1 ? 0 : view.subscriptions[this.tab - 2]?.sourceID;
+      const { default: component } = await import("@/components/modalNodeChecks.vue");
+      this.$buefy.modal.open({
+        parent: this, component, hasModalCard: true,
+        props: { view, whiches, sourceID },
+        events: {
+          refresh: () => this.syncLatestNodeOverview(true),
+          action: ({ action, item, revision }) => {
+            if (revision !== this.tableData.revision) return this.reviewStale();
+            if (action === "edit") this.handleClickModifyServer({ ...item.node, checkRevision: revision });
+            else this.toggleNodeDisabled(item.node, item.which.sub, revision);
+          },
+        },
+      });
+    },
+    reviewStale() {
+      this.$buefy.toast.open({ message: this.$t("checks.changed"), type: "is-warning" });
+      this.syncLatestNodeOverview(true);
+    },
     async openRegionGroups() {
       const subscriptionIDs = this.selectedSourceIDs;
       if (!subscriptionIDs.length) return;
@@ -2617,11 +2644,13 @@ export default {
         method: "post",
         data: {
           url: url,
+          checkRevision: this.which?.checkRevision,
           which: this.which,
         },
         timeout: 0,
       })
         .then((res) => {
+          if (res.data.message === "preview_changed") { this.showModalServer = false; return this.reviewStale(); }
           handleResponse(res, this, () => {
             this.$buefy.toast.open({
               message: this.$t("common.success"),
@@ -2697,7 +2726,7 @@ export default {
       if (days < 14) return "expire-warning";
       return "";
     },
-    updateSubscriptionExtra(subi, mutator) {
+    updateSubscriptionExtra(subi, mutator, checkRevision = "") {
       const sub = this.tableData.subscriptions[subi];
       if (!sub) return;
       const clonedExtra = JSON.parse(JSON.stringify(sub.extra || {}));
@@ -2708,6 +2737,8 @@ export default {
         data: {
           subscription: {
             id: sub.id,
+            sourceID: sub.sourceID,
+            checkRevision,
             _type: sub._type,
             address: sub.address,
             remarks: sub.remarks,
@@ -2718,6 +2749,7 @@ export default {
         },
       })
         .then((res) => {
+          if (res.data.message === "preview_changed") { return this.reviewStale(); }
           handleResponse(res, this, () => {
             this.$set(sub, "extra", clonedExtra);
             this.syncLatestNodeOverview();
@@ -2733,13 +2765,13 @@ export default {
         else extra.favTags.push(row.name);
       });
     },
-    toggleNodeDisabled(row, subi) {
+    toggleNodeDisabled(row, subi, revision = "") {
       this.updateSubscriptionExtra(subi, (extra) => {
         extra.disabledTags = extra.disabledTags || [];
         const idx = extra.disabledTags.indexOf(row.name);
         if (idx >= 0) extra.disabledTags.splice(idx, 1);
         else extra.disabledTags.push(row.name);
-      });
+      }, revision);
     },
     loadNoviceMode() {
       if (!localStorage["token"]) return;

@@ -11,8 +11,10 @@ import (
 )
 
 type ImportWarning struct {
-	Code  string `json:"code"`
-	Field string `json:"field,omitempty"`
+	Index    int    `json:"index,omitempty"`
+	Severity string `json:"severity,omitempty"`
+	Code     string `json:"code"`
+	Field    string `json:"field,omitempty"`
 }
 
 type ImportResult struct {

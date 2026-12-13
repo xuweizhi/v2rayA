@@ -45,7 +45,12 @@
       </template>
       <div v-else role="status">
         <p>{{ $t('import.summary', result) }}</p>
-        <ul v-if="result.warnings"><li v-for="note in result.warnings" :key="note.code + (note.field || '')">{{ $t('import.' + note.code, note) }}</li></ul>
+        <ul v-if="result.warnings">
+          <li v-for="(note, i) in result.warnings" :key="i" :class="{ 'has-text-danger': note.severity === 'warning' }">
+            <span v-if="note.index">#{{ note.index }} · </span>
+            {{ $t((note.severity ? 'checks.' : 'import.') + note.code, note) }}
+          </li>
+        </ul>
         <ul class="skip-reasons"><li v-for="(reason, i) in result.reasons" :key="i">{{ reason }}</li></ul>
       </div>
     </section>

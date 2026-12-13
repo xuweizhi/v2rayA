@@ -1,4 +1,4 @@
-package service
+package common
 
 import (
 	"crypto/hmac"
@@ -11,7 +11,7 @@ import (
 // revision so even low-entropy credentials cannot be guessed from a preview.
 var previewKey = func() (key [32]byte) { _, _ = rand.Read(key[:]); return }()
 
-func newRevision(purpose string) hash.Hash {
+func NewPreviewRevision(purpose string) hash.Hash {
 	mac := hmac.New(sha256.New, previewKey[:])
 	mac.Write([]byte(purpose + "\x00"))
 	return mac

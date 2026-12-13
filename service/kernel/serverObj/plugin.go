@@ -63,6 +63,9 @@ func NewPlugin(link string) (ServerObj, error) {
 }
 
 func (v *Plugin) Configuration(info PriorInfo) (c Configuration, err error) {
+	if info.Offline {
+		return Configuration{}, ErrUnsupportedPlugin
+	}
 	if info.PluginPort <= 0 {
 		return Configuration{}, fmt.Errorf("[PluginManager] invalid plugin port: %d", info.PluginPort)
 	}

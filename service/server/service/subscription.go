@@ -686,6 +686,9 @@ func publishSubscriptionMembers(index int, old, updated *configure.SubscriptionR
 func ModifySubscriptionRemark(subscription touch.Subscription) error {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	if err := checkNodesRevision(subscription.CheckRevision); err != nil {
+		return err
+	}
 	if err := subscription.Extra.Validate(); err != nil {
 		return err
 	}
@@ -698,6 +701,9 @@ func ModifySubscriptionRemark(subscription touch.Subscription) error {
 	previous := configure.GetSubscription(index)
 	if previous == nil {
 		return fmt.Errorf("failed to find the corresponding subscription")
+	}
+	if subscription.SourceID != 0 && subscription.SourceID != previous.DatabaseID {
+		return ErrPreviewChanged
 	}
 	updated := *previous
 

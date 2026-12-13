@@ -35,6 +35,7 @@ type Configuration struct {
 }
 
 type PriorInfo struct {
+	Offline     bool // Static inspection must not contact NTP or run external plugins.
 	Context     context.Context
 	Variant     where.Variant
 	CoreVersion string
@@ -85,6 +86,16 @@ func New(name string) (ServerObj, error) {
 		return nil, fmt.Errorf("%w: %v", ErrUnsupportedLinkType, name)
 	}
 }
+
+// NewNativeFromLink only calls built-in parsers. A preview of untrusted
+// text must not delegate unknown schemes to an installed plugin manager.
+func NewNativeFromLink(name, link string) (ServerObj, error) {
+	if creator, ok := fromLinkCreators[name]; ok && name != PluginManagerScheme {
+		return creator(link)
+	}
+	return nil, ErrUnsupportedLinkType
+}
+
 func NewFromLink(name string, link string) (ServerObj, error) {
 	if creator, ok := fromLinkCreators[name]; ok {
 		return creator(link)

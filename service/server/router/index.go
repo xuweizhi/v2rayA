@@ -325,6 +325,7 @@ func Run() error {
 		auth.GET("subscriptionUpdates/:id", controller.GetSubscriptionUpdate)
 		auth.DELETE("subscriptionUpdates/:id", controller.CancelSubscriptionUpdate)
 		auth.POST("subscriptionUpdates/:id/retryProbe", controller.RetrySubscriptionProbes)
+		auth.POST("nodeChecks", controller.PostNodeChecks)
 		auth.POST("outboundRegionPreview", controller.PostOutboundRegionPreview)
 		auth.POST("outboundRegionGroups", controller.PostOutboundRegionGroups)
 		auth.PUT("outboundConnections", controller.PutOutboundConnections)

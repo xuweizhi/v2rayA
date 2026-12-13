@@ -12,7 +12,7 @@
       ></button>
     </header>
     <section ref="section" class="modal-card-body">
-      <fieldset :disabled="readonly" class="server-fieldset">
+      <fieldset :disabled="readonly || checking" class="server-fieldset" @input="inspection = null" @change="inspection = null">
       <b-tabs v-model="tabChoice" class="block server-protocol-tabs" type="is-toggle" :animated="false">
         <b-tab-item label="VMESS">
           <b-field label="Name" label-position="on-border">
@@ -936,6 +936,10 @@
         </b-tab-item>
       </b-tabs>
       </fieldset>
+      <b-message v-if="inspection" :type="inspection.severity === 'warning' ? 'is-warning' : 'is-info'"
+        size="is-small" :closable="false" role="status">
+        {{ $t('checks.' + inspection.code) }}
+      </b-message>
     </section>
     <footer class="modal-card-foot flex-end">
       <button v-if="readonly" class="button" type="button" @click="$parent.close()">
@@ -945,11 +949,14 @@
         <button class="button" type="button" @click="$parent.close()">
           {{ $t("operations.cancel") }}
         </button>
+        <b-button :loading="checking" :disabled="submitting || (which && !loaded)" @click="handleClickSubmit(true)">
+          {{ $t("checks.title") }}
+        </b-button>
         <button
           class="button is-primary"
           :class="{ 'is-loading': submitting }"
-          :disabled="submitting || (which && !loaded)"
-          @click="handleClickSubmit"
+          :disabled="submitting || checking || (which && !loaded)"
+          @click="handleClickSubmit()"
         >
           {{ $t("operations.saveApply") }}
         </button>
@@ -1193,6 +1200,8 @@ export default {
     nodeLink: "",
     loaded: false,
     submitting: false,
+    checking: false,
+    inspection: null,
   }),
   mounted() {
     this.submitting = false;
@@ -2199,7 +2208,7 @@ export default {
         });
       }
     },
-    async handleClickSubmit() {
+    async handleClickSubmit(inspect = false) {
       if (this.readonly || this.submitting || (this.which && !this.loaded)) {
         return;
       }
@@ -2291,6 +2300,20 @@ export default {
         coded = this.generateURL(this.anytls);
       } else if (this.tabChoice === 12) {
         coded = this.nodeLink.trim();
+      }
+      if (inspect) {
+        this.checking = true;
+        try {
+          const { data } = await this.$axios.post(apiRoot + "/nodeChecks", { link: coded });
+          this.inspection = data.code === "SUCCESS" ? data.data.items[0] : { code: "failed" };
+          this.$nextTick(() => {
+            const body = this.$el.querySelector(".modal-card-body");
+            if (body) body.scrollTop = body.scrollHeight;
+          });
+        } catch {
+          this.inspection = { code: "failed" };
+        } finally { this.checking = false; }
+        return;
       }
       this.submitting = true;
       this.$emit("submit", coded, () => {

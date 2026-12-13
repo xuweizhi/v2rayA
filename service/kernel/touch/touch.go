@@ -1,7 +1,10 @@
 package touch
 
 import (
+	"encoding/hex"
+	"encoding/json"
 	jsoniter "github.com/json-iterator/go"
+	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
@@ -16,6 +19,7 @@ Touch是树型结构的前后端通信形式，其结构设计和前端统一。
 */
 type SubscriptionStatus string
 type Touch struct {
+	Revision         string             `json:"revision"`
 	Servers          []Server           `json:"servers"`
 	Subscriptions    []Subscription     `json:"subscriptions"`
 	ConnectedServers []*configure.Which `json:"connectedServer"` //冗余一个信息，方便查找
@@ -32,6 +36,7 @@ type Server struct {
 	Fav         bool                   `json:"fav,omitempty"`
 }
 type Subscription struct {
+	CheckRevision   string                      `json:"checkRevision,omitempty"`
 	SourceID        int64                       `json:"sourceID"`
 	HasAgePassword  bool                        `json:"hasAgePassword,omitempty"`
 	AgePassword     *string                     `json:"agePassword,omitempty"` // Write-only: nil keeps the stored credential.
@@ -86,8 +91,10 @@ func serverRawsToServers(rss []configure.ServerRaw, setting *configure.Setting) 
 // GenerateTouch generates a touch from database
 func GenerateTouch() (t Touch) {
 	setting := configure.GetSettingNotNil()
-	t.Servers = serverRawsToServers(configure.GetServers(), setting)
+	servers := configure.GetServers()
+	t.Servers = serverRawsToServers(servers, setting)
 	subscriptions := configure.GetSubscriptions()
+	t.Revision = NodesRevision(servers, subscriptions, setting)
 	t.Subscriptions = make([]Subscription, len(subscriptions))
 	for i, v := range subscriptions {
 		u, err := url.Parse(v.Address)
@@ -139,4 +146,38 @@ func GenerateTouch() (t Touch) {
 		t.Servers[i].TYPE = configure.ServerType
 	}
 	return
+}
+
+// NodesRevision binds a review to the list that is actually on screen.
+// Measurements are intentionally excluded. Changes to credentials, backend,
+// source order or subscription preferences invalidate pending edits.
+func NodesRevision(servers []configure.ServerRaw, subs []configure.SubscriptionRaw, setting *configure.Setting) string {
+	mac := common.NewPreviewRevision("node-list")
+	enc := json.NewEncoder(mac)
+	if err := enc.Encode([]string{setting.SsBackend, setting.TrojanBackend}); err != nil {
+		return ""
+	}
+	write := func(nodes []configure.ServerRaw) bool {
+		if err := enc.Encode(len(nodes)); err != nil {
+			return false
+		}
+		for _, n := range nodes {
+			n.Latency, n.LatencyMeta = "", nil
+			if err := enc.Encode(n); err != nil {
+				return false
+			}
+		}
+		return true
+	}
+	if !write(servers) {
+		return ""
+	}
+	for _, sub := range subs {
+		nodes := sub.Servers
+		sub.Servers = nil
+		if err := enc.Encode(sub); err != nil || !write(nodes) {
+			return ""
+		}
+	}
+	return hex.EncodeToString(mac.Sum(nil))
 }

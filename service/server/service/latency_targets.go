@@ -51,13 +51,10 @@ type latencyTarget struct {
 // fields on a private copy using each protocol's setter, which also clears
 // any fragment on stored links. Never modify the live node or persist the hash.
 func connectionDigest(obj serverObj.ServerObj) ([32]byte, error) {
-	v := reflect.ValueOf(obj)
-	if v.Kind() != reflect.Pointer || v.IsNil() {
+	node := copyNode(obj)
+	if node == nil {
 		return [32]byte{}, fmt.Errorf("missing node configuration")
 	}
-	copy := reflect.New(v.Elem().Type())
-	copy.Elem().Set(v.Elem())
-	node := copy.Interface().(serverObj.ServerObj)
 	node.SetName("")
 	// V stores the original VLESS URI or VMess share format version.
 	// The parsed connection fields, not that input spelling, drive the core.
@@ -69,6 +66,16 @@ func connectionDigest(obj serverObj.ServerObj) ([32]byte, error) {
 		return [32]byte{}, fmt.Errorf("invalid node configuration")
 	}
 	return sha256.Sum256(encoded), nil
+}
+
+func copyNode(obj serverObj.ServerObj) serverObj.ServerObj {
+	v := reflect.ValueOf(obj)
+	if v.Kind() != reflect.Pointer || v.IsNil() {
+		return nil
+	}
+	copy := reflect.New(v.Elem().Type())
+	copy.Elem().Set(v.Elem())
+	return copy.Interface().(serverObj.ServerObj)
 }
 
 // Subscription row ids are reused by position on refresh. Within a stable

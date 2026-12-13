@@ -51,3 +51,17 @@ func PostImport(ctx *gin.Context) {
 	data["importResult"] = result
 	common.ResponseSuccess(ctx, data)
 }
+
+func PostNodeChecks(ctx *gin.Context) {
+	var req service.NodeCheckRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		common.ResponseError(ctx, logError("invalid node checks request"))
+		return
+	}
+	page, err := service.CheckNodes(req)
+	if err != nil {
+		common.ResponseError(ctx, err)
+		return
+	}
+	common.ResponseSuccess(ctx, page)
+}
