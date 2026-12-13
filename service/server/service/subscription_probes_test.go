@@ -118,10 +118,12 @@ func TestChangedProbesWithRealCore(t *testing.T) {
 		return configure.ServerRaw{ServerObj: n}
 	}
 	changed, added, renamed := relay("stable"), relay("added"), relay("renamed")
-	oldName := relay("oldName")
-	oldName.ServerObj = &serverObj.HTTP{Name: "before", Server: renamed.ServerObj.GetHostname(), Port: renamed.ServerObj.GetPort(), Protocol: "http"}
-	oldChange := relay("stable")
-	oldName.Latency = "15ms"
+	newProxy := changed.ServerObj.(*serverObj.HTTP)
+	newProxy.Username, newProxy.Password = "fixture", "new-password"
+	previous := *newProxy
+	previous.Password = "old-password"
+	oldChange := configure.ServerRaw{ServerObj: &previous, Latency: "91ms"}
+	oldName := configure.ServerRaw{ServerObj: &serverObj.HTTP{Name: "before", Server: renamed.ServerObj.GetHostname(), Port: renamed.ServerObj.GetPort(), Protocol: "http"}, Latency: "15ms"}
 	body := strings.Join([]string{changed.ServerObj.ExportToURL(), added.ServerObj.ExportToURL(), renamed.ServerObj.ExportToURL()}, "\n")
 	src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { downloads.Add(1); _, _ = io.WriteString(w, body) }))
 	defer src.Close()
@@ -181,6 +183,59 @@ func TestChangedProbesWithRealCore(t *testing.T) {
 	if j.Probe.Planned != 0 || j.State != "succeeded" || probes.Load() != 4 {
 		t.Fatal(j)
 	}
+
+	t.Run("partial batch keeps failed source and updates announcement", func(t *testing.T) {
+		stable := relay("unchanged")
+		stable.Latency = "21ms"
+		others := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/b" {
+				http.Error(w, "unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			w.Header().Set("Announce", "updated")
+			_, _ = io.WriteString(w, stable.ServerObj.ExportToURL())
+		}))
+		defer others.Close()
+		// Rewind A to the same credentials, names and latencies as before
+		// the first round. B fails and C changes only its announcement.
+		before := configure.GetSubscription(0)
+		before.Servers = []configure.ServerRaw{oldName, oldChange}
+		if err := configure.SetSubscription(0, before); err != nil {
+			t.Fatal(err)
+		}
+		if err := configure.AppendSubscriptions([]*configure.SubscriptionRaw{
+			{Address: others.URL + "/b", Servers: []configure.ServerRaw{stable}},
+			{Address: others.URL + "/c", Servers: []configure.ServerRaw{stable}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		req := SubscriptionUpdateRequest{RequestKey: "partial", ProbeMode: "changed"}
+		for _, sub := range configure.GetSubscriptions() {
+			req.SubscriptionIDs = append(req.SubscriptionIDs, sub.DatabaseID)
+		}
+		count := probes.Load()
+		job, err := startSubscriptionUpdate("owner", req, "http://192.0.2.1:8800/test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		job = awaitUpdate(t, job.JobID)
+		if len(job.Sources) != 3 || job.State != "partial" || job.ReloadCount != 0 || job.CanRetry ||
+			job.Probe.Planned != 2 || job.Probe.Succeeded != 2 || job.Probe.Saved != 2 || probes.Load()-count != 2 {
+			t.Fatalf("unexpected batch results: %+v", job)
+		}
+		a, b, c := job.Sources[0], job.Sources[1], job.Sources[2]
+		if a.State != "succeeded" || a.Changed != 1 || a.Added != 1 || a.Probe.Saved != 2 ||
+			b.State != "failed" || b.Reason != "HTTP 503" || b.Probe.Planned != 0 ||
+			c.State != "succeeded" || c.Probe.Planned != 0 || c.Changed != 0 || c.Added != 0 {
+			t.Fatalf("unexpected source results: %+v", job.Sources)
+		}
+		all := configure.GetSubscriptions()
+		if all[0].Servers[2].Latency != "15ms" || all[0].Servers[2].ServerObj.GetName() != "renamed" ||
+			all[1].Servers[0].Latency != "21ms" || all[1].Servers[0].ServerObj.GetName() != "unchanged" ||
+			all[2].Extra.Announce != "updated" || all[2].Servers[0].Latency != "21ms" {
+			t.Fatal("unexpected published measurements or announcement")
+		}
+	})
 }
 
 func TestProbeBudgetRejectsConcurrentRun(t *testing.T) {
