@@ -544,6 +544,8 @@ export default {
       "Be sure to <b>DELETE</b> those servers/subscriptions? It is not reversible.",
   },
   latency: {
+    history: "Historical result (test conditions unavailable)",
+    custom: "HTTP custom target",
     skipped: "Skipped {count} changed or ambiguous nodes.",
     message:
       "Latency tests can take several minutes. Wait patiently please.",

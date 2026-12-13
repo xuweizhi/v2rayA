@@ -7,13 +7,23 @@ import (
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
 
+// LatencyMeta describes a saved measurement without retaining target URLs or credentials.
+// A latency from an older database without this metadata is historical.
+type LatencyMeta struct {
+	Kind         string `json:"kind"`
+	Backend      string `json:"backend,omitempty"`
+	MeasuredAt   int64  `json:"measuredAt"`
+	CustomTarget bool   `json:"customTarget,omitempty"`
+}
+
 type ServerRaw struct {
 	// Retained marks a missing provider node kept for a still-active connection.
-	Retained  bool                `json:"retained,omitempty"`
-	ServerObj serverObj.ServerObj `json:"serverObj"`
-	Latency   string              `json:"latency"`
-	Disabled  bool                `json:"disabled,omitempty"`
-	Fav       bool                `json:"fav,omitempty"`
+	Retained    bool                `json:"retained,omitempty"`
+	ServerObj   serverObj.ServerObj `json:"serverObj"`
+	Latency     string              `json:"latency"`
+	LatencyMeta *LatencyMeta        `json:"latencyMeta,omitempty"`
+	Disabled    bool                `json:"disabled,omitempty"`
+	Fav         bool                `json:"fav,omitempty"`
 }
 
 // SubscriptionExtra holds per-subscription advanced settings that are stored

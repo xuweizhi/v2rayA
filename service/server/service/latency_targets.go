@@ -6,7 +6,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
+	"time"
 
 	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/db/configure"
@@ -22,22 +24,49 @@ type latencyPosition struct {
 type latencyIdentity struct {
 	standalone, subscription int64
 	digest                   [32]byte
+	policy                   string
 }
 
 type latencyRow struct {
 	rowID    int64
 	position latencyPosition
 	identity latencyIdentity
-	raw      []byte
+	server   *configure.ServerRaw
 	dns      []string
 }
 
 type latencyTarget struct {
-	which    configure.Which
-	identity latencyIdentity
-	backend  string
-	node     serverObj.ServerObj
-	dns      []string
+	which        configure.Which
+	identity     latencyIdentity
+	backend      string
+	customTarget bool
+	automatic    bool
+	node         serverObj.ServerObj
+	dns          []string
+}
+
+// All native node types are pointer-backed structs. Clear display-only
+// fields on a private copy using each protocol's setter, which also clears
+// any fragment on stored links. Never modify the live node or persist the hash.
+func connectionDigest(obj serverObj.ServerObj) ([32]byte, error) {
+	v := reflect.ValueOf(obj)
+	if v.Kind() != reflect.Pointer || v.IsNil() {
+		return [32]byte{}, fmt.Errorf("missing node configuration")
+	}
+	copy := reflect.New(v.Elem().Type())
+	copy.Elem().Set(v.Elem())
+	node := copy.Interface().(serverObj.ServerObj)
+	node.SetName("")
+	// V stores the original VLESS URI or VMess share format version.
+	// The parsed connection fields, not that input spelling, drive the core.
+	if v, ok := node.(*serverObj.V2Ray); ok {
+		v.V = ""
+	}
+	encoded, err := json.Marshal(node)
+	if err != nil {
+		return [32]byte{}, fmt.Errorf("invalid node configuration")
+	}
+	return sha256.Sum256(encoded), nil
 }
 
 // Subscription row ids are reused by position on refresh. Within a stable
@@ -52,8 +81,7 @@ func latencyRows(ctx context.Context, tx *sql.Tx, standalone, subs []int64, byID
 	nodeIDs, _ := json.Marshal(standalone)
 	subIDs, _ := json.Marshal(subs)
 	rows, err := tx.QueryContext(ctx, `SELECT n.id, n.sort, n.type, COALESCE(s.id,0), COALESCE(s.sort,0),
-        n.config_json, COALESCE(s.extra_json,'{}'),
-        json_remove(json_extract(n.config_json,'$.serverObj'),'$.name','$.ps','$.pm_name')
+        n.config_json, COALESCE(s.extra_json,'{}')
         FROM servers n LEFT JOIN subscriptions s ON s.id=n.sub_id
         WHERE (n.type='server' AND `+nodeKey+` IN (SELECT value FROM json_each(?)))
            OR (n.type='subscription_server' AND `+subKey+` IN (SELECT value FROM json_each(?)))`, string(nodeIDs), string(subIDs))
@@ -66,8 +94,8 @@ func latencyRows(ctx context.Context, tx *sql.Tx, standalone, subs []int64, byID
 	for rows.Next() {
 		var r latencyRow
 		var kind string
-		var extra, connection []byte
-		if err := rows.Scan(&r.rowID, &r.position.index, &kind, &r.identity.subscription, &r.position.sub, &r.raw, &extra, &connection); err != nil {
+		var raw, extra []byte
+		if err := rows.Scan(&r.rowID, &r.position.index, &kind, &r.identity.subscription, &r.position.sub, &raw, &extra); err != nil {
 			return nil, err
 		}
 		r.position.index++
@@ -87,7 +115,15 @@ func latencyRows(ctx context.Context, tx *sql.Tx, standalone, subs []int64, byID
 				policies[r.identity.subscription] = r.dns
 			}
 		}
-		r.identity.digest = sha256.Sum256(append(append(connection, 0), strings.Join(r.dns, "\x00")...))
+		r.server, err = configure.Bytes2ServerRaw(raw)
+		if err != nil || r.server.ServerObj == nil {
+			return nil, fmt.Errorf("cannot read latency target %d", r.rowID)
+		}
+		r.identity.digest, err = connectionDigest(r.server.ServerObj)
+		if err != nil {
+			return nil, err
+		}
+		r.identity.policy = strings.Join(r.dns, "\x00")
 		result = append(result, r)
 	}
 	return result, rows.Err()
@@ -143,10 +179,7 @@ func snapshotLatencyTargets(ctx context.Context, which []*configure.Which, setti
 			skipped++
 			continue
 		}
-		node, err := configure.Bytes2ServerRaw(row.raw)
-		if err != nil || node.ServerObj == nil {
-			return nil, 0, fmt.Errorf("cannot read latency target %d", w.ID)
-		}
+		node := row.server
 		clean := configure.Which{TYPE: w.TYPE, Sub: pos.sub, ID: w.ID, Outbound: w.Outbound}
 		targets = append(targets, latencyTarget{which: clean, identity: row.identity, node: node.ServerObj, dns: row.dns, backend: v2ray.EffectiveBackend(node.ServerObj, setting)})
 	}
@@ -196,9 +229,16 @@ func saveProbeResults(ctx context.Context, targets []latencyTarget) ([]*configur
 			continue
 		}
 		r := matches[0]
+		if target.automatic && (r.server.Disabled || r.server.Retained) {
+			continue
+		}
 		w := target.which
+		meta, err := json.Marshal(configure.LatencyMeta{Kind: "http", Backend: target.backend, MeasuredAt: time.Now().Unix(), CustomTarget: target.customTarget})
+		if err != nil {
+			return nil, err
+		}
 		w.Sub, w.ID = r.position.sub, r.position.index
-		if _, err = tx.ExecContext(ctx, `UPDATE servers SET config_json=json_set(config_json,'$.latency',?) WHERE id=?`, w.Latency, r.rowID); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE servers SET config_json=json_set(config_json,'$.latency',?,'$.latencyMeta',json(?)) WHERE id=?`, w.Latency, string(meta), r.rowID); err != nil {
 			return nil, err
 		}
 		result = append(result, &w)

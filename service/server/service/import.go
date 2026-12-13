@@ -172,6 +172,7 @@ func updateImportedServer(which *configure.Which, obj serverObj.ServerObj) (err 
 	updated := *old
 	updated.ServerObj = obj
 	updated.Latency = ""
+	updated.LatencyMeta = nil
 	if err = setImportedServer(*which, &updated); err != nil {
 		return
 	}

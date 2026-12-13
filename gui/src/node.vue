@@ -593,7 +593,7 @@
                 <span
                   class="latency-column latency-pill"
                   :class="latencyClass(props.row.pingLatency)"
-                  :title="props.row.pingLatency"
+                  :title="latencyDescription(props.row)"
                 >
                   <span
                     v-if="props.row.pingLatency && props.row.pingLatency !== 'testing...'"
@@ -606,6 +606,7 @@
                     aria-hidden="true"
                   ></i>
                   <span>{{ props.row.pingLatency || "—" }}</span>
+                  <i v-if="props.row.pingLatency && !props.row.latencyMeta && props.row.pingLatency !== 'testing...'" class="mdi mdi-history" :aria-label="$t('latency.history')"></i>
                 </span>
               </b-table-column>
               <b-table-column
@@ -796,7 +797,7 @@
                 <span
                   class="latency-column latency-pill"
                   :class="latencyClass(props.row.pingLatency)"
-                  :title="props.row.pingLatency"
+                  :title="latencyDescription(props.row)"
                 >
                   <span
                     v-if="props.row.pingLatency && props.row.pingLatency !== 'testing...'"
@@ -809,6 +810,7 @@
                     aria-hidden="true"
                   ></i>
                   <span>{{ props.row.pingLatency || "—" }}</span>
+                  <i v-if="props.row.pingLatency && !props.row.latencyMeta && props.row.pingLatency !== 'testing...'" class="mdi mdi-history" :aria-label="$t('latency.history')"></i>
                 </span>
               </b-table-column>
               <b-table-column
@@ -1599,6 +1601,14 @@ export default {
       }
       return a.servers.length > b.servers.length ? 1 : -1;
     },
+    latencyDescription(row) {
+      const value = row.pingLatency;
+      if (!value || value === "testing...") return value;
+      const meta = row.latencyMeta;
+      if (!meta) return this.$t("latency.history") + " · " + value;
+      const kind = meta.kind === "tcp" ? "TCP" : (meta.customTarget ? this.$t("latency.custom") : "HTTP");
+      return [kind, value, meta.measuredAt && new Date(meta.measuredAt * 1000).toLocaleString()].filter(Boolean).join(" · ");
+    },
     sortping(a, b, isAsc) {
       if (isNaN(parseInt(a.pingLatency))) {
         return 1;
@@ -2173,6 +2183,7 @@ export default {
                 const server = locateServer(table, x);
                 if (server) {
                   this.$set(server, "pingLatency", x.pingLatency);
+                  this.$set(server, "latencyMeta", { kind: "tcp", measuredAt: Math.floor(Date.now() / 1000) });
                 }
               });
               resetTargets();

@@ -440,19 +440,14 @@ func updateSubscription(index int, disconnectIfNecessary bool, scheduledID int64
 	}
 	oldRaw := subscriptions[index]
 	if oldRaw.DatabaseID != source.DatabaseID || oldRaw.Address != addr || oldRaw.DecryptPassword != password ||
-		!reflect.DeepEqual(oldRaw.Extra, extra) || !reflect.DeepEqual(oldRaw.Servers, source.Servers) {
+		!reflect.DeepEqual(oldRaw.Extra, extra) || !sameSubscriptionInput(oldRaw.Servers, source.Servers) {
 		return fmt.Errorf("subscription changed during download; retry the refresh")
 	}
 	subscriptionInfos := result.infos
 	status := result.status
-	// Preserve latencies of nodes that keep the same name across updates so
-	// users don't have to re-run tests after every refresh.
-	oldNameLatency := make(map[string]string)
-	for _, old := range subscriptions[index].Servers {
-		if old.ServerObj != nil && old.Latency != "" {
-			oldNameLatency[old.ServerObj.GetName()] = old.Latency
-		}
-	}
+	nextExtra := oldRaw.Extra
+	nextExtra.ProviderNodeDNS = result.nodeDNS
+	dnsChanged := !slices.Equal(oldRaw.Extra.EffectiveNodeDNS(), nextExtra.EffectiveNodeDNS())
 	infoServerRaws := make([]configure.ServerRaw, len(subscriptionInfos))
 	groups := configure.GetOutbounds()
 	previous := make(map[string]*configure.Whiches, len(groups))
@@ -470,9 +465,12 @@ func updateSubscription(index int, disconnectIfNecessary bool, scheduledID int64
 		}
 	}
 	for i, info := range subscriptionInfos {
-		raw := configure.ServerRaw{ServerObj: info, Latency: oldNameLatency[info.GetName()]}
+		raw := configure.ServerRaw{ServerObj: info}
 		applyServerFlags(&raw, extra)
 		infoServerRaws[i] = raw
+	}
+	if _, err = reconcileMeasurements(&oldRaw, infoServerRaws, nextExtra, configure.GetSettingNotNil()); err != nil {
+		return err
 	}
 	ruleMembers, err := refreshRuleMembers(index, subscriptions, infoServerRaws, previous)
 	if err != nil {
@@ -500,6 +498,9 @@ func updateSubscription(index int, disconnectIfNecessary bool, scheduledID int64
 			}
 			if id == 0 {
 				n.Retained = true
+				if dnsChanged {
+					n.Latency, n.LatencyMeta = "", nil
+				}
 				infoServerRaws = append(infoServerRaws, n)
 				id = len(infoServerRaws)
 				retained[link] = id
@@ -655,7 +656,7 @@ func updateSubscription(index int, disconnectIfNecessary bool, scheduledID int64
 	subscriptions[index].Info = status
 	subscriptions[index].Extra.LastUpdateTime = time.Now().Unix()
 	subscriptions[index].Extra.Announce = result.announce
-	dnsChanged := strings.Join(subscriptions[index].Extra.ProviderNodeDNS, "\n") != strings.Join(result.nodeDNS, "\n")
+
 	subscriptions[index].Extra.ProviderNodeDNS = result.nodeDNS
 	subscriptions[index].Extra.Upload = result.traffic.Upload
 	subscriptions[index].Extra.Download = result.traffic.Download
@@ -752,6 +753,9 @@ func ModifySubscriptionRemark(subscription touch.Subscription) error {
 		if node.ServerObj != nil && slices.Contains(updated.Extra.RemovedTags, node.ServerObj.GetName()) {
 			membershipChanged = true
 			continue
+		}
+		if reload || addr != previous.Address {
+			node.Latency, node.LatencyMeta = "", nil
 		}
 		wasDisabled := node.Disabled
 		applyServerFlags(&node, updated.Extra)

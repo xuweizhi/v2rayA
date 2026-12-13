@@ -3,6 +3,7 @@ package touch
 import (
 	jsoniter "github.com/json-iterator/go"
 	"github.com/v2rayA/v2rayA/db/configure"
+	"github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 	"net"
 	"net/url"
@@ -20,14 +21,15 @@ type Touch struct {
 	ConnectedServers []*configure.Which `json:"connectedServer"` //冗余一个信息，方便查找
 }
 type Server struct {
-	ID          int                 `json:"id"`
-	TYPE        configure.TouchType `json:"_type"`
-	Name        string              `json:"name"`
-	Address     string              `json:"address"`
-	Net         string              `json:"net"`
-	PingLatency string              `json:"pingLatency"`
-	Disabled    bool                `json:"disabled,omitempty"`
-	Fav         bool                `json:"fav,omitempty"`
+	ID          int                    `json:"id"`
+	TYPE        configure.TouchType    `json:"_type"`
+	Name        string                 `json:"name"`
+	Address     string                 `json:"address"`
+	Net         string                 `json:"net"`
+	PingLatency string                 `json:"pingLatency"`
+	LatencyMeta *configure.LatencyMeta `json:"latencyMeta,omitempty"`
+	Disabled    bool                   `json:"disabled,omitempty"`
+	Fav         bool                   `json:"fav,omitempty"`
 }
 type Subscription struct {
 	HasAgePassword  bool                        `json:"hasAgePassword,omitempty"`
@@ -54,7 +56,7 @@ func NewUpdateStatus() SubscriptionStatus {
 }
 
 /* Mapping []TouchServerRaw to []Server */
-func serverRawsToServers(rss []configure.ServerRaw) (ts []Server) {
+func serverRawsToServers(rss []configure.ServerRaw, setting *configure.Setting) (ts []Server) {
 	ts = make([]Server, len(rss))
 	for i, v := range rss {
 		var address string
@@ -63,12 +65,16 @@ func serverRawsToServers(rss []configure.ServerRaw) (ts []Server) {
 		} else {
 			address = net.JoinHostPort(v.ServerObj.GetHostname(), strconv.Itoa(v.ServerObj.GetPort()))
 		}
+		if v.LatencyMeta != nil && v.LatencyMeta.Backend != v2ray.EffectiveBackend(v.ServerObj, setting) {
+			v.Latency, v.LatencyMeta = "", nil
+		}
 		ts[i] = Server{
 			ID:          i + 1,
 			Name:        v.ServerObj.GetName(),
 			Address:     address,
 			Net:         v.ServerObj.ProtoToShow(),
 			PingLatency: v.Latency,
+			LatencyMeta: v.LatencyMeta,
 			Disabled:    v.Disabled,
 			Fav:         v.Fav,
 		}
@@ -78,7 +84,8 @@ func serverRawsToServers(rss []configure.ServerRaw) (ts []Server) {
 
 // GenerateTouch generates a touch from database
 func GenerateTouch() (t Touch) {
-	t.Servers = serverRawsToServers(configure.GetServers())
+	setting := configure.GetSettingNotNil()
+	t.Servers = serverRawsToServers(configure.GetServers(), setting)
 	subscriptions := configure.GetSubscriptions()
 	t.Subscriptions = make([]Subscription, len(subscriptions))
 	for i, v := range subscriptions {
@@ -107,7 +114,7 @@ func GenerateTouch() (t Touch) {
 			Host:            u.Host,
 			Address:         v.Address,
 			Status:          SubscriptionStatus(v.Status),
-			Servers:         serverRawsToServers(v.Servers),
+			Servers:         serverRawsToServers(v.Servers, setting),
 			Info:            v.Info,
 			AutoSelect:      v.AutoSelect,
 			DecryptPassword: v.DecryptPassword,

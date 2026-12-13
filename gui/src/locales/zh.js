@@ -541,6 +541,8 @@ export default {
     message: "确定要<b>删除</b>这些节点/订阅吗？注意，该操作是不可逆的。",
   },
   latency: {
+    history: "历史延迟（测量条件未知）",
+    custom: "HTTP 自定义目标",
     skipped: "有 {count} 个节点已变化或无法唯一匹配，已跳过。",
     message: "时延测试往往需要花费较长时间，请耐心等待",
   },

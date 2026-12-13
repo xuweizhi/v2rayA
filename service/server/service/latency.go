@@ -110,6 +110,7 @@ func TestHttpLatencyContext(parent context.Context, which []*configure.Which, ti
 	// exact endpoint records, including the default (system) policy.
 	batches := map[string][]int{}
 	for i, t := range targets {
+		targets[i].customTarget = url != "" && url != HttpTestURL
 		key := strings.Join(t.dns, "\x00")
 		batches[key] = append(batches[key], i)
 	}
