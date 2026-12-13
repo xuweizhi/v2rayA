@@ -161,7 +161,7 @@ export default {
     remoteFiles: "Remote Files",
   },
   diagnose: {
-    outbound: "DNS test proxy group",
+    outbound: "Test route",
     title: "Diagnose",
     domain: "Domain (optional)",
     run: "Run",

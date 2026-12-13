@@ -324,6 +324,14 @@ html[data-custom-font-size="true"] {
   border: 1px solid var(--va-border);
 }
 
+// Buefy gives mobile dialogs a full-width wrapper and resets the card's margins.
+@media screen and (max-width: 768px) {
+  .modal:not(.is-full-screen) .animation-content > .modal-card {
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
 .modal-card-head {
   background-color: var(--va-surface);
   border-bottom: 1px solid var(--va-border);

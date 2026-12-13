@@ -161,7 +161,7 @@ export default {
     remoteFiles: "远端文件",
   },
   diagnose: {
-    outbound: "DNS 测试代理组",
+    outbound: "测试路径",
     title: "网络诊断",
     domain: "域名（可选）",
     run: "开始检测",
