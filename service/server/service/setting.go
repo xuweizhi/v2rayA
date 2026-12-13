@@ -96,14 +96,15 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 // The caller holds membershipMu while publishing or restoring the settings and core.
 func persistAndApplySettingLocked(setting, previous *configure.Setting) error {
 	wasRunning := v2ray.ProcessManager.Running()
-	if err := configure.SetSetting(setting); err != nil {
+	rollback, err := configure.PublishSetting(setting, previous)
+	if err != nil {
 		return err
 	}
 	if !wasRunning || configure.GetConnectedServers().Len() == 0 {
 		return nil
 	}
 	if err := v2ray.UpdateV2RayConfig(); err != nil {
-		err = errors.Join(fmt.Errorf("invalid config: %w", err), configure.SetSetting(previous))
+		err = errors.Join(fmt.Errorf("invalid config: %w", err), rollback())
 		if !v2ray.ProcessManager.Running() {
 			err = errors.Join(err, v2ray.UpdateV2RayConfig())
 		}

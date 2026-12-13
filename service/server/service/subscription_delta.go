@@ -87,10 +87,11 @@ func reconcileMeasurements(old *configure.SubscriptionRaw, fresh []configure.Ser
 		if found {
 			consumed[j] = true
 			prev := old.Servers[j]
-			if prev.LatencyMeta != nil && prev.LatencyMeta.Backend != backend {
+			backendChanged := prev.BackendChanged || prev.LatencyMeta != nil && prev.LatencyMeta.Backend != backend
+			if backendChanged {
 				delta.BackendChanged++
 			}
-			if oldPolicy == newPolicy && (prev.LatencyMeta == nil || prev.LatencyMeta.Backend == backend) {
+			if oldPolicy == newPolicy && !backendChanged {
 				n.Latency, n.LatencyMeta = prev.Latency, prev.LatencyMeta
 				continue
 			}

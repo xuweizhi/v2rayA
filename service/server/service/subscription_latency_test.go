@@ -159,3 +159,87 @@ func TestHTTPResultMetadata(t *testing.T) {
 		t.Fatal("backend change did not invalidate latency")
 	}
 }
+
+func TestChangingBackendClearsLegacyLatency(t *testing.T) {
+	resetReviewDB(t)
+	before := configure.GetSettingNotNil()
+	next := *before
+	next.SsBackend = "v2ray"
+	if next.SsBackend == before.SsBackend {
+		next.SsBackend = "daeuniverse"
+	}
+	ss := &serverObj.Shadowsocks{Name: "inherited", Server: "a.invalid", Port: 443, Cipher: "aes-128-gcm", Protocol: "shadowsocks", Password: "fixture"}
+	pinned := *ss
+	pinned.Name, pinned.Backend, pinned.Port = "explicit", "v2ray", 444
+	fresh := []configure.ServerRaw{{ServerObj: ss}, {ServerObj: &pinned}}
+	old := []configure.ServerRaw{{ServerObj: ss, Latency: "21ms"}, {ServerObj: &pinned, Latency: "92ms"}}
+	if err := configure.AppendSubscriptions([]*configure.SubscriptionRaw{{Address: "https://a.invalid", Servers: old}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := configure.AppendServers([]*configure.ServerRaw{{ServerObj: ss, Latency: "41ms", LatencyMeta: &configure.LatencyMeta{Kind: "http", Backend: before.SsBackend}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := persistAndApplySettingLocked(&next, before); err != nil {
+		t.Fatal(err)
+	}
+	current := configure.GetSubscription(0)
+	if current.Servers[0].Latency != "" || current.Servers[1].Latency != "92ms" || configure.GetServers()[0].Latency != "" || configure.GetServers()[0].LatencyMeta != nil {
+		t.Fatal("inherited backend kept its obsolete measurement or explicit backend was cleared")
+	}
+	d, err := reconcileMeasurements(current, fresh, current.Extra, &next)
+	if err != nil || d.BackendChanged != 1 || len(d.candidates) != 1 || fresh[1].Latency != "92ms" {
+		t.Fatal("changed backend did not schedule exactly the affected node")
+	}
+	if err := persistAndApplySettingLocked(before, &next); err != nil {
+		t.Fatal(err)
+	}
+	if touch.GenerateTouch().Servers[0].PingLatency != "" {
+		t.Fatal("switching back resurrected stale HTTP latency")
+	}
+}
+
+func TestBackendRollbackAndManualRemeasurement(t *testing.T) {
+	resetReviewDB(t)
+	before := configure.GetSettingNotNil()
+	next := *before
+	next.TrojanBackend = "v2ray"
+	if before.TrojanBackend == "v2ray" {
+		next.TrojanBackend = "daeuniverse"
+	}
+	obj, err := serverObj.NewFromLink("trojan", "trojan://placeholder@node.example:443#name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := configure.ServerRaw{ServerObj: obj, Latency: "30ms", LatencyMeta: &configure.LatencyMeta{Kind: "http", Backend: before.TrojanBackend, MeasuredAt: 123}}
+	if err = configure.AppendSubscriptions([]*configure.SubscriptionRaw{{Address: "https://a.invalid", Servers: []configure.ServerRaw{old}}}); err != nil {
+		t.Fatal(err)
+	}
+	undo, err := configure.PublishSetting(&next, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = undo(); err != nil {
+		t.Fatal(err)
+	}
+	restored := configure.GetSubscription(0).Servers[0]
+	if restored.Latency != "30ms" || restored.LatencyMeta == nil || restored.LatencyMeta.MeasuredAt != 123 || restored.BackendChanged || configure.GetSettingNotNil().TrojanBackend != before.TrojanBackend {
+		t.Fatal("incomplete backend rollback")
+	}
+	if err = persistAndApplySettingLocked(&next, before); err != nil {
+		t.Fatal(err)
+	}
+	targets, _, err := snapshotLatencyTargets(t.Context(), []*configure.Which{{TYPE: configure.SubscriptionServerType, ID: 1}}, &next)
+	if err != nil || len(targets) != 1 {
+		t.Fatal(err)
+	}
+	targets[0].which.Latency = "44ms"
+	if _, err = saveProbeResults(t.Context(), targets); err != nil {
+		t.Fatal(err)
+	}
+	sub := configure.GetSubscription(0)
+	fresh := []configure.ServerRaw{{ServerObj: obj}}
+	delta, err := reconcileMeasurements(sub, fresh, sub.Extra, &next)
+	if err != nil || len(delta.candidates) != 0 || fresh[0].Latency != "44ms" || sub.Servers[0].BackendChanged {
+		t.Fatal("manual retest left a pending backend change")
+	}
+}

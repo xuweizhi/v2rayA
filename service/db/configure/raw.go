@@ -18,12 +18,15 @@ type LatencyMeta struct {
 
 type ServerRaw struct {
 	// Retained marks a missing provider node kept for a still-active connection.
-	Retained    bool                `json:"retained,omitempty"`
-	ServerObj   serverObj.ServerObj `json:"serverObj"`
-	Latency     string              `json:"latency"`
-	LatencyMeta *LatencyMeta        `json:"latencyMeta,omitempty"`
-	Disabled    bool                `json:"disabled,omitempty"`
-	Fav         bool                `json:"fav,omitempty"`
+	// BackendChanged is consumed by the next subscription reconciliation or
+	// successful manual measurement. It is never exposed as a latency value.
+	BackendChanged bool                `json:"backendChanged,omitempty"`
+	Retained       bool                `json:"retained,omitempty"`
+	ServerObj      serverObj.ServerObj `json:"serverObj"`
+	Latency        string              `json:"latency"`
+	LatencyMeta    *LatencyMeta        `json:"latencyMeta,omitempty"`
+	Disabled       bool                `json:"disabled,omitempty"`
+	Fav            bool                `json:"fav,omitempty"`
 }
 
 // SubscriptionExtra holds per-subscription advanced settings that are stored

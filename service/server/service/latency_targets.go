@@ -262,7 +262,7 @@ func saveProbeResults(ctx context.Context, targets []latencyTarget) ([]*configur
 			return nil, err
 		}
 		w.Sub, w.ID = r.position.sub, r.position.index
-		if _, err = tx.ExecContext(ctx, `UPDATE servers SET config_json=json_set(config_json,'$.latency',?,'$.latencyMeta',json(?)) WHERE id=?`, w.Latency, string(meta), r.rowID); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE servers SET config_json=json_set(json_remove(config_json,'$.backendChanged'),'$.latency',?,'$.latencyMeta',json(?)) WHERE id=?`, w.Latency, string(meta), r.rowID); err != nil {
 			return nil, err
 		}
 		result = append(result, &w)
