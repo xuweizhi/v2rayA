@@ -29,14 +29,18 @@ func getTouch(ctx *gin.Context) {
 }
 
 func touchData() gin.H {
-	running := v2ray.ProcessManager.ServiceRunning()
-	networkPaused := v2ray.ProcessManager.NetworkPaused()
-	t := touch.GenerateTouch()
-	return gin.H{
-		"running":       running,
-		"networkPaused": networkPaused,
-		"touch":         t,
-	}
+	// Keep the rows, their revision and the selected group members consistent
+	// even when a background subscription job publishes between DB reads.
+	var data gin.H
+	service.WithMembershipLock(func() error {
+		data = gin.H{
+			"running":       v2ray.ProcessManager.ServiceRunning(),
+			"networkPaused": v2ray.ProcessManager.NetworkPaused(),
+			"touch":         touch.GenerateTouch(),
+		}
+		return nil
+	})
+	return data
 }
 
 func DeleteTouch(ctx *gin.Context) {
@@ -54,13 +58,16 @@ func DeleteTouch(ctx *gin.Context) {
 		updatingMu.Unlock()
 	}()
 
-	var ws configure.Whiches
-	err := ctx.ShouldBindJSON(&ws)
+	var req struct {
+		configure.Whiches
+		Revision string `json:"revision"`
+	}
+	err := ctx.ShouldBindJSON(&req)
 	if err != nil {
 		common.ResponseError(ctx, logError("bad request"))
 		return
 	}
-	err = service.DeleteWhich(ws.Get())
+	err = service.DeleteWhichAtRevision(req.Get(), req.Revision)
 	if err != nil {
 		common.ResponseError(ctx, logError(err))
 		return

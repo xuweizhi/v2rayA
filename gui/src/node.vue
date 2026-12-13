@@ -90,7 +90,7 @@
     <div v-if="ready" class="hero-body">
       <slot />
       <SubscriptionUpdates ref="subscriptionJobs" :subscriptions="tableData.subscriptions"
-        @busy="updatingBatch = $event" @finished="syncLatestNodeOverview(true)" />
+        @busy="updatingBatch = $event" @refresh="syncLatestNodeOverview(true)" />
       <div
         v-if="checkedRows.length > 0 || latencyCancel"
         id="toolbar"
@@ -993,6 +993,7 @@
         :which="which"
         :readonly="modalServerReadOnly"
         @submit="handleModalServerSubmit"
+        @stale="showModalServer = false; reviewStale()"
       />
     </b-modal>
     <b-modal
@@ -1247,6 +1248,7 @@ export default {
   },
   created() {
     this._nodeDestroyed = false;
+    this._overviewRequest = 0;
     if (localStorage["token"]) {
       this.loadNoviceMode();
     }
@@ -1554,10 +1556,12 @@ export default {
       }
     },
     async syncLatestNodeOverview(showError = false) {
+      const request = ++this._overviewRequest;
       try {
         const res = await this.$axios({
           url: apiRoot + "/touch",
         });
+        if (this._nodeDestroyed || request !== this._overviewRequest) return false;
         if (res.data.code === "SUCCESS") {
           this.refreshTableData(res.data.data.touch, res.data.data.running, res.data.data.networkPaused);
           this.updateConnectView();
@@ -1573,6 +1577,7 @@ export default {
           });
         }
       } catch (err) {
+        if (this._nodeDestroyed || request !== this._overviewRequest) return false;
         if (showError) {
           this.$buefy.toast.open({
             message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
@@ -1915,6 +1920,7 @@ export default {
         url: apiRoot + "/touch",
         method: "delete",
         data: {
+          revision: this.tableData.revision,
           touches: this.checkedRows.map((x) => {
             return {
               id: x.id,
@@ -1924,6 +1930,7 @@ export default {
         },
       })
         .then((res) => {
+          if (res.data.message === "preview_changed") return this.reviewStale();
           if (res.data.code === "SUCCESS") {
             this.checkedRows = [];
             this.syncLatestNodeOverview();
@@ -1958,6 +1965,7 @@ export default {
       return !!row.connected || this.isNodeInOutbound(row, sub, this.outbound || "proxy");
     },
     handleClickAboutConnection(row, sub) {
+      if (locateServer(this.tableData, { ...row, sub }) !== row) return this.reviewStale();
       if (!this.isConnectedInCurrent(row, sub)) {
         this.connectToProxyGroup(row, sub, this.outbound);
         return;
@@ -1970,6 +1978,7 @@ export default {
         url: apiRoot + "/connection",
         method: "delete",
         data: {
+          revision: this.tableData.revision,
           id: row.id,
           _type: row._type,
           sub: sub,
@@ -1977,6 +1986,7 @@ export default {
         },
       })
         .then((res) => {
+          if (res.data.message === "preview_changed") return this.reviewStale();
           if (res.data.code === "SUCCESS") {
             row.connected = false;
             Object.assign(this.runningState, {
@@ -2083,6 +2093,7 @@ export default {
       });
     },
     connectToProxyGroup(row, sub, outbound) {
+      if (locateServer(this.tableData, { ...row, sub }) !== row) return this.reviewStale();
       let cancel;
       let loading = this.$buefy.loading.open();
       waitingConnected(
@@ -2090,6 +2101,7 @@ export default {
           url: apiRoot + "/connection",
           method: "post",
           data: {
+            revision: this.tableData.revision,
             id: row.id,
             _type: row._type,
             sub: sub,
@@ -2100,6 +2112,7 @@ export default {
           }),
         }).then((res) => {
           loading.close();
+          if (res.data.message === "preview_changed") return this.reviewStale();
           if (res.data.code === "SUCCESS") {
             Object.assign(this.runningState, {
               status: this.getRunningStatusKey(res.data.data.running, res.data.data.networkPaused),
@@ -2135,6 +2148,7 @@ export default {
       );
     },
     toggleNodeInGroup(row, sub, group) {
+      if (locateServer(this.tableData, { ...row, sub }) !== row) return this.reviewStale();
       const targetType = row._type;
       const targetSub = targetType === "subscriptionServer" ? sub : 0;
       const targetId = row.id;
@@ -2175,10 +2189,12 @@ export default {
         method: "put",
         data: {
           outbound: group,
+          revision: this.tableData.revision,
           touches: nextMembers,
         },
       }).then((res) => {
         loading.close();
+        if (res.data.message === "preview_changed") return this.reviewStale();
         if (res.data.code === "SUCCESS") {
           Object.assign(this.runningState, {
             status: this.getRunningStatusKey(res.data.data.running, res.data.data.networkPaused),
@@ -2239,12 +2255,16 @@ export default {
       this.$axios({
         url: apiRoot + (ping ? "/pingLatency" : "/httpLatency"),
         method: ping ? "get" : "post",
-        params: ping ? { whiches: JSON.stringify(touches) } : undefined,
-        data: ping ? undefined : { whiches: touches },
+        params: ping ? { whiches: JSON.stringify(touches), revision: table.revision } : undefined,
+        data: ping ? undefined : { whiches: touches, revision: table.revision },
         cancelToken: this.latencyCancel?.token,
         timeout: 0,
       })
         .then((res) => {
+          if (res.data.message === "preview_changed") {
+            resetTargets();
+            return this.reviewStale();
+          }
           handleResponse(
             res,
             this,
@@ -2356,9 +2376,11 @@ export default {
           method: "put",
           data: {
             outbound: group,
+            revision: this.tableData.revision,
             touches: nextMembers,
           },
         });
+        if (res.data?.message === "preview_changed") return this.reviewStale();
         if (!res.data || res.data.code !== "SUCCESS") {
           this.$buefy.toast.open({
             message: res.data?.message || this.$t("common.fail"),
@@ -2450,9 +2472,11 @@ export default {
           method: "put",
           data: {
             outbound: group,
+            revision: this.tableData.revision,
             touches: nextMembers,
           },
         });
+        if (res.data?.message === "preview_changed") return this.reviewStale();
         if (!res.data || res.data.code !== "SUCCESS") {
           this.$buefy.toast.open({
             message: res.data?.message || this.$t("common.fail"),
@@ -2532,7 +2556,7 @@ export default {
         this.$axios({
           url: apiRoot + "/sharingAddress",
           method: "get",
-          params: { touch },
+          params: { touch, revision: this.tableData.revision },
         })
       );
       const responses = await Promise.all(requests);
@@ -2595,6 +2619,7 @@ export default {
           queue: false,
         });
       } catch (err) {
+        if (err?.message === "preview_changed") return this.reviewStale();
         this.$buefy.toast.open({
           message: err?.message || this.$t("common.fail"),
           type: "is-warning",
@@ -2614,6 +2639,7 @@ export default {
         url: apiRoot + "/sharingAddress",
         method: "get",
         params: {
+          revision: this.tableData.revision,
           touch: {
             id: row.id,
             _type: row._type,
@@ -2621,6 +2647,7 @@ export default {
           },
         },
       }).then((res) => {
+        if (res.data.message === "preview_changed") return this.reviewStale();
         handleResponse(res, this, () => {
           this.$buefy.modal.open({
             width: 500,
@@ -2673,13 +2700,13 @@ export default {
     },
     handleClickModifyServer(row) {
       this.modalServerReadOnly = false;
-      this.which = Object.assign({}, row);
+      this.which = { checkRevision: this.tableData.revision, ...row };
       this.which.servers = [];
       this.showModalServer = true;
     },
     handleClickViewServer(row, sub) {
       this.modalServerReadOnly = true;
-      this.which = { ...row, sub };
+      this.which = { ...row, sub, checkRevision: this.tableData.revision };
       this.showModalServer = true;
     },
     handleModalServerSubmit(url, done) {
@@ -2715,7 +2742,7 @@ export default {
         });
     },
     handleClickModifySubscription(row) {
-      this.which = Object.assign({}, row);
+      this.which = { checkRevision: this.tableData.revision, ...row };
       this.which.servers = [];
       this.which.extra = Object.assign({}, row.extra || {});
       this.showModalSubscription = true;
@@ -2725,10 +2752,11 @@ export default {
         url: apiRoot + "/subscription",
         method: "patch",
         data: {
-          subscription,
+          subscription: { ...subscription, checkRevision: this.which?.checkRevision },
         },
       })
         .then((res) => {
+          if (res.data.message === "preview_changed") { this.showModalSubscription = false; return this.reviewStale(); }
           handleResponse(res, this, () => {
             this.$buefy.toast.open({
               message: this.$t("common.success"),
@@ -2770,7 +2798,7 @@ export default {
       if (days < 14) return "expire-warning";
       return "";
     },
-    updateSubscriptionExtra(subi, mutator, checkRevision = "") {
+    updateSubscriptionExtra(subi, mutator, checkRevision = this.tableData.revision) {
       const sub = this.tableData.subscriptions[subi];
       if (!sub) return;
       const clonedExtra = JSON.parse(JSON.stringify(sub.extra || {}));
@@ -2809,7 +2837,7 @@ export default {
         else extra.favTags.push(row.name);
       });
     },
-    toggleNodeDisabled(row, subi, revision = "") {
+    toggleNodeDisabled(row, subi, revision = this.tableData.revision) {
       this.updateSubscriptionExtra(subi, (extra) => {
         extra.disabledTags = extra.disabledTags || [];
         const idx = extra.disabledTags.indexOf(row.name);

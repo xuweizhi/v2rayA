@@ -88,10 +88,15 @@ export default {
       if (this.active && !document.hidden) this._timer = setTimeout(this.poll, 2000);
     },
     receive(job) {
+      // A source is committed as soon as it succeeds, even if later
+      // downloads or the optional probes are still running.
+      const previous = this.job?.jobID === job.jobID ? this.job.sources : [];
+      const published = job.sources.some((source, i) =>
+        source.state === "succeeded" && previous[i]?.state !== "succeeded");
       this.job = job;
       this.error = "";
       this.recent = [job, ...this.recent.filter(x => x.jobID !== job.jobID)].slice(0, 10);
-      if (!this.active) this.$emit("finished");
+      if (published || !this.active) this.$emit("refresh");
       this.schedule();
     },
     async reconnect() {
@@ -102,6 +107,7 @@ export default {
         this.recent = data.data.jobs;
         this.job = this.recent[0] || null;
         this.expanded = this.active;
+        if (this.active && this.job.sources.some(s => s.state === "succeeded")) this.$emit("refresh");
         this.schedule();
       } catch { /* The node list can still be used on older backends. */ }
     },
@@ -115,7 +121,7 @@ export default {
         else {
           this.job = null;
           this.error = this.$t("updates.expired");
-          this.$emit("finished");
+          this.$emit("refresh");
         }
       } catch {
         if (seq !== this.sequence) return;

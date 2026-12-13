@@ -1211,8 +1211,10 @@ export default {
         method: "get",
         params: {
           touch: this.which,
+          revision: this.which.checkRevision,
         },
       }).then((res) => {
+        if (res.data.message === "preview_changed") return this.$emit("stale");
         handleResponse(res, this, () => {
           const lower = (res.data.data.sharingAddress || "").toLowerCase();
           if (lower.startsWith("vmess://")) {

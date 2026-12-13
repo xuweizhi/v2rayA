@@ -15,7 +15,7 @@ func GetSharingAddress(ctx *gin.Context) {
 		common.ResponseError(ctx, logError("bad request"))
 		return
 	}
-	addr, err := service.GetSharingAddress(&w)
+	addr, err := service.GetSharingAddressAtRevision(&w, ctx.Query("revision"))
 	if err != nil {
 		common.ResponseError(ctx, logError(err))
 		return

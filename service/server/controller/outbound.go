@@ -192,6 +192,7 @@ func PutOutboundConnections(ctx *gin.Context) {
 
 	var data struct {
 		Outbound string `json:"outbound"`
+		Revision string `json:"revision"`
 		Touches  []struct {
 			ID        int    `json:"id"`
 			TYPE      string `json:"_type"`
@@ -251,7 +252,7 @@ func PutOutboundConnections(ctx *gin.Context) {
 		})
 	}
 
-	if err := service.ReplaceOutboundConnections(data.Outbound, whiches); err != nil {
+	if err := service.ReplaceOutboundConnectionsAtRevision(data.Outbound, whiches, data.Revision); err != nil {
 		common.ResponseError(ctx, logError(err))
 		return
 	}

@@ -5,12 +5,21 @@ import (
 	"github.com/v2rayA/v2rayA/db/configure"
 )
 
-func GetSharingAddress(w *configure.Which) (addr string, err error) {
+func GetSharingAddress(w *configure.Which) (string, error) {
+	return GetSharingAddressAtRevision(w, "")
+}
+
+func GetSharingAddressAtRevision(w *configure.Which, revision string) (addr string, err error) {
+	membershipMu.Lock()
+	defer membershipMu.Unlock()
+	if err := checkNodesRevision(revision); err != nil {
+		return "", err
+	}
 	if w == nil {
 		return "", fmt.Errorf("which can not be nil")
 	}
-	subscriptions := configure.GetSubscriptions()
 	if w.TYPE == configure.SubscriptionType {
+		subscriptions := configure.GetSubscriptions()
 		ind := w.ID - 1
 		if ind < 0 || ind >= len(subscriptions) {
 			return "", fmt.Errorf("id exceed range")

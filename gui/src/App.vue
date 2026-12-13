@@ -597,17 +597,7 @@ export default {
       this.refreshOutboundGroups();
       // Refresh node.vue's data after group membership change from the panel
       if (this.$refs.nodeRef && this.$refs.nodeRef.ready) {
-        const node = this.$refs.nodeRef;
-        node.$axios({ url: apiRoot + "/touch" }).then((res) => {
-          if (node === this.$refs.nodeRef && res.data?.code === "SUCCESS") {
-            node.refreshTableData(
-              res.data.data.touch,
-              res.data.data.running,
-              !!res.data.data.networkPaused
-            );
-            node.updateConnectView();
-          }
-        }).catch(() => {});
+        this.$refs.nodeRef.syncLatestNodeOverview();
       }
     },
     async refreshOutboundGroups() {

@@ -40,9 +40,16 @@ func StartV2ray() (err error) {
 	return v2ray.UpdateV2RayConfig()
 }
 
-func Disconnect(which configure.Which, clearOutbound bool) (err error) {
+func Disconnect(which configure.Which, clearOutbound bool) error {
+	return DisconnectAtRevision(which, clearOutbound, "")
+}
+
+func DisconnectAtRevision(which configure.Which, clearOutbound bool, revision string) error {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	if err := checkNodesRevision(revision); err != nil {
+		return err
+	}
 	if which.Outbound == "" {
 		which.Outbound = "proxy"
 	}
@@ -147,8 +154,17 @@ func checkSupport(toAppend []*configure.Which) (err error) {
 }
 
 func Connect(which *configure.Which) error {
+	return ConnectAtRevision(which, "")
+}
+
+// Check the revision and resolve positional IDs in the same critical section.
+// A source can publish a different list before its whole batch completes.
+func ConnectAtRevision(which *configure.Which, revision string) error {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	if err := checkNodesRevision(revision); err != nil {
+		return err
+	}
 	return connect(which)
 }
 
@@ -234,9 +250,16 @@ func restoreOutboundConnections(group string, previous *configure.Whiches) error
 
 // ReplaceOutboundConnections atomically replaces members of one outbound group.
 // It updates v2ray config once after DB changes, and rolls back on failure.
-func ReplaceOutboundConnections(outbound string, touches []configure.Which) (err error) {
+func ReplaceOutboundConnections(outbound string, touches []configure.Which) error {
+	return ReplaceOutboundConnectionsAtRevision(outbound, touches, "")
+}
+
+func ReplaceOutboundConnectionsAtRevision(outbound string, touches []configure.Which, revision string) (err error) {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	if err := checkNodesRevision(revision); err != nil {
+		return err
+	}
 	log.Trace("ReplaceOutboundConnections: begin")
 	defer log.Trace("ReplaceOutboundConnections: done")
 	defer func() {

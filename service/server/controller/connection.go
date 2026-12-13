@@ -12,6 +12,13 @@ import (
 	"github.com/v2rayA/v2rayA/server/service"
 )
 
+// Revision is a request precondition. It must never be stored as part of a
+// connection or included in identity comparisons. Older clients may omit it.
+type connectionRequest struct {
+	configure.Which
+	Revision string `json:"revision"`
+}
+
 func PostConnection(ctx *gin.Context) {
 	updatingMu.Lock()
 	if updating {
@@ -27,13 +34,17 @@ func PostConnection(ctx *gin.Context) {
 		updatingMu.Unlock()
 	}()
 
-	var which configure.Which
-	err := ctx.ShouldBindJSON(&which)
+	var req connectionRequest
+	err := ctx.ShouldBindJSON(&req)
 	if err != nil {
 		common.ResponseError(ctx, logError("bad request"))
 		return
 	}
-	err = service.Connect(&which)
+	err = service.ConnectAtRevision(&req.Which, req.Revision)
+	if err == service.ErrPreviewChanged {
+		common.ResponseError(ctx, err)
+		return
+	}
 	if err != nil {
 		log.Warn("PostConnection: %v", err)
 		common.ResponseError(ctx, logError(fmt.Errorf("failed to connect: %w", err)))
@@ -57,13 +68,13 @@ func DeleteConnection(ctx *gin.Context) {
 		updatingMu.Unlock()
 	}()
 
-	var which configure.Which
-	err := ctx.ShouldBindJSON(&which)
+	var req connectionRequest
+	err := ctx.ShouldBindJSON(&req)
 	if err != nil {
 		common.ResponseError(ctx, logError("bad request"))
 		return
 	}
-	err = service.Disconnect(which, false)
+	err = service.DisconnectAtRevision(req.Which, false, req.Revision)
 	if err != nil {
 		common.ResponseError(ctx, logError(err))
 		return

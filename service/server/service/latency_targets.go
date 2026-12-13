@@ -140,21 +140,25 @@ func latencyRows(ctx context.Context, tx *sql.Tx, standalone, subs []int64, byID
 func snapshotLatencyTargets(ctx context.Context, which []*configure.Which, setting *configure.Setting) ([]latencyTarget, int, error) {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
-	return snapshotLatencyTargetsLocked(ctx, which, setting)
+	return snapshotLatencyTargetsLocked(ctx, which, setting, true)
 }
 
 func snapshotDiagnostics(ctx context.Context, which []*configure.Which, revision string) ([]latencyTarget, *configure.Setting, int, error) {
+	return snapshotSelectedNodes(ctx, which, revision, false)
+}
+
+func snapshotSelectedNodes(ctx context.Context, which []*configure.Which, revision string, writeBack bool) ([]latencyTarget, *configure.Setting, int, error) {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
 	if err := checkNodesRevision(revision); err != nil {
 		return nil, nil, 0, err
 	}
 	setting := configure.GetSettingNotNil()
-	targets, skipped, err := snapshotLatencyTargetsLocked(ctx, which, setting)
+	targets, skipped, err := snapshotLatencyTargetsLocked(ctx, which, setting, writeBack || revision == "")
 	return targets, setting, skipped, err
 }
 
-func snapshotLatencyTargetsLocked(ctx context.Context, which []*configure.Which, setting *configure.Setting) ([]latencyTarget, int, error) {
+func snapshotLatencyTargetsLocked(ctx context.Context, which []*configure.Which, setting *configure.Setting, requireUnique bool) ([]latencyTarget, int, error) {
 	tx, err := db.GetDB().BeginTx(ctx, nil)
 	if err != nil {
 		return nil, 0, err
@@ -198,7 +202,10 @@ func snapshotLatencyTargetsLocked(ctx context.Context, which []*configure.Which,
 		}
 		seen[pos] = true
 		row, ok := positions[pos]
-		if !ok || counts[row.identity] != 1 {
+		// A revision-checked, read-only diagnostic identifies a row by its
+		// position. Only writes (or legacy unversioned selections) need a
+		// unique connection identity across the source.
+		if !ok || requireUnique && counts[row.identity] != 1 {
 			skipped++
 			continue
 		}

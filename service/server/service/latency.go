@@ -27,8 +27,15 @@ func Ping(which []*configure.Which, timeout time.Duration) ([]*configure.Which, 
 }
 
 func PingContext(ctx context.Context, which []*configure.Which, timeout time.Duration) ([]*configure.Which, error) {
+	return PingAtRevision(ctx, which, timeout, "")
+}
+
+func PingAtRevision(ctx context.Context, which []*configure.Which, timeout time.Duration, revision string) ([]*configure.Which, error) {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	if err := checkNodesRevision(revision); err != nil {
+		return nil, err
+	}
 	nodes := configure.NewWhiches(which).GetNonDuplicated()
 	nodes = slices.DeleteFunc(nodes, func(w *configure.Which) bool { return w.TYPE == configure.SubscriptionType })
 	dialer := httpClient.GetDirectDialer()
@@ -102,13 +109,16 @@ func beginProbeRun(parent context.Context) (context.Context, func(), error) {
 }
 
 func TestHttpLatencyContext(parent context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, url string) ([]*configure.Which, int, error) {
+	return TestHTTPAtRevision(parent, which, timeout, maxParallel, showLog, url, "")
+}
+
+func TestHTTPAtRevision(parent context.Context, which []*configure.Which, timeout time.Duration, maxParallel int, showLog bool, url, revision string) ([]*configure.Which, int, error) {
 	ctx, finish, err := beginProbeRun(parent)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer finish()
-	setting := configure.GetSettingNotNil()
-	targets, skipped, err := snapshotLatencyTargets(ctx, which, setting)
+	targets, setting, skipped, err := snapshotSelectedNodes(ctx, which, revision, true)
 	if err != nil {
 		return nil, 0, err
 	}

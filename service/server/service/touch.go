@@ -10,9 +10,16 @@ import (
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
 )
 
-func DeleteWhich(ws []*configure.Which) (err error) {
+func DeleteWhich(ws []*configure.Which) error {
+	return DeleteWhichAtRevision(ws, "")
+}
+
+func DeleteWhichAtRevision(ws []*configure.Which, revision string) (err error) {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	if err := checkNodesRevision(revision); err != nil {
+		return err
+	}
 	// The API uses 1-based IDs, while both database lists use 0-based sort
 	// indices. Group, latency and link metadata do not identify a list row.
 	serverCount, err := db.ListLen("touch", "servers")

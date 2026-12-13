@@ -230,6 +230,7 @@ export default {
       isCoreRunning: false,
       showPicker: false,
       pickerGroup: null,
+      pickerRevision: "",
       draftSelectionMap: {},
       nodeSearch: "",
       loadingNodes: false,
@@ -261,6 +262,7 @@ export default {
           map[outbound].push({
             key: `${cs._type}-${cs.id}-${cs.sub ?? "na"}-${outbound}`,
             name: serverObj.name || serverObj.address || String(cs.id),
+            revision: this.touchData.revision,
             id: cs.id,
             _type: cs._type,
             sub: cs.sub,
@@ -474,6 +476,7 @@ export default {
         });
         return;
       }
+      this.pickerRevision = this.touchData.revision;
       this.initDraftSelection(outbound);
     },
     toggleNode(node) {
@@ -481,10 +484,17 @@ export default {
       const key = this.whichKey(node);
       this.$set(this.draftSelectionMap, key, !this.draftSelectionMap[key]);
     },
+    staleSelection() {
+      this.showPicker = false;
+      this.$buefy.toast.open({ message: this.$t("checks.changed"), type: "is-warning" });
+      this.fetchTouchData();
+      this.$emit("changed");
+    },
     async savePickerChanges() {
       if (!this.pickerGroup || this.saving || this.loadingNodes) {
         return;
       }
+      if (this.pickerRevision !== this.touchData.revision) return this.staleSelection();
       const previousSet = new Set(
         this.getGroupNodes(this.pickerGroup).map((node) => this.whichKey(node))
       );
@@ -523,6 +533,7 @@ export default {
           method: "put",
           data: {
             outbound: this.pickerGroup,
+            revision: this.pickerRevision,
             touches,
           },
         }, this.$t("common.fail"));
@@ -537,6 +548,7 @@ export default {
           queue: false,
         });
       } catch (err) {
+        if (err?.message === "preview_changed") return this.staleSelection();
         this.$buefy.toast.open({
           message: err?.response?.data?.message || err?.message || "Save failed",
           type: "is-warning",
@@ -563,6 +575,7 @@ export default {
               _type: node._type,
               sub: node.sub,
               outbound: this.expandedGroup,
+              revision: node.revision,
             },
           },
           this.$t("common.fail")
@@ -570,6 +583,7 @@ export default {
         await this.fetchTouchData();
         this.$emit("changed");
       } catch (err) {
+        if (err?.message === "preview_changed") return this.staleSelection();
         this.$buefy.toast.open({
           message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
           type: "is-warning",
