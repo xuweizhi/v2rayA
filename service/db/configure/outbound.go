@@ -1,6 +1,9 @@
 package configure
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 type ObservatoryType string
 
@@ -9,8 +12,39 @@ func (t ObservatoryType) String() string {
 }
 
 const (
-	LeastPing ObservatoryType = "leastping"
+	LeastPing  ObservatoryType = "leastping"
+	RoundRobin ObservatoryType = "roundRobin"
+	Random     ObservatoryType = "random"
 )
+
+func (t ObservatoryType) Canonical() (ObservatoryType, error) {
+	switch strings.ToLower(strings.TrimSpace(string(t))) {
+	case "", "leastping":
+		return LeastPing, nil
+	case "roundrobin":
+		return RoundRobin, nil
+	case "random":
+		return Random, nil
+	default:
+		return "", fmt.Errorf("type must be leastping, roundRobin or random")
+	}
+}
+
+// Preserve inactive options and tolerate omitted fields from older clients.
+func (s *OutboundSetting) Normalize(previous OutboundSetting) error {
+	kind, err := s.Type.Canonical()
+	if err != nil {
+		return err
+	}
+	s.Type = kind
+	if kind != LeastPing || s.ProbeURL == "" {
+		s.ProbeURL = previous.ProbeURL
+	}
+	if kind != LeastPing || s.ProbeInterval == "" {
+		s.ProbeInterval = previous.ProbeInterval
+	}
+	return nil
+}
 
 type OutboundMemberRule struct {
 	SubscriptionIDs []int64 `json:"subscriptionIDs"`

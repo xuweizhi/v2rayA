@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -526,6 +527,9 @@ func AddOutbound(outbound string) (err error) {
 }
 
 func SetOutboundSetting(outbound string, setting OutboundSetting) (err error) {
+	if err := setting.Normalize(GetOutboundSetting(outbound)); err != nil {
+		return err
+	}
 	if err := ValidateOutboundSetting(outbound, setting); err != nil {
 		return err
 	}
@@ -544,9 +548,20 @@ func ValidateOutboundSetting(outbound string, setting OutboundSetting) error {
 	if err := ValidatePreProxies(settings); err != nil {
 		return err
 	}
-	d, err := time.ParseDuration(setting.ProbeInterval)
+	kind, err := setting.Type.Canonical()
 	if err != nil {
 		return err
+	}
+	if kind != LeastPing {
+		return nil
+	}
+	endpoint, err := url.Parse(setting.ProbeURL)
+	if err != nil || endpoint.Hostname() == "" || (endpoint.Scheme != "https" && endpoint.Scheme != "http") {
+		return fmt.Errorf("probeURL must be an absolute HTTP or HTTPS URL")
+	}
+	d, err := time.ParseDuration(setting.ProbeInterval)
+	if err != nil {
+		return fmt.Errorf("invalid probeInterval")
 	}
 	if d <= 0 {
 		return fmt.Errorf("probeInterval must be greater than 0")
@@ -558,6 +573,17 @@ func GetOutboundSetting(outbound string) (setting OutboundSetting) {
 	err := db.Get(fmt.Sprintf("outbound.%v", outbound), "setting", &setting)
 	if err != nil {
 		return DefaultOutboundSetting()
+	}
+	kind, err := setting.Type.Canonical()
+	if err != nil {
+		kind = LeastPing
+	}
+	setting.Type = kind
+	if setting.ProbeURL == "" {
+		setting.ProbeURL = DefaultProbeURL
+	}
+	if setting.ProbeInterval == "" {
+		setting.ProbeInterval = DefaultProbeInterval
 	}
 	return setting
 }

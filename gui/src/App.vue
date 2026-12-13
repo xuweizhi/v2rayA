@@ -192,6 +192,7 @@
       :outbound="outboundName"
       :outbounds="outbounds"
       :observatory="observatory"
+      :outbound-strategy="outboundStrategies[outboundName] || 'leastping'"
       :load-balance-valid="loadBalanceValid"
       @novice-mode-change="handleNoviceModeChange"
     >
@@ -268,6 +269,7 @@ export default {
       activeOutbound: "proxy",
       outboundName: "proxy",
       outbounds: ["proxy"],
+      outboundStrategies: {},
       outboundDropdownHover: {},
       updateOutboundDropdown: true,
       themePreference: "auto",
@@ -534,7 +536,8 @@ export default {
     handleMessage(msg) {
       if (
         msg.type === "observatory" &&
-        msg.body.outboundName === this.outboundName
+        msg.body.outboundName === this.outboundName &&
+        (this.outboundStrategies[this.outboundName] || "leastping") === "leastping"
       ) {
         this.observatory = msg;
       }
@@ -621,6 +624,8 @@ export default {
       ++this._groupsRequest;
       const active = data.activeOutbound || "proxy";
       this.outbounds = this.normalizeOutbounds(data.outbounds);
+      this.outboundStrategies = data.strategies || {};
+      this.observatory = null;
       const resolvedActive = this.outbounds.includes(active) ? active : "proxy";
       this.activeOutbound = resolvedActive;
       this.outboundName = resolvedActive;
@@ -779,7 +784,9 @@ export default {
           outbound: outbound,
         },
         events: {
-          saved() {
+          saved(strategy) {
+            that.$set(that.outboundStrategies, outbound, strategy);
+            that.observatory = null;
             if (that.$refs.nodeRef) that.$refs.nodeRef.syncLatestNodeOverview();
           },
           delete() {

@@ -190,3 +190,39 @@ func TestRemovingGroupPreservesColonNamedSibling(t *testing.T) {
 		t.Fatal("removing region erased the sibling group")
 	}
 }
+
+func TestOutboundStrategies(t *testing.T) {
+	setupConfigureTestDB(t)
+	s := DefaultOutboundSetting()
+	s.ProbeURL = "http://127.0.0.1/check"
+	s.ProbeInterval = "15s"
+	if err := SetOutboundSetting("proxy", s); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ input, want string }{{"RoundRobin", "roundRobin"}, {"RANDOM", "random"}, {"LeastPing", "leastping"}, {"", "leastping"}} {
+		in := OutboundSetting{Type: ObservatoryType(tc.input)}
+		if tc.want != "leastping" {
+			in.ProbeInterval = "not relevant"
+			in.ProbeURL = "invalid"
+		}
+		if err := SetOutboundSetting("proxy", in); err != nil {
+			t.Fatalf("%s: %v", tc.input, err)
+		}
+		if got := GetOutboundSetting("proxy"); got.Type.String() != tc.want || got.ProbeURL != s.ProbeURL || got.ProbeInterval != s.ProbeInterval {
+			t.Fatalf("lost probe options on %s: %+v", tc.input, got)
+		}
+	}
+	for _, kind := range []string{"unknown", "leastLoad", "fallback"} {
+		s.Type = ObservatoryType(kind)
+		if err := SetOutboundSetting("proxy", s); err == nil {
+			t.Fatalf("accepted %q", kind)
+		}
+	}
+	s.Type = LeastPing
+	for _, url := range []string{"file:///test", "https://", "relative"} {
+		s.ProbeURL = url
+		if err := ValidateOutboundSetting("proxy", s); err == nil {
+			t.Fatalf("accepted probe %q", url)
+		}
+	}
+}

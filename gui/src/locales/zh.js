@@ -582,6 +582,12 @@ export default {
     inboundDeprecatedConfirm: "当前 RoutingA 配置包含已弃用的入站定义，生成的配置将不会包含这些入站端口。是否继续保存？",
   },
   outbound: {
+    strategy: "出站选择策略",
+    roundRobin: "轮询",
+    random: "随机",
+    perConnection: "每个新连接都会重新选择出口，可能选中不可用的节点。只有一个成员时始终使用该节点。",
+    probeURL: "探测网址",
+    probeInterval: "探测间隔（例如 60s）",
     membersAfterSave: "保存后的成员",
     automaticMembers: "按规则自动选择成员",
     sourceSubscriptions: "来源订阅",

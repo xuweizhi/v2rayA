@@ -49,24 +49,24 @@
           <p v-if="preview.removed && preview.removed.length">{{ $t("outbound.removeMembers") }} · {{ preview.removed.join(", ") }}</p>
         </div>
       </template>
-      <b-field label="ProbeURL" label-position="on-border">
-        <b-input ref="probe_url" v-model="setting.probeURL" required expanded />
-      </b-field>
-      <b-field label="ProbeInterval" label-position="on-border">
-        <b-input
-          ref="probe_interval"
-          v-model="setting.probeInterval"
-          required
-          expanded
-        />
-      </b-field>
-      <b-field label="Type" label-position="on-border">
+      <b-field :label="$t('outbound.strategy')">
         <b-select v-model="setting.type" expanded>
-          <option value="leastping">
-            {{ $t("setting.options.leastPing") }}
-          </option>
+          <option value="leastping">{{ $t("setting.options.leastPing") }}</option>
+          <option value="roundRobin">{{ $t("outbound.roundRobin") }}</option>
+          <option value="random">{{ $t("outbound.random") }}</option>
         </b-select>
       </b-field>
+      <template v-if="setting.type === 'leastping'">
+        <b-field :label="$t('outbound.probeURL')">
+          <b-input ref="probe_url" v-model.trim="setting.probeURL" type="url" required expanded />
+        </b-field>
+        <b-field :label="$t('outbound.probeInterval')">
+          <b-input ref="probe_interval" v-model.trim="setting.probeInterval" required expanded />
+        </b-field>
+      </template>
+      <b-message v-else-if="backendReady" type="is-warning" :closable="false" size="is-small">
+        {{ $t("outbound.perConnection") }}
+      </b-message>
     </section>
     <footer class="modal-card-foot outbound-setting-foot">
       <button
@@ -251,7 +251,7 @@ export default {
               position: "is-top",
               queue: false,
             });
-            this.$emit("saved");
+            this.$emit("saved", this.setting.type);
             this.$parent.close();
           });
         })

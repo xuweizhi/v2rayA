@@ -980,6 +980,7 @@
 
 <script>
 import { locateServer, handleResponse } from "@/assets/js/utils";
+import { applyObservation } from "@/assets/js/outboundStatus.mjs";
 import CONST from "@/assets/js/const";
 import ModalImport from "@/components/modalImport";
 import ModalServer from "@/components/modalServer";
@@ -1018,6 +1019,7 @@ export default {
         return ["proxy"];
       },
     },
+    outboundStrategy: { type: String, default: "leastping" },
     observatory: {
       type: Object,
       default() {
@@ -1192,41 +1194,11 @@ export default {
           .format("YYYY-MM-DD HH:mm:ss");
       }
     },
+    outboundStrategy() {
+      this.updateConnectView();
+    },
     observatory(val) {
-      if (!val?.body?.outboundStatus) return;
-      for (const info of val.body.outboundStatus) {
-        this.connectedServerInfo.some((x) => {
-          if (
-            info.which._type === x.which._type &&
-            info.which.id === x.which.id &&
-            info.which.sub === x.which.sub
-          ) {
-            for (const k in info) {
-              if (
-                k === "which" ||
-                !Object.prototype.hasOwnProperty.call(info, k)
-              ) {
-                continue;
-              }
-              x.info[k] = info[k];
-            }
-            return true;
-          }
-          return false;
-        });
-      }
-      let minDelay = 99999;
-      let index = -1;
-      this.connectedServerInfo.forEach((x, i) => {
-        x.selected = false;
-        if (x.info.delay && x.info.delay < minDelay) {
-          minDelay = x.info.delay;
-          index = i;
-        }
-      });
-      if (index >= 0) {
-        this.connectedServerInfo[index].selected = true;
-      }
+      applyObservation(this.connectedServerInfo, this.outbound, this.outboundStrategy, val?.body);
     },
   },
   created() {

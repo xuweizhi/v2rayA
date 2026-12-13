@@ -239,12 +239,16 @@ func memberKey(group string) string { return "outbound." + group + ":connectedSe
 func ApplyOutboundSetting(group string, setting configure.OutboundSetting) error {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	previousSetting := configure.GetOutboundSetting(group)
+	if err := setting.Normalize(previousSetting); err != nil {
+		return err
+	}
 	if err := configure.ValidateOutboundSetting(group, setting); err != nil {
 		return err
 	}
 	setKey := "outbound." + group + ":setting"
 	next := map[string]any{setKey: setting}
-	old := map[string]any{setKey: configure.GetOutboundSetting(group)}
+	old := map[string]any{setKey: previousSetting}
 	if rule := setting.MemberRule; rule != nil {
 		subs, err := configure.ReadSubscriptions()
 		if err != nil {

@@ -589,6 +589,12 @@ export default {
     inboundDeprecatedConfirm: "This RoutingA configuration contains deprecated inbound definitions. The generated config will not include those inbound ports. Continue saving?",
   },
   outbound: {
+    strategy: "Selection strategy",
+    roundRobin: "Round robin",
+    random: "Random",
+    perConnection: "Each new connection selects an exit and may pick an unavailable node. Groups with one member always use that node.",
+    probeURL: "Probe URL",
+    probeInterval: "Probe interval (e.g. 60s)",
     membersAfterSave: "Members after saving",
     automaticMembers: "Select members automatically",
     sourceSubscriptions: "Source subscriptions",

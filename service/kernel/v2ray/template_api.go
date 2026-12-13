@@ -3,7 +3,6 @@ package v2ray
 import (
 	"net"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/go-leo/slicex"
@@ -42,14 +41,11 @@ func (t *Template) SetAPI(serverData *ServerData) (port int, err error) {
 				continue
 			}
 
-			//TODO: random, leastload
-			strategy := serverData.OutboundName2Setting[outbound].Type
-			isLeastPing := strings.EqualFold(strategy.String(), string(configure.LeastPing))
-			interval, err := time.ParseDuration(serverData.OutboundName2Setting[outbound].ProbeInterval)
+			strategy, err := serverData.OutboundName2Setting[outbound].Type.Canonical()
 			if err != nil {
-				log.Warn("observatory: %v", err)
-				interval = 10 * time.Second
+				return 0, err
 			}
+			isLeastPing := strategy == configure.LeastPing
 			var selector []string
 
 			for i, info := range serverData.ServerInfos {
@@ -61,22 +57,26 @@ func (t *Template) SetAPI(serverData *ServerData) (port int, err error) {
 			// An empty least-ping result otherwise selects Xray's first outbound,
 			// which can belong to a different group.
 			fallback := ""
+			var strategySettings *coreObj.StrategySettings
 			if isLeastPing {
 				fallback = "block"
+				strategySettings = &coreObj.StrategySettings{ObserverTag: outbound}
 			}
 			t.Routing.Balancers = append(t.Routing.Balancers, coreObj.Balancer{
 				FallbackTag: fallback,
 				Tag:         outbound,
 				Selector:    selector,
 				Strategy: coreObj.BalancerStrategy{
-					Type: strategy.String(),
-					Settings: &coreObj.StrategySettings{
-						ObserverTag: outbound,
-					},
+					Type:     strategy.String(),
+					Settings: strategySettings,
 				},
 			})
 
 			if isLeastPing {
+				interval, err := time.ParseDuration(serverData.OutboundName2Setting[outbound].ProbeInterval)
+				if err != nil || interval <= 0 {
+					interval = 10 * time.Second
+				}
 				probeUrl := serverData.OutboundName2Setting[outbound].ProbeURL
 				if _, err := url.Parse(probeUrl); err != nil {
 					log.Warn("observatory: %v", err)

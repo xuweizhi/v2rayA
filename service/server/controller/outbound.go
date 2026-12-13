@@ -15,7 +15,12 @@ import (
 
 func GetOutbounds(ctx *gin.Context) {
 	outbounds := configure.GetOutbounds()
+	strategies := make(map[string]configure.ObservatoryType, len(outbounds))
+	for _, out := range outbounds {
+		strategies[out] = configure.GetOutboundSetting(out).Type
+	}
 	common.ResponseSuccess(ctx, gin.H{
+		"strategies":     strategies,
 		"outbounds":      outbounds,
 		"activeOutbound": service.ActiveOutbound(),
 	})
