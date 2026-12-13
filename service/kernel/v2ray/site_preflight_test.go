@@ -2,6 +2,7 @@ package v2ray
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,6 +15,38 @@ import (
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
 )
+
+func TestSitePreviewChecksOnlyDomainFields(t *testing.T) {
+	for _, tc := range []struct {
+		name, fragment string
+		used           bool
+	}{
+		{"ext-site", `{"routing":{"rules":[{"domain":["ext-site:LoyalsoldierSite.dat:GFW@ads"]}]}}`, true},
+		{"csv", `{"routing":{"rules":[{"domains":"example.org,ext-domain:LoyalsoldierSite.dat:gfw"}]}}`, true},
+		{"hosts", `{"DNS":{"Hosts":{"ext:LoyalsoldierSite.dat:gfw":"192.0.2.1"}}}`, true},
+		{"dns-server", `{"dns":{"servers":["localhost",{"domains":["ext:LoyalsoldierSite.dat:gfw"]}]}}`, true},
+		{"dns-outbound", `{"outbounds":[{"protocol":"dns","settings":{"rules":[{"domain":"ext:LoyalsoldierSite.dat:gfw"}]}}]}`, true},
+		{"sniffing", `{"inbounds":[{"sniffing":{"domainsExcluded":["ext-site:LoyalsoldierSite.dat:gfw"]}}]}`, true},
+		{"unrelated", `{"dns":{"hosts":{"example.org":"ext:LoyalsoldierSite.dat:gfw"}},"outbounds":[{"tag":"ext-site:LoyalsoldierSite.dat:gfw","settings":{"password":"ext:LoyalsoldierSite.dat:gfw"}}]}`, false},
+		{"other-file", `{"routing":{"rules":[{"domain":["ext:another.dat:gfw"]}]}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var doc map[string]any
+			if err := json.Unmarshal([]byte(tc.fragment), &doc); err != nil {
+				t.Fatal(err)
+			}
+			v := &sitePreview{candidate: &asset.SiteCandidate{Codes: map[string]bool{}}}
+			if err := v.checkFragment(doc); (err != nil) != tc.used || v.referenced != tc.used {
+				t.Fatalf("referenced=%v, missing-category error=%v", v.referenced, err)
+			}
+			v.candidate.Codes["gfw"] = true
+			v.referenced = false
+			if err := v.checkFragment(doc); err != nil || v.referenced != tc.used {
+				t.Fatalf("referenced=%v, valid-category error=%v", v.referenced, err)
+			}
+		})
+	}
+}
 
 func TestSitePreviewChecksActiveCategories(t *testing.T) {
 	v := &sitePreview{candidate: &asset.SiteCandidate{Codes: map[string]bool{"gfw": true}}}

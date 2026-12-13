@@ -35,11 +35,6 @@ func (m *CoreProcessManager) ActivateSite(ctx context.Context, c *asset.SiteCand
 				_ = t.Close()
 			}
 		}()
-		for _, rule := range t.Routing.Rules {
-			if err = view.checkDomains(rule.Domain); err != nil {
-				return fmt.Errorf("checking active rules: %w", err)
-			}
-		}
 		if err = view.test(ctx, t); err != nil {
 			return fmt.Errorf("rules preflight: %w", err)
 		}

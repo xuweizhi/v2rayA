@@ -197,4 +197,32 @@ fi
 	c = connect()
 	verify(c)
 	_ = c.Close()
+
+	// Each of these is the only reference in the effective configuration.
+	// A missing category must preserve the process. A valid update must reload it.
+	for _, mode := range []string{"ext-site", "dns-hosts"} {
+		t.Log("checking sole rule dependency", mode)
+		setting.RoutingRules = nil
+		if mode == "ext-site" {
+			setting.RoutingRules = []configure.RoutingRuleItem{{Outbound: "block", Domain: []string{"ext-site:LoyalsoldierSite.dat:gfw"}}}
+		} else {
+			name := filepath.Join(env.V2rayConfigDirectory, "hosts.json")
+			check(os.WriteFile(name, []byte(`{"dns":{"hosts":{"ext:LoyalsoldierSite.dat:gfw":"192.0.2.1"}}}`), 0600))
+			defer os.Remove(name)
+		}
+		check(configure.SetSetting(setting))
+		check(v2ray.UpdateV2RayConfig())
+		before := v2ray.ProcessManager.Process()
+		if err := update("invalid"); err == nil || before != v2ray.ProcessManager.Process() {
+			t.Fatalf("accepted missing category or restarted: %v", err)
+		}
+		checkFile(next)
+		check(update("old"))
+		checkFile(old)
+		if before == v2ray.ProcessManager.Process() {
+			t.Fatal("valid update did not reload the affected core")
+		}
+		check(update("next"))
+		checkFile(next)
+	}
 }

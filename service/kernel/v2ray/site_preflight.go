@@ -46,14 +46,22 @@ func (t *Template) hasAsset(name string) bool {
 }
 
 func (v *sitePreview) checkReference(value string) error {
-	for _, prefix := range []string{"ext:" + asset.SiteFile + ":", "ext-domain:" + asset.SiteFile + ":"} {
-		if code, ok := strings.CutPrefix(value, prefix); ok {
-			v.referenced = true
-			code, _, _ = strings.Cut(code, "@")
-			if !v.candidate.Codes[strings.ToLower(code)] {
-				return fmt.Errorf("missing rule category %q", code)
-			}
-		}
+	// Match Xray's three geosite prefixes. The filename is case-sensitive
+	// on Unix, category codes are case-insensitive and may have attributes.
+	prefix, rest, _ := strings.Cut(value, ":")
+	switch prefix {
+	case "ext", "ext-domain", "ext-site":
+	default:
+		return nil
+	}
+	file, code, ok := strings.Cut(rest, ":")
+	if !ok || filepath.Clean(file) != asset.SiteFile {
+		return nil
+	}
+	v.referenced = true
+	code, _, _ = strings.Cut(code, "@")
+	if !v.candidate.Codes[strings.ToLower(code)] {
+		return fmt.Errorf("missing rule category %q", code)
 	}
 	return nil
 }
@@ -159,25 +167,81 @@ func (v *sitePreview) fragments(workDir string) ([32]byte, error) {
 	return digest, nil
 }
 
-func (v *sitePreview) checkFragment(node any) error {
-	switch n := node.(type) {
-	case map[string]any:
-		for k, child := range n {
-			switch strings.ToLower(k) {
-			case "domain", "domains", "dest", "address", "hosts", "rules", "routing", "dns", "servers":
-				if err := v.checkFragment(child); err != nil {
+// Field names are matched case-insensitively like encoding/json. A DNS hosts
+// key, on the other hand, is a rule and must keep the filename's exact case.
+func configField(node any, key string) any {
+	obj, _ := node.(map[string]any)
+	if child, ok := obj[key]; ok {
+		return child
+	}
+	for k, child := range obj {
+		if strings.EqualFold(k, key) {
+			return child
+		}
+	}
+	return nil
+}
+
+func configArray(node any, key string) []any {
+	items, _ := configField(node, key).([]any)
+	return items
+}
+
+func (v *sitePreview) checkDomainList(value any) error {
+	switch list := value.(type) {
+	case string:
+		// Xray StringList splits a scalar, but not the elements of an array.
+		return v.checkDomains(strings.Split(list, ","))
+	case []any:
+		for _, item := range list {
+			if domain, ok := item.(string); ok {
+				if err := v.checkReference(domain); err != nil {
 					return err
 				}
 			}
 		}
-	case []any:
-		for _, child := range n {
-			if err := v.checkFragment(child); err != nil {
+	}
+	return nil
+}
+
+// Follow only fields consumed by Xray's geosite parser. Looking for a
+// filename anywhere in the JSON would treat labels and credentials as rules.
+func (v *sitePreview) checkFragment(doc map[string]any) error {
+	for _, rule := range configArray(configField(doc, "routing"), "rules") {
+		for _, key := range []string{"domain", "domains"} {
+			if err := v.checkDomainList(configField(rule, key)); err != nil {
 				return err
 			}
 		}
-	case string:
-		return v.checkReference(n)
+	}
+	dns := configField(doc, "dns")
+	hosts, _ := configField(dns, "hosts").(map[string]any)
+	for key := range hosts {
+		if err := v.checkReference(key); err != nil {
+			return err
+		}
+	}
+	for _, server := range configArray(dns, "servers") {
+		if err := v.checkDomainList(configField(server, "domains")); err != nil {
+			return err
+		}
+	}
+	for _, inbound := range configArray(doc, "inbounds") {
+		sniffing := configField(inbound, "sniffing")
+		if err := v.checkDomainList(configField(sniffing, "domainsExcluded")); err != nil {
+			return err
+		}
+	}
+	for _, outbound := range configArray(doc, "outbounds") {
+		protocol, _ := configField(outbound, "protocol").(string)
+		if !strings.EqualFold(protocol, "dns") {
+			continue
+		}
+		for _, rule := range configArray(configField(outbound, "settings"), "rules") {
+			if err := v.checkDomainList(configField(rule, "domain")); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -210,6 +274,16 @@ func stageDependency(from, to string) error {
 func (v *sitePreview) test(ctx context.Context, tmpl *Template) error {
 	bin, err := where.GetV2rayBinPath()
 	if err != nil {
+		return err
+	}
+	// Inspect exactly the serialized configuration that -test will consume,
+	// including internal routes, sniffing exclusions and DNS host keys.
+	content := tmpl.ToConfigBytes()
+	var doc map[string]any
+	if err = json.Unmarshal(content, &doc); err != nil {
+		return errors.New("invalid generated configuration")
+	}
+	if err = v.checkFragment(doc); err != nil {
 		return err
 	}
 	work := filepath.Dir(bin)
@@ -255,7 +329,7 @@ func (v *sitePreview) test(ctx context.Context, tmpl *Template) error {
 		}
 	}
 	config := filepath.Join(dir, "config.json")
-	if err = os.WriteFile(config, tmpl.ToConfigBytes(), 0600); err != nil {
+	if err = os.WriteFile(config, content, 0600); err != nil {
 		return err
 	}
 	args, env := coreArgs(bin, config, asset.GetV2rayConfigDirPath(), dir, false)
