@@ -106,29 +106,35 @@ func SetSubscriptionAndState(index int, val any, state map[string]any) error {
 			return fmt.Errorf("ListSet: subscription at index %d not found", index)
 		}
 
-		// Update by sort position to retain stable row IDs and references. All
-		// metadata, node writes and removals commit together.
-		servers := parsed.Get("servers").Array()
-		for j, s := range servers {
-			result, err := tx.Exec("UPDATE servers SET config_json = ?, updated_at = CURRENT_TIMESTAMP WHERE type = 'subscription_server' AND sub_id = ? AND sort = ?", s.Raw, subID, j)
-			if err != nil {
-				return err
-			}
-			rows, err := result.RowsAffected()
-			if err != nil {
-				return err
-			}
-			if rows == 0 {
-				if _, err = tx.Exec("INSERT INTO servers (type, sub_id, config_json, sort) VALUES ('subscription_server', ?, ?, ?)", subID, s.Raw, j); err != nil {
-					return err
-				}
-			}
-		}
-		if _, err := tx.Exec("DELETE FROM servers WHERE type = 'subscription_server' AND sub_id = ? AND sort >= ?", subID, len(servers)); err != nil {
+		if err := writeSubscriptionNodes(tx, subID, parsed.Get("servers")); err != nil {
 			return err
 		}
 		return putState(tx, state)
 	})
+}
+
+// Match by indexed position to retain existing row IDs, including after
+// reordering. New positions get fresh IDs. Unchanged records need no writes.
+// This also handles a gap in the stored positions or a shortened subscription.
+func writeSubscriptionNodes(tx *sql.Tx, subID int64, servers gjson.Result) error {
+	count := 0
+	if servers.IsArray() {
+		count = int(servers.Get("#").Int())
+		_, err := tx.Exec(`INSERT INTO servers(id, type, sub_id, config_json, sort)
+            SELECT old.id, 'subscription_server', ?, node.value, CAST(node.key AS INTEGER)
+            FROM json_each(?) AS node
+            LEFT JOIN servers AS old ON old.type='subscription_server'
+                AND old.sub_id=? AND old.sort=CAST(node.key AS INTEGER)
+            WHERE old.id IS NULL OR old.config_json<>node.value
+            ON CONFLICT(id) DO UPDATE SET config_json=excluded.config_json, updated_at=CURRENT_TIMESTAMP`, subID, servers.Raw, subID)
+		if err != nil {
+			return err
+		}
+	} else if servers.Exists() && servers.Type != gjson.Null {
+		return fmt.Errorf("subscription servers must be an array")
+	}
+	_, err := tx.Exec("DELETE FROM servers WHERE type='subscription_server' AND sub_id=? AND sort>=?", subID, count)
+	return err
 }
 
 func putState(tx *sql.Tx, values map[string]any) error {
@@ -266,11 +272,8 @@ func ListAppend(bucket string, key string, val interface{}) (err error) {
 				if err != nil {
 					return err
 				}
-				for j, server := range item.Get("servers").Array() {
-					if _, err := tx.Exec("INSERT INTO servers(type, sub_id, config_json, sort) VALUES ('subscription_server', ?, ?, ?)",
-						subID, server.Raw, j); err != nil {
-						return fmt.Errorf("ListAppend: failed to insert subscription server: %w", err)
-					}
+				if err := writeSubscriptionNodes(tx, subID, item.Get("servers")); err != nil {
+					return fmt.Errorf("ListAppend: failed to insert subscription servers: %w", err)
 				}
 			}
 			return nil

@@ -106,22 +106,25 @@ func selectedSources(ids []int64, subs []configure.SubscriptionRaw) (map[int64]i
 }
 
 func PreviewRegionGroups(req RegionRequest) (RegionPreview, error) {
+	// Read detached objects under the lock. The 17 regular expressions and
+	// digest computation do not need to block updates or latency writeback.
 	membershipMu.Lock()
-	defer membershipMu.Unlock()
-	return buildRegions(req)
+	subs, err := configure.ReadSubscriptions()
+	existing := configure.GetOutbounds()
+	membershipMu.Unlock()
+	if err != nil {
+		return RegionPreview{}, err
+	}
+	return buildRegions(req, subs, existing)
 }
 
-func buildRegions(req RegionRequest) (preview RegionPreview, err error) {
+func buildRegions(req RegionRequest, subs []configure.SubscriptionRaw, existing []string) (preview RegionPreview, err error) {
 	prefix := strings.TrimSpace(req.Prefix)
 	if utf8.RuneCountInString(prefix) > 64 || strings.IndexFunc(prefix, unicode.IsControl) != -1 {
 		return preview, errors.New("invalid group name prefix")
 	}
 	ids := slices.Clone(req.SubscriptionIDs)
 	slices.Sort(ids)
-	subs, err := configure.ReadSubscriptions()
-	if err != nil {
-		return preview, err
-	}
 	selected, err := selectedSources(ids, subs)
 	if err != nil {
 		return preview, err
@@ -130,7 +133,6 @@ func buildRegions(req RegionRequest) (preview RegionPreview, err error) {
 	enc := json.NewEncoder(rev)
 	_ = enc.Encode(ids)
 	hits := map[memberPosition][]string{}
-	existing := configure.GetOutbounds()
 	for _, preset := range regionPresets {
 		name := prefix + preset.code
 		if err := configure.ValidateOutboundName(name); err != nil {
@@ -206,7 +208,11 @@ func createRegions(req RegionRequest, reload func() error) (RegionResult, error)
 	if req.Revision == "" || len(req.Regions) == 0 {
 		return result, errors.New("select at least one previewed region")
 	}
-	preview, err := buildRegions(req)
+	subs, err := configure.ReadSubscriptions()
+	if err != nil {
+		return result, err
+	}
+	preview, err := buildRegions(req, subs, configure.GetOutbounds())
 	if err != nil {
 		return result, err
 	}

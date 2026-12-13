@@ -95,7 +95,9 @@ func matchOutboundMembers(group string, rule configure.OutboundMemberRule, subs 
 				continue
 			}
 			name := s.ServerObj.GetName()
-			if (exclude == nil || !exclude.MatchString(name)) && matches(name) {
+			// Most names do not match a given region. Only apply the
+			// additional exclusion expression to positive matches.
+			if matches(name) && (exclude == nil || !exclude.MatchString(name)) {
 				members = append(members, &configure.Which{ID: j + 1, TYPE: configure.SubscriptionServerType, Sub: i, Outbound: group})
 			}
 		}

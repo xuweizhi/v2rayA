@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS servers (
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE INDEX IF NOT EXISTS servers_subscription_position
+    ON servers(sub_id, sort) WHERE type='subscription_server';
+
 CREATE TABLE IF NOT EXISTS subscriptions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     address TEXT NOT NULL DEFAULT '',
