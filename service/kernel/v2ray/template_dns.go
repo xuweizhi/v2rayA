@@ -12,6 +12,7 @@ import (
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/coreObj"
+	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
 )
 
 type Addr struct {
@@ -159,46 +160,16 @@ func (t *Template) generateDnsModuleConfigWithRules(serverInfos []serverInfo, ru
 	rulesList := cfg["rules"].([]map[string]interface{})
 	defaultUpstreamID := ""
 
-	for _, rule := range migrated {
-		outboundTag := rule.Outbound
-		if outboundTag == "" {
-			outboundTag = "direct"
+	for i, rawRule := range migrated {
+		rule, err := parseDNSRule(rawRule)
+		if err != nil {
+			return fmt.Errorf("DNS rule %d (%s): %w", i+1, rawRule.RuleID, err)
 		}
-
-		action := rule.Action
-		if action == "" {
-			action = "route"
-		}
-		if outboundTag == "block" {
-			action = "reject"
-		}
+		outboundTag, action := rule.Outbound, rule.Action
 		isReject := action == "reject"
-		if action == "bypass" {
-			outboundTag = "direct"
-		}
-
-		upstreamAddr := rule.Upstream
-		if upstreamAddr == "" {
-			upstreamAddr = rule.Server
-		}
-		if upstreamAddr == "" && !isReject {
-			continue
-		}
-
 		upstreamID := ""
 		if !isReject {
-			// "localhost" 表示本地系统 DNS 解析器，映射为 127.0.0.1
-			if upstreamAddr == "localhost" {
-				upstreamAddr = "127.0.0.1"
-			}
-
-			proto, addr, hostname, err := parseDNSUpstream(upstreamAddr)
-			if err != nil {
-				return fmt.Errorf("DNS rule %q: %w", rule.RuleID, err)
-			}
-			if proto == "quic" && outboundTag != "direct" && action != "bypass" {
-				return fmt.Errorf("DNS rule %q: DNS-over-QUIC requires a direct upstream", rule.RuleID)
-			}
+			proto, addr, hostname := rule.protocol, rule.address, rule.host
 			if net.ParseIP(hostname) == nil && (outboundTag == "direct" || action == "bypass") {
 				bootstrapList = append(bootstrapList, hostname)
 			}
@@ -241,86 +212,28 @@ func (t *Template) generateDnsModuleConfigWithRules(serverInfos []serverInfo, ru
 
 		// 解析域名匹配规则
 		var domains, suffixes, regexes []string
-		domainStr := rule.Domain
-		if domainStr == "" {
-			domainStr = rule.Domains
-		}
-		if domainStr != "" {
-			for _, d := range strings.Split(strings.TrimSpace(domainStr), "\n") {
-				d = strings.TrimSpace(d)
-				if d == "" {
-					continue
+		for _, pattern := range rule.patterns {
+			switch pattern.kind {
+			case "full":
+				domains = append(domains, pattern.value)
+			case "suffix":
+				suffixes = append(suffixes, pattern.value)
+			case "regexp":
+				regexes = append(regexes, pattern.value)
+			case "ext":
+				// XDG installations expose resources to the managed core
+				// through its runtime directory, including custom site files.
+				file, _, _ := strings.Cut(pattern.value, ":")
+				if _, err := asset.GetV2rayLocationAsset(file); err != nil {
+					return fmt.Errorf("DNS rule %d: publish %s: %w", i+1, file, err)
 				}
-				switch {
-				case strings.HasPrefix(d, "full:"):
-					val := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(strings.TrimPrefix(d, "full:"))), ".")
-					if val != "" {
-						domains = append(domains, val)
-					}
-				case strings.HasPrefix(d, "domain:"):
-					val := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(strings.TrimPrefix(d, "domain:"))), ".")
-					if val != "" {
-						suffixes = append(suffixes, val)
-					}
-				case strings.HasPrefix(d, "suffix:"):
-					val := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(strings.TrimPrefix(d, "suffix:"))), ".")
-					if val != "" {
-						suffixes = append(suffixes, val)
-					}
-				case strings.HasPrefix(d, "regexp:"):
-					val := strings.TrimSpace(strings.TrimPrefix(d, "regexp:"))
-					if val != "" {
-						regexes = append(regexes, val)
-					}
-				case strings.HasPrefix(d, "keyword:"):
-					val := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(d, "keyword:")))
-					if val != "" {
-						domains = append(domains, "keyword:"+val)
-					}
-				case strings.HasPrefix(d, "geosite:"):
-					domains = append(domains, d)
-				default:
-					val := strings.TrimSuffix(strings.ToLower(d), ".")
-					if val != "" {
-						domains = append(domains, val)
-					}
-				}
+				fallthrough
+			default:
+				domains = append(domains, pattern.kind+":"+pattern.value)
 			}
 		}
 
-		// 解析 IP 匹配
-		var ips []string
-		if rule.IP != "" {
-			for _, ip := range strings.Split(rule.IP, ",") {
-				ip = strings.TrimSpace(ip)
-				if ip != "" {
-					ips = append(ips, ip)
-				}
-			}
-		}
-
-		// 解析客户端 IP
-		var clientIPs []string
-		if rule.ClientIP != "" {
-			for _, cidr := range strings.Split(rule.ClientIP, ",") {
-				cidr = strings.TrimSpace(cidr)
-				if cidr != "" {
-					clientIPs = append(clientIPs, cidr)
-				}
-			}
-		}
-
-		// 解析查询类型
-		var qtypes []string
-		if rule.QueryType != "" && rule.QueryType != "*" {
-			for _, qt := range strings.Split(rule.QueryType, ",") {
-				qt = strings.TrimSpace(qt)
-				if qt != "" && qt != "*" {
-					qtypes = append(qtypes, strings.ToUpper(qt))
-				}
-			}
-		}
-
+		ips, clientIPs, qtypes := rule.ips, rule.clientIPs, rule.queryTypes
 		hasConditions := len(domains) > 0 || len(suffixes) > 0 || len(regexes) > 0 || len(clientIPs) > 0 || len(ips) > 0 || len(qtypes) > 0
 
 		// 构建规则配置（有匹配条件时，或无条件的 reject 兜底规则）
@@ -401,6 +314,11 @@ func (t *Template) generateDnsModuleConfigWithRules(serverInfos []serverInfo, ru
 	if err != nil {
 		return err
 	}
+	if len(privateRules) > 0 {
+		if err := t.configureNodeResolver(listenAddr, serverInfos); err != nil {
+			return err
+		}
+	}
 	upstreams = append(privateUpstreams, upstreams...)
 	rulesList = append(privateRules, rulesList...)
 	bootstrapList = append(bootstrapList, privateBootstrap...)
@@ -460,6 +378,11 @@ func getSystemDnsServers() []string {
 	return servers
 }
 
+func validDNSUpstreamPort(port string) bool {
+	n, err := strconv.ParseUint(port, 10, 16)
+	return err == nil && n != 0
+}
+
 // parseDNSUpstream retains the hostname for TLS verification and bootstrap.
 func parseDNSUpstream(raw string) (protocol, addr, host string, err error) {
 	protocol = "udp"
@@ -469,7 +392,7 @@ func parseDNSUpstream(raw string) (protocol, addr, host string, err error) {
 		switch strings.ToLower(scheme) {
 		case "https":
 			u, err := url.Parse(addr)
-			if err != nil || u.Hostname() == "" {
+			if err != nil || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") || (u.Port() != "" && !validDNSUpstreamPort(u.Port())) {
 				return "", "", "", fmt.Errorf("invalid DoH URL %q", addr)
 			}
 			return "https", u.String(), u.Hostname(), nil
@@ -486,13 +409,15 @@ func parseDNSUpstream(raw string) (protocol, addr, host string, err error) {
 	}
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
-		host, port = strings.Trim(addr, "[]"), defaultPort
+		host, port = addr, defaultPort
+		if strings.HasPrefix(addr, "[") && strings.HasSuffix(addr, "]") {
+			host = addr[1 : len(addr)-1]
+		}
 		if strings.Contains(host, ":") && net.ParseIP(host) == nil {
 			return "", "", "", fmt.Errorf("invalid DNS upstream %q", raw)
 		}
 	}
-	portNumber, err := strconv.Atoi(port)
-	if host == "" || strings.ContainsAny(host, "/?#@ ") || err != nil || portNumber < 1 || portNumber > 65535 {
+	if host == "" || strings.ContainsAny(host, "/?#@[] \t\r\n") || !validDNSUpstreamPort(port) {
 		return "", "", "", fmt.Errorf("invalid DNS upstream %q", raw)
 	}
 	return protocol, net.JoinHostPort(host, port), host, nil

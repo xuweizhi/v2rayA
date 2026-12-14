@@ -2,7 +2,15 @@
 
 package v2ray
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/v2rayA/v2rayA/db/configure"
+)
+
+func validateTinyTunDNSRules([]configure.DnsRule) error {
+	return fmt.Errorf("TinyTun support is not compiled into this binary")
+}
 
 // tinytunSocksPort is the SOCKS5 port reserved for TinyTun traffic.
 // Kept in the stub so that v2rayTmpl.go can reference it unconditionally.

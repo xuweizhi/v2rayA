@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/mohae/deepcopy"
@@ -104,6 +105,35 @@ func (t *Template) applyPreProxies(sd *ServerData) error {
 	return nil
 }
 
+// The kernel cannot see the configured listeners until the child starts.
+// Exclude those ports when choosing a loopback socket for a probe or the API.
+func (t *Template) listenInternal(apiPort int) (net.Listener, error) {
+	dnsPort := 0
+	if t.Setting != nil {
+		_, p, _ := net.SplitHostPort(t.Setting.DNSListenAddress())
+		dnsPort, _ = strconv.Atoi(p)
+	}
+	for range 16 {
+		l, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			return nil, err
+		}
+		port := l.Addr().(*net.TCPAddr).Port
+		conflict := port == apiPort || port == dnsPort
+		for _, in := range t.Inbounds {
+			if in.Port == port {
+				conflict = true
+				break
+			}
+		}
+		if !conflict {
+			return l, nil
+		}
+		_ = l.Close()
+	}
+	return nil, fmt.Errorf("could not allocate an internal listener distinct from configured ports")
+}
+
 // Local-only SOCKS entry points force probes through the requested group,
 // including its balancer and any pre-proxy. They are never shared on the LAN.
 func (t *Template) addProbeInbounds(sd *ServerData) error {
@@ -115,8 +145,9 @@ func (t *Template) addProbeInbounds(sd *ServerData) error {
 		groups = append(groups, group)
 	}
 	sort.Strings(groups)
+	apiPort := configure.GetPortsNotNil().Api.Port
 	for _, group := range groups {
-		listener, err := net.Listen("tcp4", "127.0.0.1:0")
+		listener, err := t.listenInternal(apiPort)
 		if err != nil {
 			return err
 		}

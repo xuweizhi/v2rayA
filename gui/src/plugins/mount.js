@@ -1,7 +1,7 @@
 import Vue from "vue";
 import store from "@/store";
 import App from "@/App";
-import i18n from "@/plugins/i18n";
+import i18n, { localeReady } from "@/plugins/i18n";
 
 let vue = null;
 
@@ -32,4 +32,4 @@ Vue.prototype.$remount = () => {
   }).$mount("#app");
 };
 
-Vue.prototype.$remount();
+localeReady.then(() => Vue.prototype.$remount());

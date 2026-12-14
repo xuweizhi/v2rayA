@@ -78,14 +78,18 @@ func TestRoutingRulesWithMainCore(t *testing.T) {
 		}
 		check(configure.AddConnect(configure.Which{TYPE: configure.ServerType, ID: i + 1, Outbound: group}))
 	}
+	var reservations []net.Listener
 	freePort := func() int {
 		t.Helper()
 		l, err := net.Listen("tcp4", "127.0.0.1:0")
 		check(err)
-		defer l.Close()
+		reservations = append(reservations, l)
 		return l.Addr().(*net.TCPAddr).Port
 	}
 	ports := configure.Ports{Socks5: freePort(), HttpWithPac: freePort(), Vmess: freePort()}
+	for _, l := range reservations {
+		check(l.Close())
+	}
 	check(configure.SetPorts(&ports))
 	setting := configure.NewSetting()
 	setting.InboundSniffing = configure.InboundSniffingDisable

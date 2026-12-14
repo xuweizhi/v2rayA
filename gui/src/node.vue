@@ -996,6 +996,7 @@
       aria-modal
     >
       <ModalServer
+        v-if="showModalServer"
         :which="which"
         :readonly="modalServerReadOnly"
         @submit="handleModalServerSubmit"
@@ -1010,6 +1011,7 @@
       aria-modal
     >
       <ModalSubscription
+        v-if="showModalSubscription"
         :which="which"
         @submit="handleModalSubscriptionSubmit"
       />
@@ -1027,10 +1029,7 @@ import { locateServer, handleResponse } from "@/assets/js/utils";
 import { prepareNodeRows } from "@/assets/js/nodeRows.mjs";
 import { applyObservation } from "@/assets/js/outboundStatus.mjs";
 import CONST from "@/assets/js/const";
-import ModalImport from "@/components/modalImport";
-import ModalServer from "@/components/modalServer";
 import SubscriptionUpdates from "@/components/subscriptionUpdates";
-import ModalSubscription from "@/components/modalSubcription";
 import modalConnections from "@/components/modalConnections";
 import modalDetectRule from "@/components/modalDetectRule";
 import ModalSharing from "@/components/modalSharing";
@@ -1039,9 +1038,28 @@ import { waitingConnected } from "@/assets/js/networkInspect";
 import axios from "@/plugins/axios";
 import dayjs from "dayjs";
 
+function lazyDialog(load) {
+  return () => ({
+    component: load(),
+    loading: { render: h => h("b-loading", { props: { active: true } }) },
+    error: {
+      render(h) {
+        return h("div", { class: "notification is-danger", attrs: { role: "alert" } },
+          this.$t("common.dialogLoadError"));
+      },
+    },
+    timeout: 30000,
+  });
+}
+
 export default {
   name: "NodeManager",
-  components: { SubscriptionUpdates, ModalSubscription, ModalServer, ModalImport },
+  components: {
+    SubscriptionUpdates,
+    ModalSubscription: lazyDialog(() => import("@/components/modalSubcription")),
+    ModalServer: lazyDialog(() => import("@/components/modalServer")),
+    ModalImport: lazyDialog(() => import("@/components/modalImport")),
+  },
   filters: {
     unix2datetime(x) {
       x = dayjs.unix(x);

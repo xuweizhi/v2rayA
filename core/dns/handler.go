@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -98,9 +99,10 @@ func buildCacheKey(query *DnsQuery, upstream *UpstreamInstance) CacheKey {
 	if upstream != nil && upstream.ProxyTag != "" {
 		proxyTag = upstream.ProxyTag
 	}
-	upstreamAddr := ""
+	var upstreamAddr, id, protocol, dialAddress string
 	if upstream != nil {
 		upstreamAddr = upstream.Addr
+		id, protocol, dialAddress = upstream.ID, upstream.Protocol, upstream.DialAddress
 		// A response obtained from a subscription's fallback must not be reused
 		// by another policy that only happens to share the primary resolver.
 		if len(upstream.Fallback) > 0 {
@@ -117,6 +119,9 @@ func buildCacheKey(query *DnsQuery, upstream *UpstreamInstance) CacheKey {
 	}
 	return CacheKey{
 		ClientSubnet: clientSubnet,
+		UpstreamID:   id,
+		Protocol:     protocol,
+		DialAddress:  dialAddress,
 		UpstreamAddr: upstreamAddr,
 		ProxyTag:     proxyTag,
 		Name:         normalizeDomain(query.Name),
@@ -284,13 +289,8 @@ func (h *DnsHandler) selectFallbackUpstream(module *DnsModule, router *Router, u
 	return nil
 }
 
-// handleRoute sends the query to the matched upstream server.
-// 查询流程（方案2：先路由再查缓存）：
-//
-//  1. Route the query to determine upstream + proxy channel.
-//  2. Build full CacheKey (with upstream + proxy tag).
-//  3. Check cache. If hit: return cached response, optionally trigger prefetch.
-//  4. If miss: send query to upstream, apply post-response IP checks, store result in cache, return response.
+// handleRoute caches each upstream's raw answer. Apply the current query's
+// response policy on both hits and misses, including after a prefetch.
 func (h *DnsHandler) handleRoute(ctx context.Context, query *DnsQuery, module *DnsModule,
 	result *RouteResult, router *Router, upstreamMgr *UpstreamManager) (*DnsResponse, error) {
 
@@ -318,9 +318,6 @@ func (h *DnsHandler) handleRoute(ctx context.Context, query *DnsQuery, module *D
 
 	metricKey := upstreamMetricKey(upstream, upstreamID)
 
-	// Build full CacheKey after routing (upstream + proxy tag known).
-	cacheKey := buildCacheKey(query, upstream)
-
 	// Record route metrics.
 	if module.metrics != nil {
 		module.metrics.RecordQuery(query, metricKey)
@@ -342,52 +339,9 @@ func (h *DnsHandler) handleRoute(ctx context.Context, query *DnsQuery, module *D
 	dnsLogf("[dns] route: %s %s → %s(%s)%s action(route)",
 		QTypeToString(query.QType), query.Name, metricKey, proxyInfo, ruleInfo)
 
-	// Check cache (if enabled).
-	cache := module.GetCache()
-	if cache != nil {
-		if cached, ok := cache.Get(cacheKey); ok {
-			dnsLogf("[dns] cache-hit: %s %s",
-				QTypeToString(query.QType), query.Name)
-
-			// Track cache hit (backward compatible stats).
-			module.stats.mu.Lock()
-			module.stats.CacheHits++
-			module.stats.mu.Unlock()
-
-			// Track cache hit (metrics).
-			if module.metrics != nil {
-				module.metrics.RecordCacheHit()
-			}
-
-			// Atomically check & claim prefetch slot (eliminating TOCTOU race).
-			// Use module lifecycle context so client request completion doesn't cancel prefetch.
-			if cache.TryStartPrefetch(cacheKey) {
-				prefetchQuery := *query
-				module.wg.Go(func() {
-					h.prefetchAsync(module.lifecycleCtx(), upstream, upstreamMgr, &prefetchQuery, cacheKey)
-				})
-			}
-
-			return cached, nil
-		}
-
-		// Log cache miss.
-		dnsLogf("[dns] cache-miss: %s %s", QTypeToString(query.QType), query.Name)
-
-		// Track cache miss (backward compatible stats).
-		module.stats.mu.Lock()
-		module.stats.CacheMisses++
-		module.stats.mu.Unlock()
-
-		// Track cache miss (metrics).
-		if module.metrics != nil {
-			module.metrics.RecordCacheMiss()
-		}
-	}
-
 	// Send query to upstream (cache miss or cache disabled).
 	start := time.Now()
-	resp, err := upstreamMgr.ExchangeContext(ctx, upstream, query)
+	resp, err := h.exchangeCached(ctx, query, module, upstream, upstreamMgr)
 	rtt := time.Since(start)
 
 	if err != nil {
@@ -419,8 +373,9 @@ func (h *DnsHandler) handleRoute(ctx context.Context, query *DnsQuery, module *D
 			dnsLogf("[dns] response IP mismatch for %s via %s (rule=%s), falling back to %s",
 				query.Name, metricKey, result.RuleID, fallback.ID)
 			fbStart := time.Now()
-			if fbResp, fbErr := upstreamMgr.ExchangeContext(ctx, fallback, query); fbErr == nil && fbResp != nil {
+			if fbResp, fbErr := h.exchangeCached(ctx, query, module, fallback, upstreamMgr); fbErr == nil && fbResp != nil {
 				resp = fbResp
+				upstream = fallback
 				rtt = time.Since(fbStart)
 				proxyInfo = fallback.ProxyTag
 				if proxyInfo == "" {
@@ -441,9 +396,8 @@ func (h *DnsHandler) handleRoute(ctx context.Context, query *DnsQuery, module *D
 	dnsLogf("[dns] upstream: %s via %s (rtt=%dms)",
 		upstream.Addr, proxyInfo, rtt.Milliseconds())
 
-	// Store response in cache (if enabled and not a bootstrap query).
-	if cache != nil && !query.IsBootstrap {
-		cache.Set(cacheKey, resp, resp.TTL)
+	if resp.Cached {
+		return resp, nil
 	}
 
 	// Track statistics.
@@ -458,6 +412,64 @@ func (h *DnsHandler) handleRoute(ctx context.Context, query *DnsQuery, module *D
 	}
 
 	return resp, nil
+}
+
+// Cache resolver answers, never the result of a client's response policy.
+// The primary and any fallback have independent keys and prefetch jobs.
+// Every answer, including a cache hit, goes back through handleRoute.
+func (h *DnsHandler) exchangeCached(ctx context.Context, query *DnsQuery, module *DnsModule,
+	upstream *UpstreamInstance, upstreamMgr *UpstreamManager) (*DnsResponse, error) {
+	cache := module.GetCache()
+	if cache != nil && !query.IsBootstrap {
+		cacheKey := buildCacheKey(query, upstream)
+		if cached, ok := cache.Get(cacheKey); ok {
+			dnsLogf("[dns] cache-hit: %s %s",
+				QTypeToString(query.QType), query.Name)
+
+			// Track cache hit (backward compatible stats).
+			module.stats.mu.Lock()
+			module.stats.CacheHits++
+			module.stats.mu.Unlock()
+
+			// Track cache hit (metrics).
+			if module.metrics != nil {
+				module.metrics.RecordCacheHit()
+			}
+
+			// Atomically check & claim prefetch slot (eliminating TOCTOU race).
+			// Use module lifecycle context so client request completion doesn't cancel prefetch.
+			if cache.TryStartPrefetch(cacheKey) {
+				prefetchQuery := *query
+				prefetchQuery.ClientIP = slices.Clone(query.ClientIP)
+				module.wg.Go(func() {
+					h.prefetchAsync(module.lifecycleCtx(), upstream, upstreamMgr, &prefetchQuery, cacheKey)
+				})
+			}
+
+			cached.Query = *query
+			return cached, nil
+		}
+
+		// Log cache miss.
+		dnsLogf("[dns] cache-miss: %s %s", QTypeToString(query.QType), query.Name)
+
+		// Track cache miss (backward compatible stats).
+		module.stats.mu.Lock()
+		module.stats.CacheMisses++
+		module.stats.mu.Unlock()
+
+		// Track cache miss (metrics).
+		if module.metrics != nil {
+			module.metrics.RecordCacheMiss()
+		}
+
+		resp, err := upstreamMgr.ExchangeContext(ctx, upstream, query)
+		if err == nil && resp != nil {
+			cache.Set(cacheKey, resp, resp.TTL)
+		}
+		return resp, err
+	}
+	return upstreamMgr.ExchangeContext(ctx, upstream, query)
 }
 
 // handleReject returns a REFUSED response for rejected queries.

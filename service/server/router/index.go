@@ -23,6 +23,7 @@ import (
 	"github.com/v2rayA/v2rayA/pkg/server/reqCache"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 	"github.com/v2rayA/v2rayA/server/controller"
+	"github.com/v2rayA/v2rayA/server/service"
 	"github.com/vearutop/statigz"
 )
 
@@ -227,6 +228,15 @@ func nocache(c *gin.Context) {
 	c.Header("Expires", "0")
 }
 
+// Include configuration writes that do not go through the shared service
+// save functions. A failed request also returns HTTP 200, so check its code.
+func backupAfterSave(c *gin.Context) {
+	c.Next()
+	if c.GetBool(common.ResponseSuccessKey) {
+		service.AutoBackup()
+	}
+}
+
 func Run() error {
 	engine := gin.New()
 	//ginpprof.Wrap(engine)
@@ -272,8 +282,8 @@ func Run() error {
 		auth.POST("importLink", controller.PostImportLink)
 		auth.GET("touch", controller.GetTouch)
 		auth.DELETE("touch", controller.DeleteTouch)
-		auth.POST("connection", controller.PostConnection)
-		auth.DELETE("connection", controller.DeleteConnection)
+		auth.POST("connection", backupAfterSave, controller.PostConnection)
+		auth.DELETE("connection", backupAfterSave, controller.DeleteConnection)
 		auth.POST("v2ray", controller.PostV2ray)
 		auth.DELETE("v2ray", controller.DeleteV2ray)
 		auth.GET("pingLatency", controller.GetPingLatency)
@@ -282,7 +292,7 @@ func Run() error {
 		auth.PUT("routingRules", controller.PutRoutingRules)
 		auth.GET("connections", controller.GetConnections)
 		auth.GET("trafficHistory", controller.GetTrafficHistory)
-		auth.PUT("trafficHistory/settings", controller.PutTrafficHistorySettings)
+		auth.PUT("trafficHistory/settings", backupAfterSave, controller.PutTrafficHistorySettings)
 		auth.GET("httpLatency", controller.GetHttpLatency)
 		auth.POST("httpLatency", controller.GetHttpLatency)
 		auth.GET("diagnosticTargets", controller.GetDiagnosticTargets)
@@ -292,15 +302,16 @@ func Run() error {
 		auth.GET("remoteGFWListVersion", controller.GetRemoteGFWListVersion)
 		auth.GET("setting", controller.GetSetting)
 		auth.PUT("setting", controller.PutSetting)
+		auth.PATCH("setting", controller.PutSetting)
 		auth.PUT("gfwList", controller.PutGFWList)
 		auth.DELETE("gfwList", controller.DeleteGFWList)
 		auth.PUT("subscription", controller.PutSubscription)
 		auth.PATCH("subscription", controller.PatchSubscription)
 		auth.GET("ports", controller.GetPorts)
-		auth.PUT("ports", controller.PutPorts)
+		auth.PUT("ports", backupAfterSave, controller.PutPorts)
 		auth.GET("customInbound", controller.GetCustomInbound)
-		auth.POST("customInbound", controller.PostCustomInbound)
-		auth.DELETE("customInbound", controller.DeleteCustomInbound)
+		auth.POST("customInbound", backupAfterSave, controller.PostCustomInbound)
+		auth.DELETE("customInbound", backupAfterSave, controller.DeleteCustomInbound)
 		//auth.PUT("account", controller.PutAccount)
 		auth.GET("dnsRules", controller.GetDnsRules)
 		auth.PUT("dnsRules", controller.PutDnsRules)
@@ -317,12 +328,12 @@ func Run() error {
 		auth.GET("notices", controller.GetNotices)
 		auth.POST("noticesRead", controller.PostNoticesRead)
 		auth.GET("routingA", controller.GetRoutingA)
-		auth.PUT("routingA", controller.PutRoutingA)
+		auth.PUT("routingA", backupAfterSave, controller.PutRoutingA)
 		auth.GET("outbounds", controller.GetOutbounds)
-		auth.PUT("activeOutbound", controller.PutActiveOutbound)
+		auth.PUT("activeOutbound", backupAfterSave, controller.PutActiveOutbound)
 		auth.GET("outbound", controller.GetOutbound)
-		auth.POST("outbound", controller.PostOutbound)
-		auth.PUT("outbound", controller.PutOutbound)
+		auth.POST("outbound", backupAfterSave, controller.PostOutbound)
+		auth.PUT("outbound", backupAfterSave, controller.PutOutbound)
 		auth.POST("outboundMemberPreview", controller.PostOutboundMemberPreview)
 		auth.POST("subscriptionUpdates", controller.StartSubscriptionUpdate)
 		auth.GET("subscriptionUpdates", controller.ListSubscriptionUpdates)
@@ -331,15 +342,15 @@ func Run() error {
 		auth.POST("subscriptionUpdates/:id/retryProbe", controller.RetrySubscriptionProbes)
 		auth.POST("nodeChecks", controller.PostNodeChecks)
 		auth.POST("outboundRegionPreview", controller.PostOutboundRegionPreview)
-		auth.POST("outboundRegionGroups", controller.PostOutboundRegionGroups)
-		auth.PUT("outboundConnections", controller.PutOutboundConnections)
-		auth.DELETE("outbound", controller.DeleteOutbound)
+		auth.POST("outboundRegionGroups", backupAfterSave, controller.PostOutboundRegionGroups)
+		auth.PUT("outboundConnections", backupAfterSave, controller.PutOutboundConnections)
+		auth.DELETE("outbound", backupAfterSave, controller.DeleteOutbound)
 		auth.GET("message", controller.WsMessage)
 		auth.GET("logger", controller.GetLogger)
 		auth.GET("domainsExcluded", controller.GetDomainsExcluded)
 		auth.GET("tproxyWhiteIpGroups", controller.GetTproxyWhiteIpGroups)
-		auth.PUT("domainsExcluded", controller.PutDomainsExcluded)
-		auth.PUT("tproxyWhiteIpGroups", controller.PutTproxyWhiteIpGroups)
+		auth.PUT("domainsExcluded", backupAfterSave, controller.PutDomainsExcluded)
+		auth.PUT("tproxyWhiteIpGroups", backupAfterSave, controller.PutTproxyWhiteIpGroups)
 		auth.GET("networkInterfaces", controller.GetNetworkInterfaces)
 	}
 

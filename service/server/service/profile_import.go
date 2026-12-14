@@ -124,6 +124,10 @@ func parseProfile(raw string) (p parsedProfile, err error) {
 	seen := make(map[string]bool)
 	unique := p.nodes[:0]
 	for i, node := range p.nodes {
+		if err := serverObj.ValidateTransport(node); err != nil {
+			p.report.skip(fmt.Sprintf("node %d: %v", i+1, err))
+			continue
+		}
 		link := node.ExportToURL()
 		if seen[link] {
 			p.report.skip(fmt.Sprintf("node %d: duplicate", i+1))

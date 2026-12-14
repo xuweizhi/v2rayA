@@ -677,26 +677,12 @@ export default {
       this.submitting = true;
       let loading = this.$buefy.loading.open();
       const cancelSource = axios.CancelToken.source();
-      let appliedNovice;
-      const request = this.$axios({ url: apiRoot + "/setting", method: "get" })
-        .then((res) => {
-          if (
-            !res.data ||
-            res.data.code !== "SUCCESS" ||
-            !res.data.data ||
-            !res.data.data.setting
-          ) {
-            throw new Error(res.data?.message || this.$t("common.fail"));
-          }
-          const setting = { ...res.data.data.setting, ...changes };
-          appliedNovice = setting.novice;
-          return this.$axios({
-            url: apiRoot + "/setting",
-            method: "put",
-            data: setting,
-            cancelToken: cancelSource.token,
-          });
-        })
+      const request = this.$axios({
+        url: apiRoot + "/setting",
+        method: "patch",
+        data: changes,
+        cancelToken: cancelSource.token,
+      })
         .then((res) => {
           handleResponse(res, this, () => {
             this.$buefy.toast.open({
@@ -705,7 +691,7 @@ export default {
               position: "is-top",
               queue: false,
             });
-            this.$emit("novice-change", appliedNovice);
+            this.$emit("novice-change", res.data.data?.novice ?? this.novice);
             this.$emit("settings-updated");
             this.$parent.close();
           });

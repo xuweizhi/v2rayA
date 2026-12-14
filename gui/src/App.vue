@@ -221,6 +221,7 @@
 <script>
 import ModalSetting from "@/components/modalSetting";
 import node from "@/node";
+import { ensureLocale } from "@/plugins/i18n";
 import { Base64 } from "js-base64";
 import ModalCustomAddress from "@/components/modalCustomPorts";
 import ModalOutboundSetting from "@/components/modalOutboundSetting";
@@ -250,7 +251,8 @@ export default {
       statusBusy: false,
       unreadNotices: 0,
       viewportWidth: typeof window !== "undefined" ? window.innerWidth : 1280,
-      currentLocale: this.$i18n ? this.$i18n.locale : (localStorage["_lang"] || "zh"),
+      currentLocale: this.$i18n.locale,
+      languageRequest: 0,
       runningState: {
         status: "checking",
         running: this.$t("common.checkRunning"),
@@ -786,22 +788,34 @@ export default {
         },
       });
     },
-    handleClickLang(langCode) {
+    async handleClickLang(langCode) {
       const lang = this.langs.find((l) => l.code === langCode);
-      if (lang) {
-        localStorage["_lang"] = lang.flag;
-        this.currentLocale = lang.flag;
-        this.$i18n.locale = lang.flag;
-        const labelMap = {
-          running: this.$t("common.isRunning"),
-          stopped: this.$t("common.notRunning"),
-          waiting: this.$t("common.waitingNetwork"),
-          checking: this.$t("common.checkRunning"),
-        };
-        this.runningState.running = labelMap[this.statusState] || this.$t("common.checkRunning");
-        if (this.$refs.nodeRef && typeof this.$refs.nodeRef.refreshStatusLabel === "function") {
-          this.$refs.nodeRef.refreshStatusLabel();
+      if (!lang) return;
+      const request = ++this.languageRequest;
+      try {
+        await ensureLocale(lang.flag);
+      } catch {
+        if (!this.appDestroyed && request === this.languageRequest) {
+          this.$buefy.toast.open({
+            message: this.$t("common.languageLoadError"),
+            type: "is-warning",
+          });
         }
+        return;
+      }
+      if (this.appDestroyed || request !== this.languageRequest) return;
+      localStorage["_lang"] = lang.flag;
+      this.currentLocale = lang.flag;
+      this.$i18n.locale = lang.flag;
+      const labelMap = {
+        running: this.$t("common.isRunning"),
+        stopped: this.$t("common.notRunning"),
+        waiting: this.$t("common.waitingNetwork"),
+        checking: this.$t("common.checkRunning"),
+      };
+      this.runningState.running = labelMap[this.statusState] || this.$t("common.checkRunning");
+      if (this.$refs.nodeRef && typeof this.$refs.nodeRef.refreshStatusLabel === "function") {
+        this.$refs.nodeRef.refreshStatusLabel();
       }
     },
     loadUnreadNotices() {

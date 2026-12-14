@@ -188,7 +188,11 @@ func (w *Which) PingWithDialer(ctx context.Context, timeout time.Duration, diale
 	if err != nil {
 		return
 	}
-	host := tsr.ServerObj.GetHostname()
+	return w.PingEndpoint(ctx, timeout, dialer, lookup, tsr.ServerObj.GetHostname(), tsr.ServerObj.GetPort())
+}
+
+// PingEndpoint probes an already resolved database selection without rereading it.
+func (w *Which) PingEndpoint(ctx context.Context, timeout time.Duration, dialer *net.Dialer, lookup func(context.Context, string) ([]string, error), host string, port int) error {
 	if net.ParseIP(host) == nil {
 		hosts, err := lookup(ctx, host)
 		if err != nil || len(hosts) <= 0 {
@@ -204,7 +208,7 @@ func (w *Which) PingWithDialer(ctx context.Context, timeout time.Duration, diale
 	t := time.Now()
 	dialCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	conn, e := dialer.DialContext(dialCtx, "tcp", net.JoinHostPort(host, strconv.Itoa(tsr.ServerObj.GetPort())))
+	conn, e := dialer.DialContext(dialCtx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if e == nil || (strings.Contains(e.Error(), "refuse")) {
 		if e == nil {
 			_ = conn.Close()
@@ -214,48 +218,78 @@ func (w *Which) PingWithDialer(ctx context.Context, timeout time.Duration, diale
 		log.Debug("Ping: %v", e)
 		w.Latency = "TIMEOUT"
 	}
-	return
+	return nil
 }
 
-func (w *Which) LocateServerRaw() (sr *ServerRaw, err error) {
-	ind := w.ID - 1 //转化为下标
+// NodeSnapshot is local to one operation under the membership lock. Each
+// collection is decoded at most once, even if a group uses every node.
+type NodeSnapshot struct {
+	Servers       []ServerRaw
+	Subscriptions []SubscriptionRaw
+}
+
+func ReadNodeSnapshot() (NodeSnapshot, error) {
+	var s NodeSnapshot
+	var err error
+	s.Servers, err = ReadServers()
+	if err == nil {
+		s.Subscriptions, err = readSubscriptions(true)
+	}
+	return s, err
+}
+
+func (s *NodeSnapshot) Locate(w *Which) (*ServerRaw, error) {
+	if w == nil || w.ID <= 0 {
+		return nil, fmt.Errorf("invalid server selection")
+	}
+	var nodes []ServerRaw
+	var err error
 	switch w.TYPE {
 	case ServerType:
-		servers := GetServers()
-		if ind < 0 || ind >= len(servers) {
-			return nil, fmt.Errorf("LocateServerRaw: ID exceed range")
+		if s.Servers == nil {
+			s.Servers, err = ReadServers()
+			if err != nil {
+				return nil, err
+			}
 		}
-		return &servers[ind], nil
+		nodes = s.Servers
 	case SubscriptionServerType:
-		subscriptions := GetSubscriptions()
-		if w.Sub < 0 || w.Sub >= len(subscriptions) || ind < 0 || ind >= len(subscriptions[w.Sub].Servers) {
+		if s.Subscriptions == nil {
+			s.Subscriptions, err = readSubscriptions(true)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if w.Sub < 0 || w.Sub >= len(s.Subscriptions) {
 			return nil, fmt.Errorf("LocateServerRaw: ID or Sub exceed range")
 		}
-		return &subscriptions[w.Sub].Servers[ind], nil
+		nodes = s.Subscriptions[w.Sub].Servers
 	default:
 		return nil, fmt.Errorf("LocateServerRaw: invalid TYPE")
 	}
+	if w.ID > len(nodes) {
+		return nil, fmt.Errorf("LocateServerRaw: ID exceed range")
+	}
+	row := &nodes[w.ID-1]
+	if row.ServerObj == nil {
+		return nil, fmt.Errorf("server %d is unavailable, check the protocol or plugin", w.ID)
+	}
+	return row, nil
 }
 
-func (ws *Whiches) FillLinks() (err error) {
-	servers := GetServers()
-	subscriptions := GetSubscriptions()
+func (w *Which) LocateServerRaw() (*ServerRaw, error) {
+	var s NodeSnapshot
+	return s.Locate(w)
+}
+
+func (ws *Whiches) FillLinks() error {
+	var s NodeSnapshot
 	for _, w := range ws.Touches {
-		ind := w.ID - 1 //转化为下标
-		switch w.TYPE {
-		case ServerType:
-			if ind < 0 || ind >= len(servers) {
-				return fmt.Errorf("LocateServerRaw: ID exceed range")
-			}
-			w.Link = servers[ind].ServerObj.ExportToURL()
-		case SubscriptionServerType:
-			if w.Sub < 0 || w.Sub >= len(subscriptions) || ind < 0 || ind >= len(subscriptions[w.Sub].Servers) {
-				return fmt.Errorf("LocateServerRaw: ID or Sub exceed range")
-			}
-			w.Link = subscriptions[w.Sub].Servers[ind].ServerObj.ExportToURL()
-		default:
-			return fmt.Errorf("LocateServerRaw: invalid TYPE")
+		row, err := s.Locate(w)
+		if err != nil {
+			return err
 		}
+		w.Link = row.ServerObj.ExportToURL()
 	}
 	return nil
 }
@@ -281,8 +315,9 @@ func (ws *Whiches) SaveLatencies() (err error) {
 		}
 	}
 	// set servers
+	var snapshot NodeSnapshot
 	for index, which := range serverIndexes {
-		sRaw, err := which.LocateServerRaw()
+		sRaw, err := snapshot.Locate(which)
 		if err != nil {
 			return err
 		}

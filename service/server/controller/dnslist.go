@@ -87,6 +87,9 @@ func PutDnsRules(ctx *gin.Context) {
 
 // The caller holds the membership lock during persistence and core reload.
 func applyDNSRules(rules []configure.DnsRule) error {
+	if err := v2ray.ValidateDNSRules(rules, configure.GetSettingNotNil()); err != nil {
+		return err
+	}
 	old := configure.GetDnsRulesNotNil()
 	if err := configure.SetDnsRules(rules); err != nil {
 		return err
@@ -102,6 +105,7 @@ func applyDNSRules(rules []configure.DnsRule) error {
 			return err
 		}
 	}
+	service.AutoBackup()
 	return nil
 }
 

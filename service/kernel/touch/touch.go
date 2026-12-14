@@ -66,6 +66,10 @@ func NewUpdateStatus() SubscriptionStatus {
 func serverRawsToServers(rss []configure.ServerRaw, setting *configure.Setting) (ts []Server) {
 	ts = make([]Server, len(rss))
 	for i, v := range rss {
+		if v.ServerObj == nil {
+			ts[i] = Server{ID: i + 1, Name: "[unavailable]", Net: "—", Disabled: true}
+			continue
+		}
 		var address string
 		if v.ServerObj.GetPort() == 0 {
 			address = v.ServerObj.GetHostname()
@@ -165,6 +169,9 @@ func NodesRevision(servers []configure.ServerRaw, subs []configure.SubscriptionR
 		}
 		for _, n := range nodes {
 			n.ClearMeasurement()
+			if n.UnavailableHash != "" && enc.Encode(n.UnavailableHash) != nil {
+				return false
+			}
 			if err := enc.Encode(n); err != nil {
 				return false
 			}

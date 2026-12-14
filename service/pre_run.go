@@ -80,6 +80,7 @@ func run() (err error) {
 	service.StopLatencyTests()
 	v2ray.ProcessManager.CheckAndStopTransparentProxy(nil)
 	v2ray.ProcessManager.Stop(false)
+	service.FlushAutoBackup()
 	if closeErr := db.Close(); closeErr != nil {
 		log.Warn("closing database: %v", closeErr)
 	}

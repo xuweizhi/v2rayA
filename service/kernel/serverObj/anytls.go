@@ -86,6 +86,9 @@ func (s *AnyTLS) Configuration(info PriorInfo) (c Configuration, err error) {
 	}
 	q := u.Query()
 	sni := q.Get("sni")
+	if sni == "" {
+		sni = q.Get("peer")
+	}
 	minIdle, _ := strconv.Atoi(q.Get("minIdleSession"))
 	if minIdle < 0 {
 		minIdle = 0

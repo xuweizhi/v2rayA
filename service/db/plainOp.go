@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -15,6 +16,8 @@ func makeKey(bucket string, key string) string {
 	return bucket + ":" + key
 }
 
+var ErrKeyNotFound = errors.New("Get: key is not found")
+
 // Get retrieves a value from system_config table by key and unmarshals it into val.
 func Get(bucket string, key string, val interface{}) (err error) {
 	db := GetDB()
@@ -27,7 +30,7 @@ func Get(bucket string, key string, val interface{}) (err error) {
 		err = db.QueryRow("SELECT value FROM system_config WHERE key = ?", key).Scan(&value)
 	}
 	if err == sql.ErrNoRows {
-		return fmt.Errorf("Get: key is not found")
+		return ErrKeyNotFound
 	}
 	if err != nil {
 		return err

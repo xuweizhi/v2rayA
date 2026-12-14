@@ -241,8 +241,9 @@ func collectNodeIPs(tmpl *Template) []string {
 	// This is the most reliable source because it does not depend on whether
 	// serverInfoMap was populated (e.g. balancer paths skip serverInfoMap).
 	if css := configure.GetConnectedServers(); css != nil {
+		var snapshot configure.NodeSnapshot
 		for _, cs := range css.Get() {
-			sr, err := cs.LocateServerRaw()
+			sr, err := snapshot.Locate(cs)
 			if err != nil {
 				log.Warn("tinytun: failed to locate server raw for skip_ips: %v", err)
 				continue
@@ -424,93 +425,57 @@ func collectExcludeProcesses(customRaw string) []string {
 	return dedupeStrings(processes)
 }
 
-// domainPatternToYamlRule converts a v2rayA domain pattern and routing action into a TinyTun
-// YAML compact routing rule string: "match(<condition>),<action>".
-//
-// For geosite: patterns, geositePath is set at the routing level (geosite_file); this function
-// does NOT embed it inline. For ext:file:tag patterns, the explicit file path is embedded inline.
-// action should be a group name (e.g., "direct", "proxy") or "reject".
-// Returns ("", false) if the pattern is unsupported.
-func domainPatternToYamlRule(pattern, geositePath, action string) (string, bool) {
-	var condition string
-	switch {
-	case strings.HasPrefix(pattern, "geosite:"):
+func validateTinyTunDNSRules(rules []configure.DnsRule) error {
+	_, err := buildTinyTunDNSConfigFromRules(rules)
+	return err
+}
+
+func (pattern dnsPattern) tinyTunCondition(geositePath string) (string, error) {
+	kind := pattern.kind
+	switch kind {
+	case "geosite":
 		if geositePath == "" {
-			return "", false
+			return "", fmt.Errorf("no geosite file")
 		}
-		condition = pattern // e.g. "geosite:cn" — geosite_file is set at routing level
-
-	case strings.HasPrefix(pattern, "ext:"):
-		// ext:filename.dat:tag — resolve to absolute path and embed inline
-		parts := strings.SplitN(strings.TrimPrefix(pattern, "ext:"), ":", 2)
-		if len(parts) != 2 {
-			return "", false
+	case "ext":
+		file, tag, _ := strings.Cut(pattern.value, ":")
+		path, err := asset.Lookup(file)
+		if err != nil {
+			return "", err
 		}
-		filePath, err := asset.GetV2rayLocationAsset(parts[0])
-		if err != nil || filePath == "" {
-			return "", false
-		}
-		// Normalize to forward slashes so the path is valid YAML on all platforms.
-		filePath = strings.ReplaceAll(filePath, "\\", "/")
-		condition = "geosite:" + parts[1] + ":" + filePath
-
-	case strings.HasPrefix(pattern, "full:"):
-		condition = "domain:" + strings.TrimPrefix(pattern, "full:")
-
-	case strings.HasPrefix(pattern, "domain:"):
-		// In v2rayA, "domain:" means suffix match (the domain itself and all sub-domains).
-		condition = "suffix:" + strings.TrimPrefix(pattern, "domain:")
-
-	case strings.HasPrefix(pattern, "suffix:"):
-		condition = "suffix:" + strings.TrimPrefix(pattern, "suffix:")
-
-	case strings.HasPrefix(pattern, "keyword:"):
-		condition = "keyword:" + strings.TrimPrefix(pattern, "keyword:")
-
-	case strings.HasPrefix(pattern, "regexp:"):
-		condition = "regex:" + strings.TrimPrefix(pattern, "regexp:")
-
-	default:
-		// Plain domain (no prefix) → suffix match, consistent with v2ray behaviour.
-		if net.ParseIP(pattern) == nil && pattern != "" && !strings.Contains(pattern, "/") {
-			condition = "suffix:" + pattern
-		} else {
-			return "", false
-		}
+		return "geosite:" + tag + ":" + filepath.ToSlash(path), nil
+	case "full":
+		kind = "domain" // TinyTun calls an exact match "domain".
+	case "regexp":
+		kind = "regex"
 	}
-	return fmt.Sprintf("match(%s),%s", condition, action), true
+	return kind + ":" + pattern.value, nil
 }
 
 // TinyTun selects upstreams by group. Keep independently routed resolvers in
 // separate groups, even when they share the same outbound.
 func buildTinyTunDNSConfigFromRules(rawRules []configure.DnsRule) (tinytunDnsConf, error) {
-	geositePath, _ := asset.GetV2rayLocationAsset("geosite.dat")
+	geositePath, _ := asset.Lookup("geosite.dat")
 	geositePath = filepath.ToSlash(geositePath)
 	var routingRules []string
 	var groups []tinytunDnsGroupConf
 	fallbackGroup := ""
 	groupsByEndpoint := make(map[[3]string]string)
-	for i, rule := range configure.MigrateDnsRules(rawRules) {
-		if rule.IP != "" || rule.ClientIP != "" || (rule.QueryType != "" && rule.QueryType != "*") {
+	for i, rawRule := range configure.MigrateDnsRules(rawRules) {
+		rule, err := parseDNSRule(rawRule)
+		if err != nil {
+			return tinytunDnsConf{}, fmt.Errorf("TinyTun DNS rule %d (%s): %w", i+1, rawRule.RuleID, err)
+		}
+		if len(rule.ips) > 0 || len(rule.clientIPs) > 0 || len(rule.queryTypes) > 0 {
 			return tinytunDnsConf{}, fmt.Errorf("TinyTun DNS rule %q: IP, client IP and query type filters require the core DNS module", rule.RuleID)
 		}
 		action := "reject"
-		if rule.Action != "reject" && rule.Outbound != "block" {
+		if rule.Action != "reject" {
 			upstream := rule.Outbound
-			if rule.Action == "bypass" {
-				upstream = "direct"
-			}
 			if upstream != "proxy" && upstream != "direct" {
 				return tinytunDnsConf{}, fmt.Errorf("TinyTun DNS rule %q: unsupported outbound %q", rule.RuleID, upstream)
 			}
-			server := rule.Upstream
-			if server == "localhost" {
-				server = "127.0.0.1"
-			}
-			protocol, addr, _, err := parseDNSUpstream(server)
-			if err != nil {
-				return tinytunDnsConf{}, fmt.Errorf("TinyTun DNS rule %q: %w", rule.RuleID, err)
-			}
+			protocol, addr := rule.protocol, rule.address
 			switch protocol {
 			case "tcp-tls":
 				protocol = "dot"
@@ -527,8 +492,7 @@ func buildTinyTunDNSConfigFromRules(rawRules []configure.DnsRule) (tinytunDnsCon
 				groupsByEndpoint[endpoint] = action
 			}
 		}
-		domain := strings.TrimSpace(rule.Domain)
-		if domain == "" {
+		if len(rule.patterns) == 0 {
 			if action == "reject" {
 				routingRules = append(routingRules, "match(*),reject")
 			} else {
@@ -536,16 +500,12 @@ func buildTinyTunDNSConfigFromRules(rawRules []configure.DnsRule) (tinytunDnsCon
 			}
 			continue
 		}
-		for _, pattern := range strings.FieldsFunc(domain, func(r rune) bool { return r == '\n' || r == ',' }) {
-			pattern = strings.TrimSpace(pattern)
-			if pattern == "" {
-				continue
+		for _, pattern := range rule.patterns {
+			condition, err := pattern.tinyTunCondition(geositePath)
+			if err != nil {
+				return tinytunDnsConf{}, fmt.Errorf("TinyTun DNS rule %q: %w", rule.RuleID, err)
 			}
-			if expression, ok := domainPatternToYamlRule(pattern, geositePath, action); ok {
-				routingRules = append(routingRules, expression)
-			} else {
-				return tinytunDnsConf{}, fmt.Errorf("TinyTun DNS rule %q: unavailable domain matcher %q", rule.RuleID, pattern)
-			}
+			routingRules = append(routingRules, fmt.Sprintf("match(%s),%s", condition, action))
 		}
 	}
 	if fallbackGroup == "" {

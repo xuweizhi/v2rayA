@@ -2,8 +2,10 @@ package configure
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"net/url"
@@ -125,9 +127,19 @@ func RemoveServers(indexes []int) (err error) {
 	return db.ListRemove("touch", "servers", indexes)
 }
 func SetServer(index int, server *ServerRaw) (err error) {
+	if server != nil && server.UnavailableHash != "" {
+		return fmt.Errorf("cannot save an unavailable server")
+	}
 	return db.ListSet("touch", "servers", index, server)
 }
 func SetSubscription(index int, subscription *SubscriptionRaw) (err error) {
+	if subscription != nil {
+		for _, node := range subscription.Servers {
+			if node.UnavailableHash != "" {
+				return fmt.Errorf("cannot save a subscription containing unavailable servers")
+			}
+		}
+	}
 	return db.ListSet("touch", "subscriptions", index, subscription)
 }
 func SetSetting(setting *Setting) (err error) {
@@ -152,20 +164,32 @@ func IsConfigureNotExists() bool {
 	return err != nil || l == 0
 }
 
-func GetServers() []ServerRaw {
-	r := make([]ServerRaw, 0)
-	raw, err := db.ListGetAll("touch", "servers")
-	if err == nil {
-		for _, b := range raw {
-			t, e := Bytes2ServerRaw(b)
-			if e != nil {
-				log.Warn("GetServers: %v", e)
-				continue
-			}
-			r = append(r, *t)
-		}
+// ReadServers keeps the database position of every row. A plugin may disappear
+// between runs. Compacting the list here would redirect edits and saved groups.
+func ReadServers() ([]ServerRaw, error) {
+	rows, err := db.ListGetAll("touch", "servers")
+	if err != nil {
+		return nil, err
 	}
-	return r
+	result := make([]ServerRaw, len(rows))
+	for i, row := range rows {
+		node, err := Bytes2ServerRaw(row)
+		if err != nil {
+			log.Warn("GetServers: unavailable row %d: %v", i+1, err)
+			result[i] = unavailableServer(row)
+			continue
+		}
+		result[i] = *node
+	}
+	return result, nil
+}
+
+func GetServers() []ServerRaw {
+	rows, err := ReadServers()
+	if err != nil {
+		log.Warn("GetServers: %v", err)
+	}
+	return rows
 }
 
 // ReadSubscriptions refuses partial lists. Group members address nodes by
@@ -175,11 +199,42 @@ func ReadSubscriptions() ([]SubscriptionRaw, error) {
 }
 
 func GetSubscriptions() []SubscriptionRaw {
-	subs, _ := readSubscriptions(true)
+	subs, err := readSubscriptions(true)
+	if err != nil {
+		log.Warn("GetSubscriptions: %v", err)
+	}
 	return subs
 }
 
-func readSubscriptions(skipInvalid bool) ([]SubscriptionRaw, error) {
+func unavailableServer(row []byte) ServerRaw {
+	return ServerRaw{Disabled: true, UnavailableHash: fmt.Sprintf("%x", sha256.Sum256(row))}
+}
+
+// A single unsupported plugin should not hide other servers or renumber
+// subscriptions. This fallback is for read-only snapshots only. A writer
+// replacing an entire subscription must still decode every original row.
+func displaySubscription(row []byte) (SubscriptionRaw, error) {
+	var sub SubscriptionRaw
+	var data = struct {
+		*SubscriptionRaw
+		Nodes []json.RawMessage `json:"servers"`
+	}{SubscriptionRaw: &sub}
+	if err := json.Unmarshal(row, &data); err != nil {
+		return sub, err
+	}
+	sub.Servers = make([]ServerRaw, len(data.Nodes))
+	for i, b := range data.Nodes {
+		node, err := Bytes2ServerRaw(b)
+		if err != nil {
+			sub.Servers[i] = unavailableServer(b)
+		} else {
+			sub.Servers[i] = *node
+		}
+	}
+	return sub, nil
+}
+
+func readSubscriptions(allowUnavailable bool) ([]SubscriptionRaw, error) {
 	subs := make([]SubscriptionRaw, 0)
 	rows, err := db.ListGetAll("touch", "subscriptions")
 	if err != nil {
@@ -188,10 +243,15 @@ func readSubscriptions(skipInvalid bool) ([]SubscriptionRaw, error) {
 	for index, row := range rows {
 		sub, err := Bytes2SubscriptionRaw(row)
 		if err != nil {
-			if !skipInvalid {
+			if !allowUnavailable {
 				return nil, fmt.Errorf("cannot read subscription %d: %w", index+1, err)
 			}
-			log.Warn("%v", err)
+			log.Warn("GetSubscriptions: unavailable row %d: %v", index+1, err)
+			display, err := displaySubscription(row)
+			if err != nil {
+				return nil, fmt.Errorf("cannot read subscription %d: %w", index+1, err)
+			}
+			subs = append(subs, display)
 			continue
 		}
 		subs = append(subs, *sub)
@@ -254,18 +314,18 @@ func GetSettingNotNil() *Setting {
 	return r
 }
 func GetPortsNotNil() *Ports {
-	p := new(Ports)
-	_ = db.Get("system", "ports", &p)
-	if p == nil {
-		p = new(Ports)
-		p.Socks5 = 20170
-		p.Http = 20171
-		p.Socks5WithPac = 0
-		p.HttpWithPac = 20172
-		p.Vmess = 0
-		p.Api = ApiPort{Port: 0}
+	var ports *Ports
+	err := db.Get("system", "ports", &ports)
+	if err == db.ErrKeyNotFound {
+		defaults := New().Ports
+		return &defaults
 	}
-	return p
+	if err != nil || ports == nil {
+		// Corrupt data should not re-enable a deliberately disabled listener.
+		log.Warn("GetPorts: invalid stored ports: %v", err)
+		return &Ports{}
+	}
+	return ports
 }
 func GetCustomPacNotNil() *CustomPac {
 	r := new(CustomPac)

@@ -369,6 +369,7 @@ func TestRestoreFromBackupResolvesExecutableBeforeMarkerAndCleansMarkerOnExecFai
 		t.Fatal(err)
 	}
 	validBackup := filepath.Join(backupDir(), "valid.db")
+	t.Cleanup(func() { _ = os.Remove(validBackup) })
 	restoreFixture(t, validBackup, "ok")
 
 	origResolve := resolveRestoreExecutable

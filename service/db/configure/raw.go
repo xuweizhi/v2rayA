@@ -1,6 +1,8 @@
 package configure
 
 import (
+	"fmt"
+
 	jsoniter "github.com/json-iterator/go"
 	"github.com/tidwall/gjson"
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
@@ -17,6 +19,9 @@ type LatencyMeta struct {
 }
 
 type ServerRaw struct {
+	// Populated only for display and revision checks. Never serialize a placeholder.
+	UnavailableHash string `json:"-"`
+
 	// These invalidation markers are consumed by a successful subscription
 	// reconciliation or a persisted measurement of this particular node.
 	BackendChanged bool `json:"backendChanged,omitempty"`
@@ -111,6 +116,11 @@ func Bytes2SubscriptionRaw(b []byte) (*SubscriptionRaw, error) {
 	if err := jsoniter.Unmarshal(b, &s); err != nil {
 		return nil, err
 	}
+	for i := range s.Servers {
+		if s.Servers[i].ServerObj == nil {
+			return nil, fmt.Errorf("missing subscription server %d", i+1)
+		}
+	}
 	if s.Servers == nil {
 		s.Servers = []ServerRaw{}
 	}
@@ -128,6 +138,9 @@ func Bytes2ServerRaw(b []byte) (*ServerRaw, error) {
 	obj, err := serverObj.New(protocol)
 	if err != nil {
 		return nil, err
+	}
+	if !gjson.GetBytes(b, "serverObj").IsObject() {
+		return nil, fmt.Errorf("missing server object")
 	}
 	s.ServerObj = obj
 	if err := jsoniter.Unmarshal(b, &s); err != nil {

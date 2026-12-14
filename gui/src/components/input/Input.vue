@@ -59,7 +59,7 @@
 </template>
 
 <script>
-import Icon from "buefy/src/components/icon/Icon";
+import Icon from "buefy/src/components/icon/Icon.vue";
 import config from "buefy/src/utils/config";
 import FormElementMixin from "buefy/src/utils/FormElementMixin";
 
@@ -202,7 +202,7 @@ export default {
       this.newType = this.isPasswordVisible ? "text" : "password";
 
       this.$nextTick(() => {
-        this.$refs.input.focus();
+        this.$refs.input?.focus();
       });
     },
 

@@ -3,6 +3,8 @@ package configure
 import (
 	"fmt"
 	"math"
+	"net"
+	"strconv"
 	"time"
 )
 
@@ -19,6 +21,21 @@ func (s *Setting) Validate() error {
 	}
 	if s.SubscriptionAutoUpdateMode == AutoUpdateAtIntervals && !validUpdateHours(s.SubscriptionAutoUpdateIntervalHour) {
 		return fmt.Errorf("subscription update interval must be a positive, representable number of hours")
+	}
+	_, port, err := net.SplitHostPort(s.DNSListenAddress())
+	if err != nil {
+		return fmt.Errorf("invalid DNS listener address: %w", err)
+	}
+	// The service dials and redirects traffic to this same port. An ephemeral
+	// listener would leave that destination unknown.
+	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+		return fmt.Errorf("invalid DNS listener port %q", port)
+	}
+	if s.DnsCacheSize < 0 || s.DnsCacheMinTTL < 0 || s.DnsCacheMaxTTL < 0 {
+		return fmt.Errorf("DNS cache size and TTLs must be non-negative")
+	}
+	if s.DnsCacheMaxTTL > 0 && s.DnsCacheMinTTL > s.DnsCacheMaxTTL {
+		return fmt.Errorf("DNS cache minimum TTL must not exceed maximum TTL")
 	}
 	return nil
 }

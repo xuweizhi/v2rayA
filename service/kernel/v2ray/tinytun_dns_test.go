@@ -32,3 +32,17 @@ func TestTinyTunDNSRetainsUpstreamAndTransportPerRule(t *testing.T) {
 		t.Fatalf("routing = %+v", cfg.Routing)
 	}
 }
+
+func TestTinyTunExactAndRegexMatchers(t *testing.T) {
+	cfg, err := buildTinyTunDNSConfigFromRules([]configure.DnsRule{
+		{Action: "reject", Domain: "Demo.Example.\r\nregexp:^a{1,3}[.]example$\nkeyword:HELLO"},
+		{Upstream: "127.0.0.1:5353", Outbound: "direct"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"match(domain:demo.example),reject", "match(regex:^a{1,3}[.]example$),reject", "match(keyword:hello),reject"}
+	if !slices.Equal(cfg.Routing.Rules, want) {
+		t.Fatalf("TinyTun routing: %v", cfg.Routing.Rules)
+	}
+}

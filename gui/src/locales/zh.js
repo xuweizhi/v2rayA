@@ -12,6 +12,8 @@ export default {
     language: "语言",
   },
   common: {
+    languageLoadError: "语言包加载失败，请检查网络并刷新页面。",
+    dialogLoadError: "窗口加载失败，请检查网络并刷新页面。",
     outboundSetting: "代理分组设置",
     setting: "设置",
     about: "关于",
@@ -402,8 +404,8 @@ export default {
     portApi: "Api 端口（0 表示随机）",
     apiServices: "API 启用服务",
     messages: [
-      "如需修改后端运行地址(默认0.0.0.0:2017)，可添加环境变量<code>V2RAYA_ADDRESS</code>或添加启动参数<code>--address</code>。",
-      "docker模式下如果未使用<code>--privileged --network host</code>参数启动容器，可通过修改端口映射修改socks5、http端口。",
+      "如需修改后端运行地址(默认0.0.0.0:2017)，可添加环境变量{addressEnv}或添加启动参数{addressFlag}。",
+      "docker模式下如果未使用{networkFlag}参数启动容器，可通过修改端口映射修改socks5、http端口。",
       "docker模式下不能正确判断端口占用，请确保输入的端口未被其他程序占用。",
       "如将端口设为0则表示关闭该端口。",
     ],
@@ -481,6 +483,7 @@ export default {
     servername: "节点名称",
     port: "端口号",
     forceTLS: "强制开启TLS",
+    removedTransport: "{name}（内置核心已移除）",
     noObfuscation: "不伪装",
     httpObfuscation: "伪装为HTTP",
     srtpObfuscation: "伪装视频通话(SRTP)",

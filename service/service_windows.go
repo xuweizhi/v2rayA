@@ -203,6 +203,7 @@ func doCleanup() {
 
 	// Step 4: close the database.
 	elog.Info(1, "Closing database...")
+	service.FlushAutoBackup()
 	if err := db.Close(); err != nil {
 		elog.Error(1, fmt.Sprintf("Failed to close database: %v", err))
 	} else {

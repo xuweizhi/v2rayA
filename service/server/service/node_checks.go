@@ -146,18 +146,20 @@ func (report *ImportResult) reviewNodes(nodes []serverObj.ServerObj) {
 	}
 }
 
-func checkNodesRevision(revision string) error {
+func checkedNodeSnapshot(revision string) (configure.NodeSnapshot, error) {
 	if revision == "" {
-		return nil
+		return configure.NodeSnapshot{}, nil
 	}
-	subs, err := configure.ReadSubscriptions()
-	if err != nil {
-		return err
+	snapshot, err := configure.ReadNodeSnapshot()
+	if err == nil && touch.NodesRevision(snapshot.Servers, snapshot.Subscriptions, configure.GetSettingNotNil()) != revision {
+		err = ErrPreviewChanged
 	}
-	if touch.NodesRevision(configure.GetServers(), subs, configure.GetSettingNotNil()) != revision {
-		return ErrPreviewChanged
-	}
-	return nil
+	return snapshot, err
+}
+
+func checkNodesRevision(revision string) error {
+	_, err := checkedNodeSnapshot(revision)
+	return err
 }
 
 func CheckNodes(req NodeCheckRequest) (page NodeCheckPage, err error) {
@@ -181,8 +183,8 @@ func CheckNodes(req NodeCheckRequest) (page NodeCheckPage, err error) {
 		req.Limit = 100
 	}
 	membershipMu.Lock()
-	standalone := configure.GetServers()
-	subs, err := configure.ReadSubscriptions()
+	snapshot, err := configure.ReadNodeSnapshot()
+	standalone, subs := snapshot.Servers, snapshot.Subscriptions
 	setting := configure.GetSettingNotNil()
 	membershipMu.Unlock()
 	if err != nil {

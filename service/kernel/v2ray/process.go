@@ -123,17 +123,6 @@ func NewProcess(tmpl *Template,
 	process.cmd = cmd
 	process.proc = cmd.Process
 	rollbackStage = 1 // xray 已启动
-	if err = poststart(); err != nil {
-		// Kill and reap immediately so no zombie or os/exec pipe FD is leaked.
-		process.expectedStop.Store(true)
-		process.procCancel = nil
-		cancel()
-		_ = cmd.Wait()
-		lw.Flush()
-		close(process.done)
-		rollbackStage = 0
-		return nil, err
-	}
 
 	const (
 		startupStateStarting    = int32(0)
@@ -174,32 +163,34 @@ func NewProcess(tmpl *Template,
 			postUnexpectedStop(process)
 		}
 	}()
-	// ports to check
-	portList := []string{strconv.Itoa(tmpl.ApiPort)}
-	log.Trace("portList for connectivity test: %+v", portList)
+	// An open API port alone does not mean the DNS listeners are bound.
+	// Wait for both the child handshake and a reachable API socket.
 	startTime := time.Now()
-	startTimeOut := time.Duration(conf.GetEnvironmentConfig().CoreStartupTimeout) * time.Second
-	for i := 0; i < len(portList); {
-		conn, dialErr := net.Dial("tcp", net.JoinHostPort("127.0.0.1", portList[i]))
-		if dialErr == nil {
-			_ = conn.Close()
-			i++
-			continue
-		}
+	timeout := time.Duration(conf.GetEnvironmentConfig().CoreStartupTimeout) * time.Second
+	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(tmpl.ApiPort))
+	for {
 		if startupState.Load() == startupStateExitedEarly {
-			if log.GetLevel() > log.ParseLevel("info") {
-				log.Error("some critical information may lost due to your log level")
-			}
-			return nil, fmt.Errorf("unexpected exiting: check the log for more information")
+			return nil, fmt.Errorf("core exited before startup completed: check the log for more information")
 		}
-		if time.Since(startTime) > startTimeOut {
-			log.Info("Attempting to terminate timed-out process with SIGTERM")
-			if cmd.Process != nil {
-				_ = cmd.Process.Signal(syscall.SIGTERM)
+		if lw.ready.Load() {
+			conn, dialErr := net.DialTimeout("tcp", address, 200*time.Millisecond)
+			if dialErr == nil {
+				_ = conn.Close()
+				break
 			}
-			return nil, fmt.Errorf("timeout: check the log for more information")
 		}
-		time.Sleep(100 * time.Millisecond)
+		if time.Since(startTime) >= timeout {
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+			return nil, fmt.Errorf("timeout waiting for core readiness and API listener: check the log for more information")
+		}
+		select {
+		case <-process.done:
+			return nil, fmt.Errorf("core exited before startup completed: check the log for more information")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	if err = poststart(); err != nil {
+		return nil, err
 	}
 	if !startupState.CompareAndSwap(startupStateStarting, startupStateRunning) {
 		return nil, fmt.Errorf("unexpected exiting: check the log for more information")
@@ -211,6 +202,7 @@ func NewProcess(tmpl *Template,
 const maxLogInfoPendingBytes = 64 * 1024
 
 type logInfoWriter struct {
+	ready   atomic.Bool
 	mu      sync.Mutex
 	pending string
 }
@@ -257,10 +249,20 @@ func (w *logInfoWriter) Flush() {
 }
 
 func (w *logInfoWriter) emitLine(line string) {
+	if line == "v2raya_core: ready" {
+		w.ready.Store(true)
+		return
+	}
 	// remove timestamp
 	fields := strings.SplitN(line, " ", 3)
 	if len(fields) >= 3 {
 		if _, err := time.Parse("2006/01/02 15:04:05", fields[0]+" "+fields[1]); err == nil {
+			// Older bundled cores emitted this final message only after
+			// Start returned successfully (or DNS was explicitly absent).
+			if strings.HasPrefix(fields[2], "[dns module] started successfully, listening on ") ||
+				fields[2] == "[dns module] no dns_module config found, skipping" {
+				w.ready.Store(true)
+			}
 			recordConnectionLine(fields[2])
 			log.Info("%v", fields[2])
 			return
@@ -447,8 +449,9 @@ func getConnectedServerObjs() ([]serverObj.ServerObj, []serverInfo, error) {
 	}
 	serverInfos := make([]serverInfo, 0, css.Len())
 	serverObjs := make([]serverObj.ServerObj, 0, css.Len())
+	var snapshot configure.NodeSnapshot
 	for _, cs := range css.Get() {
-		sr, err := cs.LocateServerRaw()
+		sr, err := snapshot.Locate(cs)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -457,9 +460,7 @@ func getConnectedServerObjs() ([]serverObj.ServerObj, []serverInfo, error) {
 			OutboundName: cs.Outbound,
 		})
 		if cs.TYPE == configure.SubscriptionServerType {
-			if sub := configure.GetSubscription(cs.Sub); sub != nil {
-				serverInfos[len(serverInfos)-1].NodeDNS = sub.Extra.EffectiveNodeDNS()
-			}
+			serverInfos[len(serverInfos)-1].NodeDNS = snapshot.Subscriptions[cs.Sub].Extra.EffectiveNodeDNS()
 		}
 		serverObjs = append(serverObjs, sr.ServerObj)
 	}

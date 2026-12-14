@@ -1,13 +1,10 @@
 import zh from "./zh";
 import en from "./en";
-import fa from "./fa-ir";
-import ru from "./ru";
-import pt from "./pt-br";
 
-export default {
-  zh,
-  en,
-  fa,
-  ru,
-  pt,
+export default { zh, en };
+
+export const localeLoaders = {
+  fa: () => import("./fa-ir"),
+  ru: () => import("./ru"),
+  pt: () => import("./pt-br"),
 };

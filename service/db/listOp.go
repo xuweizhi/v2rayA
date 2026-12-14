@@ -296,7 +296,7 @@ func ListGetAll(bucket string, key string) (list [][]byte, err error) {
 
 	switch bucket + "/" + key {
 	case "touch/servers":
-		rows, err := db.Query("SELECT config_json FROM servers WHERE type = 'server' ORDER BY sort")
+		rows, err := db.Query("SELECT sort, config_json FROM servers WHERE type = 'server' ORDER BY sort")
 		if err != nil {
 			return nil, err
 		}
@@ -304,8 +304,12 @@ func ListGetAll(bucket string, key string) (list [][]byte, err error) {
 
 		for rows.Next() {
 			var configJSON string
-			if err := rows.Scan(&configJSON); err != nil {
+			var pos int
+			if err := rows.Scan(&pos, &configJSON); err != nil {
 				return nil, err
+			}
+			if pos != len(list) {
+				return nil, fmt.Errorf("non-contiguous server positions at %d", pos)
 			}
 			list = append(list, []byte(configJSON))
 		}
@@ -328,16 +332,21 @@ func ListGetAll(bucket string, key string) (list [][]byte, err error) {
 			decryptPassword string
 			extraJSON       string
 		}
-		rows, err := tx.Query("SELECT id, address, remarks, status, info, auto_select, decrypt_password, extra_json FROM subscriptions ORDER BY sort")
+		rows, err := tx.Query("SELECT id, address, remarks, status, info, auto_select, decrypt_password, extra_json, sort FROM subscriptions ORDER BY sort")
 		if err != nil {
 			return nil, err
 		}
 		var metas []subMeta
 		for rows.Next() {
 			var m subMeta
-			if err := rows.Scan(&m.id, &m.address, &m.remarks, &m.status, &m.info, &m.autoSelectInt, &m.decryptPassword, &m.extraJSON); err != nil {
+			var pos int
+			if err := rows.Scan(&m.id, &m.address, &m.remarks, &m.status, &m.info, &m.autoSelectInt, &m.decryptPassword, &m.extraJSON, &pos); err != nil {
 				rows.Close()
 				return nil, err
+			}
+			if pos != len(metas) {
+				rows.Close()
+				return nil, fmt.Errorf("non-contiguous subscription positions at %d", pos)
 			}
 			metas = append(metas, m)
 		}
@@ -351,16 +360,21 @@ func ListGetAll(bucket string, key string) (list [][]byte, err error) {
 
 		serversBySub := make(map[int64][]string, len(metas))
 		if len(metas) > 0 {
-			serverRows, err := tx.Query("SELECT sub_id, config_json FROM servers WHERE type = 'subscription_server' ORDER BY sub_id, sort")
+			serverRows, err := tx.Query("SELECT sub_id, sort, config_json FROM servers WHERE type = 'subscription_server' ORDER BY sub_id, sort")
 			if err != nil {
 				return nil, err
 			}
 			for serverRows.Next() {
 				var subID int64
 				var s string
-				if err := serverRows.Scan(&subID, &s); err != nil {
+				var pos int
+				if err := serverRows.Scan(&subID, &pos, &s); err != nil {
 					serverRows.Close()
 					return nil, err
+				}
+				if pos != len(serversBySub[subID]) {
+					serverRows.Close()
+					return nil, fmt.Errorf("non-contiguous node positions for subscription %d", subID)
 				}
 				serversBySub[subID] = append(serversBySub[subID], s)
 			}

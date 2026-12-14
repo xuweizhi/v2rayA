@@ -1,6 +1,7 @@
 package service
 
 import (
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,18 +18,25 @@ import (
 
 // backupKeep is the number of automatic backups to retain.
 const backupKeep = 5
+const backupPrefix = "v2raya-backup-"
+const backupTimestamp = "20060102-150405.000000"
+
+func backupName(t time.Time) string {
+	return backupPrefix + t.Format(backupTimestamp) + ".db"
+}
 
 // backupMinInterval is the minimum interval between two automatic backups.
 const backupMinInterval = 10 * time.Minute
 
 type BackupItem struct {
-	Name    string `json:"name"`
-	Size    int64  `json:"size"`
-	ModTime int64  `json:"modTime"`
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	ModTime  int64  `json:"modTime"`
+	modified time.Time
 }
 
 var backupMu sync.Mutex
-var lastAutoBackup time.Time
+var automaticBackups = backupQueue{interval: backupMinInterval}
 
 // backupDir returns the directory that stores backups.
 func backupDir() string {
@@ -37,15 +45,18 @@ func backupDir() string {
 
 // CreateBackup snapshots the current database into the backups directory and
 // prunes old backups beyond the retention limit.
-func CreateBackup() (item BackupItem, err error) {
+func CreateBackup() (BackupItem, error) {
+	return createBackup(db.GetDB(), backupDir())
+}
+
+func createBackup(database *sql.DB, dir string) (item BackupItem, err error) {
 	backupMu.Lock()
 	defer backupMu.Unlock()
 
-	dir := backupDir()
 	if err = os.MkdirAll(dir, os.ModeDir|0750); err != nil {
 		return item, fmt.Errorf("failed to create backup directory: %w", err)
 	}
-	name := "v2raya-backup-" + time.Now().Format("20060102-150405.000000") + ".db"
+	name := backupName(time.Now())
 	path := filepath.Join(dir, name)
 	// Reserve the destination with private permissions before SQLite opens
 	// it. VACUUM INTO accepts an existing empty file.
@@ -57,7 +68,7 @@ func CreateBackup() (item BackupItem, err error) {
 		_ = os.Remove(path)
 		return item, err
 	}
-	if _, err = db.GetDB().Exec("VACUUM INTO ?", path); err != nil {
+	if _, err = database.Exec("VACUUM INTO ?", path); err != nil {
 		_ = os.Remove(path)
 		return item, fmt.Errorf("failed to backup database: %w", err)
 	}
@@ -66,47 +77,115 @@ func CreateBackup() (item BackupItem, err error) {
 		return item, err
 	}
 	item = BackupItem{Name: name, Size: info.Size(), ModTime: info.ModTime().Unix()}
-	pruneBackups()
+	pruneBackups(dir, name)
 	return item, nil
 }
 
 // pruneBackups removes the oldest automatic backups beyond backupKeep.
-func pruneBackups() {
-	items, err := ListBackups()
+func pruneBackups(dir, protected string) {
+	items, err := listBackups(dir)
 	if err != nil {
+		log.Warn("listing backups for retention: %v", err)
 		return
 	}
-	if len(items) <= backupKeep {
-		return
-	}
-	for _, item := range items[backupKeep:] {
-		_ = os.Remove(filepath.Join(backupDir(), item.Name))
-		log.Info("pruned old backup %v", item.Name)
+	// A clock adjustment must never cause the file just returned to be removed.
+	remaining := len(items)
+	for i := len(items) - 1; i >= 0 && remaining > backupKeep; i-- {
+		name := items[i].Name
+		if name == protected {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, name)); err != nil {
+			log.Warn("pruning backup %s: %v", name, err)
+			continue
+		}
+		remaining--
+		log.Info("pruned old backup %v", name)
 	}
 }
 
-// AutoBackup creates a debounced backup after configuration changes.
+// A change during the cooldown needs one more snapshot even if the user never
+// saves again. Serialize the timer, disabling, and shutdown with the snapshot
+// so a callback cannot reopen a closed database or write to a new profile.
+type backupQueue struct {
+	mu          sync.Mutex
+	interval    time.Duration
+	lastSuccess time.Time
+	timer       *time.Timer
+	pending     func() error
+}
+
+func (q *backupQueue) schedule(save func() error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.pending = save
+	if save == nil {
+		q.stopLocked()
+		q.lastSuccess = time.Time{}
+		return
+	}
+	if q.timer != nil {
+		return
+	}
+	delay := time.Until(q.lastSuccess.Add(q.interval))
+	var timer *time.Timer
+	timer = time.AfterFunc(delay, func() {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		if q.timer == timer {
+			q.runLocked()
+		}
+	})
+	q.timer = timer
+}
+
+func (q *backupQueue) stopLocked() {
+	if q.timer != nil {
+		q.timer.Stop()
+		q.timer = nil
+	}
+}
+
+func (q *backupQueue) runLocked() {
+	q.stopLocked()
+	if q.pending == nil {
+		return
+	}
+	save := q.pending
+	q.pending = nil
+	if err := save(); err != nil {
+		log.Warn("AutoBackup: %v", err)
+		return
+	}
+	q.lastSuccess = time.Now()
+}
+
+// AutoBackup is called only after a configuration change has committed.
 func AutoBackup() {
 	if !configure.GetSettingNotNil().AutoBackup {
+		automaticBackups.schedule(nil)
 		return
 	}
-	backupMu.Lock()
-	if time.Since(lastAutoBackup) < backupMinInterval {
-		backupMu.Unlock()
-		return
-	}
-	lastAutoBackup = time.Now()
-	backupMu.Unlock()
-	go func() {
-		if _, err := CreateBackup(); err != nil {
-			log.Warn("AutoBackup: %v", err)
-		}
-	}()
+	database, dir := db.GetDB(), backupDir()
+	automaticBackups.schedule(func() error {
+		_, err := createBackup(database, dir)
+		return err
+	})
+}
+
+// FlushAutoBackup drains the last change before the database is closed.
+func FlushAutoBackup() {
+	automaticBackups.mu.Lock()
+	defer automaticBackups.mu.Unlock()
+	automaticBackups.runLocked()
 }
 
 // ListBackups returns the available backups ordered by time descending.
-func ListBackups() (items []BackupItem, err error) {
-	dir := backupDir()
+func ListBackups() ([]BackupItem, error) {
+	return listBackups(backupDir())
+}
+
+func listBackups(dir string) (items []BackupItem, err error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -118,17 +197,33 @@ func ListBackups() (items []BackupItem, err error) {
 		if !entry.Type().IsRegular() {
 			continue
 		}
+		// Only files with the exact name generated by CreateBackup belong
+		// to automatic retention. A user may store other snapshots here.
+		stampText, ok := strings.CutPrefix(entry.Name(), backupPrefix)
+		if !ok {
+			continue
+		}
+		stamp, err := time.Parse(backupTimestamp, strings.TrimSuffix(stampText, ".db"))
+		if err != nil || backupName(stamp) != entry.Name() {
+			continue
+		}
 		info, err := entry.Info()
-		if err != nil {
+		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
 		items = append(items, BackupItem{
-			Name:    entry.Name(),
-			Size:    info.Size(),
-			ModTime: info.ModTime().Unix(),
+			Name:     entry.Name(),
+			Size:     info.Size(),
+			ModTime:  info.ModTime().Unix(),
+			modified: info.ModTime(),
 		})
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].ModTime > items[j].ModTime })
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].modified.Equal(items[j].modified) {
+			return items[i].Name > items[j].Name
+		}
+		return items[i].modified.After(items[j].modified)
+	})
 	return items, nil
 }
 

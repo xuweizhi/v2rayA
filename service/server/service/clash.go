@@ -466,9 +466,12 @@ func clashTrojanToServerObj(p map[string]interface{}) (serverObj.ServerObj, erro
 	if alpn := getStringList(p, "alpn"); len(alpn) > 0 {
 		q.Set("alpn", strings.Join(alpn, ","))
 	}
-	network := getString(p, "network")
+	network := strings.ToLower(getString(p, "network"))
+	if network != "" {
+		q.Set("type", network)
+	}
 	switch network {
-	case "ws":
+	case "websocket", "ws":
 		q.Set("type", "ws")
 		if ws := getMap(p, "ws-opts"); ws != nil {
 			q.Set("path", getString(ws, "path"))

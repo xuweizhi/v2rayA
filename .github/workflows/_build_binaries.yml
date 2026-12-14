@@ -63,8 +63,8 @@ jobs:
             service/go.mod
             service/go.sum
           go-version: "1.26"
-      - name: Install MIPS/Loong64 Cross Compilers
-        if: ${{ matrix.goos == 'linux' && (startsWith(matrix.goarch, 'mips') || matrix.goarch == 'loong64') }}
+      - name: Install MIPS Cross Compilers
+        if: ${{ matrix.goos == 'linux' && startsWith(matrix.goarch, 'mips') }}
         shell: bash
         run: |
           sudo apt-get update
@@ -73,6 +73,11 @@ jobs:
             gcc-mipsel-linux-gnu \
             gcc-mips64-linux-gnuabi64 \
             gcc-mips64el-linux-gnuabi64
+      - name: Install target emulator for SQLite tests
+        if: matrix.goos == 'linux' && matrix.goarch != 'amd64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user
       - name: Build v2rayA Binary
         id: build_binary
         shell: bash
@@ -112,10 +117,24 @@ jobs:
           GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.goarch }}" GOARM="${{ matrix.goarm }}" \
             CGO_ENABLED="$cgo_enabled" CC="$cc" \
             go build -trimpath "${build_tags[@]}" \
-            -o ../v2raya_binaries/v2raya_${filename}_${{ inputs.version }}${ext} \
-            -ldflags="-X github.com/v2rayA/v2rayA/conf.Version=${{ inputs.version }} -s -w" \
-            -trimpath
-          echo "filename=v2raya_${filename}_${{ inputs.version }}${ext}" >> ${GITHUB_OUTPUT}
+            -o "../v2raya_binaries/v2raya_${filename}_${{ inputs.version }}${ext}" \
+            -ldflags="-X github.com/v2rayA/v2rayA/conf.Version=${{ inputs.version }} -s -w"
+          if [[ "${{ matrix.goos }}" == linux ]]; then
+            # Use the same target, compiler and driver as the release binary.
+            emulator=()
+            case "${{ matrix.goarch }}" in
+              amd64) ;;
+              386) emulator=(-exec qemu-i386) ;;
+              arm64) emulator=(-exec qemu-aarch64) ;;
+              loong64) emulator=(-exec qemu-loongarch64) ;;
+              mips*) emulator=(-exec "qemu-${cc%%-*} -L /usr/${cc%-gcc}") ;;
+              *) emulator=(-exec "qemu-${{ matrix.goarch }}") ;;
+            esac
+            GOOS=linux GOARCH="${{ matrix.goarch }}" GOARM="${{ matrix.goarm }}" \
+              CGO_ENABLED="$cgo_enabled" CC="$cc" \
+              go test -trimpath -count=1 "${build_tags[@]}" "${emulator[@]}" -run '^TestSQLiteDriverReadWrite$' ./db
+          fi
+          echo "filename=v2raya_${filename}_${{ inputs.version }}${ext}" >> "${GITHUB_OUTPUT}"
       - name: Build v2rayA Core Binary
         id: build_core_binary
         shell: bash
@@ -128,18 +147,19 @@ jobs:
           cd core
           GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.goarch }}" GOARM="${{ matrix.goarm }}" \
             go build -trimpath \
-            -o ../v2raya_binaries/v2raya_core_${filename}_${{ inputs.version }}${ext} \
+            -o "../v2raya_binaries/v2raya_core_${filename}_${{ inputs.version }}${ext}" \
             -ldflags="-X main.Version=${{ inputs.version }} -s -w" \
-            -trimpath \
             ./main
-          echo "filename=v2raya_core_${filename}_${{ inputs.version }}${ext}" >> ${GITHUB_OUTPUT}
+          echo "filename=v2raya_core_${filename}_${{ inputs.version }}${ext}" >> "${GITHUB_OUTPUT}"
       - name: Upload v2rayA Binary Artifact
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: ${{ steps.build_binary.outputs.filename }}
           path: v2raya_binaries/${{ steps.build_binary.outputs.filename }}
       - name: Upload v2rayA Core Binary Artifact
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: ${{ steps.build_core_binary.outputs.filename }}
           path: v2raya_binaries/${{ steps.build_core_binary.outputs.filename }}

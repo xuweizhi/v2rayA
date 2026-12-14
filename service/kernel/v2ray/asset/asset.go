@@ -1,10 +1,8 @@
 package asset
 
 import (
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
 	"path"
@@ -70,36 +68,10 @@ func resolveAsset(filename string, publish bool) (string, error) {
 	// v2raya's own XDG data subdirectory ("v2raya/"), not under "xray/".
 	const folder = "v2raya"
 
-	location := getAssetLocationOverride()
-	// check if an explicit asset location override is set
-	if location != "" {
-		// The core cannot see a distribution copy in /usr/share/v2raya
-		// when given a separate asset directory. For the managed site file,
-		// check existence and version at the same path we update and delete.
-		if filename == SiteFile {
-			return filepath.Join(location, filename), nil
-		}
-		// add override location to search path
-		searchPaths := []string{
-			filepath.Join(location, filename),
-		}
-		// additional paths for non windows platforms
-		if runtime.GOOS != "windows" {
-			searchPaths = append(
-				searchPaths,
-				filepath.Join("/usr/local/share", folder, filename),
-				filepath.Join("/usr/share", folder, filename),
-			)
-		}
-		for _, searchPath := range searchPaths {
-			if _, err := os.Stat(searchPath); err != nil && errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			// return the first path that exists
-			return searchPath, nil
-		}
-		// or download asset into the override location
-		return searchPaths[0], nil
+	// A managed core receives a single asset directory. Falling back to a
+	// system file here would suppress preparation of the explicit directory.
+	if location := getAssetLocationOverride(); location != "" {
+		return filepath.Join(location, filename), nil
 	} else {
 		if runtime.GOOS != "windows" {
 			// search XDG data directories on non windows platform
@@ -155,11 +127,8 @@ func DoesV2rayAssetExist(filename string) bool {
 	if err != nil {
 		return false
 	}
-	_, err = os.Stat(fullpath)
-	if err != nil {
-		return false
-	}
-	return true
+	info, err := os.Stat(fullpath)
+	return err == nil && info.Mode().IsRegular() && info.Size() > 0
 }
 
 func GetGFWListModTime() (time.Time, error) {
@@ -193,6 +162,9 @@ func GetNftablesConfigPath() (p string) {
 }
 
 func Download(url string, to string) (err error) {
+	if err := os.MkdirAll(filepath.Dir(to), 0755); err != nil {
+		return err
+	}
 	log.Info("Downloading %v to %v", url, to)
 	c := http.Client{Timeout: 90 * time.Second}
 	resp, err := c.Get(url)

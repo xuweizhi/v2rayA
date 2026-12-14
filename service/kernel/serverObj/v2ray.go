@@ -449,7 +449,38 @@ func (v V2Ray) WithConnectionDefaults() V2Ray {
 	return v
 }
 
+// ValidateTransport is separate from parsing. Existing profiles must remain
+// readable and exportable even after the bundled core removes a transport.
+func ValidateTransport(node ServerObj) error {
+	var network string
+	switch n := node.(type) {
+	case *V2Ray:
+		network = v2rayNetwork(n.Net)
+		switch network {
+		case "tcp", "ws", "kcp", "grpc", "httpupgrade", "xhttp":
+			return nil
+		}
+	case *Trojan:
+		network = strings.ToLower(n.Type)
+		switch network {
+		case "", "tcp", "raw", "original", "ws", "websocket", "kcp", "mkcp", "grpc":
+			return nil
+		}
+	default:
+		return nil
+	}
+	switch network {
+	case "h2", "h3", "http", "quic":
+		return fmt.Errorf("transport %q was removed from v2raya_core", network)
+	default:
+		return fmt.Errorf("unsupported transport for %s", node.GetProtocol())
+	}
+}
+
 func (original *V2Ray) Configuration(info PriorInfo) (c Configuration, err error) {
+	if err := ValidateTransport(original); err != nil {
+		return c, err
+	}
 	v := original.WithConnectionDefaults()
 	core := coreObj.OutboundObject{
 		Tag:      info.Tag,
@@ -623,29 +654,10 @@ func (original *V2Ray) Configuration(info PriorInfo) (c Configuration, err error
 				}
 				core.StreamSettings.TCPSettings = &tcpSetting
 			}
-		case "h2", "http":
-			if v.Host != "" {
-				core.StreamSettings.HTTPSettings = &coreObj.HttpSettings{
-					Path: v.Path,
-					Host: strings.Split(v.Host, ","),
-				}
-			} else {
-				core.StreamSettings.HTTPSettings = &coreObj.HttpSettings{
-					Path: v.Path,
-				}
-			}
 		case "httpupgrade":
 			core.StreamSettings.HTTPUPGRADESettings = &coreObj.HTTPUPGRADESettings{
 				Path: v.Path,
 				Host: v.Host,
-			}
-		case "quic":
-			core.StreamSettings.QuicSettings = &coreObj.QuicSettings{
-				Header: coreObj.KcpHeader{
-					Type: v.Type,
-				},
-				Key:      v.Key,
-				Security: v.QuicSecurity,
 			}
 		case "xhttp":
 			xs := &coreObj.XHTTPSettings{

@@ -19,7 +19,7 @@ axios.interceptors.request.use(
   (config) => {
     if (localStorage.getItem("token") && !config.skipBackendAuth && isBackendRequest(config)) {
       config.headers.Authorization = `${localStorage["token"]}`;
-      config.headers["X-V2raya-Request-Id"] = nanoid();
+      config.headers["X-V2raya-Request-Id"] = config.requestId || nanoid();
     }
     return config;
   },

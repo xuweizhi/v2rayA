@@ -21,6 +21,7 @@ const (
 	FAIL                   = "FAIL"
 	UNAUTHORIZED           = "UNAUTHORIZED"
 	RequestIdHeader        = "X-V2raya-Request-Id"
+	ResponseSuccessKey     = "v2raya.response-success"
 	RequestCacheContextKey = "v2raya.request-cache-key"
 )
 
@@ -42,6 +43,9 @@ func Response(ctx *gin.Context, code Code, data interface{}) (status int, body g
 			return resp.Status, resp.Body
 		}
 		defer func() {
+			if code == FAIL && ctx.Request.Context().Err() != nil {
+				return // a canceled, uncommitted request can be retried
+			}
 			RespCache.Insert(reqId, Resp{
 				Status: status,
 				Body:   body,
@@ -72,6 +76,7 @@ func Response(ctx *gin.Context, code Code, data interface{}) (status int, body g
 		ctx.JSON(status, body)
 		return status, body
 	}
+	ctx.Set(ResponseSuccessKey, code == SUCCESS)
 	body = gin.H{
 		"code":    code,
 		"message": nil,

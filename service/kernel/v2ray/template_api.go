@@ -18,14 +18,12 @@ func (t *Template) SetAPI(serverData *ServerData) (port int, err error) {
 	if config.Api.Port != 0 {
 		port = config.Api.Port
 	} else {
-		for {
-			if l, err := net.Listen("tcp4", "127.0.0.1:0"); err == nil {
-				port = l.Addr().(*net.TCPAddr).Port
-				_ = l.Close()
-				break
-			}
-			time.Sleep(30 * time.Millisecond)
+		l, err := t.listenInternal(0)
+		if err != nil {
+			return 0, err
 		}
+		port = l.Addr().(*net.TCPAddr).Port
+		_ = l.Close()
 	}
 	services := []string{
 		"LoggerService",

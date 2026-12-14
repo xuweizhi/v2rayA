@@ -91,11 +91,6 @@ func initFunc() {
 	}
 	// Fix mis-detected Linux-style config path on Windows
 	params.Config = sanitizeConfigDirForPlatform(params.Config, params.Lite)
-	// replace all dots of the filename with underlines
-	params.Config = filepath.Join(
-		filepath.Dir(params.Config),
-		strings.ReplaceAll(filepath.Base(params.Config), ".", "_"),
-	)
 	// expand '~' with user home
 	params.Config, err = common.HomeExpand(params.Config)
 	if err != nil {
@@ -108,6 +103,7 @@ func initFunc() {
 	}
 	// 展开各路径参数中的平台相关环境变量（Windows 上处理 %VAR% 风格）
 	expandPlatformConfigPaths(&params)
+	params.Config = cleanConfigDir(params.Config)
 	if _, err := os.Stat(params.Config); os.IsNotExist(err) {
 		_ = os.MkdirAll(params.Config, os.ModeDir|0750)
 	} else if err != nil {
@@ -154,4 +150,30 @@ func V4ConfigDir() string {
 func SetConfig(config Params) {
 	defaultV4Dir = ""
 	params = config
+}
+
+func cleanConfigDir(path string) string {
+	legacy := filepath.Join(filepath.Dir(path), strings.ReplaceAll(filepath.Base(path), ".", "_"))
+	dir := filepath.Clean(path)
+	warnLegacyConfigDir(dir, legacy)
+	return dir
+}
+
+// Older versions rewrote periods in the final path component. Never silently
+// use that directory: it may belong to a different running instance.
+func warnLegacyConfigDir(dir, legacy string) {
+	if dir == legacy {
+		return
+	}
+	for _, name := range []string{"v2raya.db", "bolt.db"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			return
+		}
+	}
+	for _, name := range []string{"v2raya.db", "bolt.db"} {
+		if info, err := os.Stat(filepath.Join(legacy, name)); err == nil && info.Mode().IsRegular() {
+			log2.Printf("Using configuration directory %q. An older database exists in %q. To use it, specify --config %q explicitly.", dir, legacy, legacy)
+			return
+		}
+	}
 }

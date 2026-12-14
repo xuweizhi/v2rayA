@@ -12,31 +12,17 @@ import (
 	"sync"
 
 	"github.com/xtls/xray-core/common/geodata"
+	"github.com/xtls/xray-core/common/platform"
 	"google.golang.org/protobuf/proto"
 )
 
 // geositeResolver implements dns.GeositeResolver using xray-core's geodata.
 // It loads geosite.dat from the standard asset directory and expands tags
 // (e.g. "cn") into domain/suffix patterns.
-//
-// The geosite.dat file uses a custom format: varint-length-delimited GeoSite
-// protobuf messages concatenated together (NOT a single GeoSiteList message).
-// This function correctly parses that format.
 func geositeResolver(tag string) (domains, suffixes []string) {
-	// Determine geosite.dat location from environment.
-	assetDir := os.Getenv("XRAY_LOCATION_ASSET")
-	if assetDir == "" {
-		assetDir = os.Getenv("V2RAY_LOCATION_ASSET")
-	}
-	if assetDir == "" {
-		log.Printf("[dns] geosite: XRAY_LOCATION_ASSET not set, skipping geosite expansion")
-		return nil, nil
-	}
-
-	geositePath := filepath.Join(assetDir, "geosite.dat")
-	geosite, err := loadGeositeTag(geositePath, tag)
+	geosite, err := readGeositeReference(tag)
 	if err != nil {
-		log.Printf("[dns] geosite: cannot load tag %q from %s: %v", tag, geositePath, err)
+		log.Printf("[dns] geosite: cannot load tag %q: %v", tag, err)
 		return nil, nil
 	}
 
@@ -64,6 +50,20 @@ func geositeResolver(tag string) (domains, suffixes []string) {
 		log.Printf("[dns] geosite: expanded %s → %d domains, %d suffixes", tag, len(domains), len(suffixes))
 	}
 	return domains, suffixes
+}
+
+// readGeositeReference accepts ordinary tags as well as ext:file:tag. Use
+// the same asset directory as the routing layer for both forms.
+func readGeositeReference(tag string) ([]*geodata.Domain, error) {
+	file := "geosite.dat"
+	if ref, ok := strings.CutPrefix(tag, "ext:"); ok {
+		var found bool
+		file, tag, found = strings.Cut(ref, ":")
+		if !found || !filepath.IsLocal(file) || file == "." || strings.ContainsAny(file, "/\\") {
+			return nil, fmt.Errorf("invalid external geosite reference %q", ref)
+		}
+	}
+	return loadGeositeTag(platform.GetAssetLocation(file), tag)
 }
 
 type geositeCacheEntry struct {
@@ -161,16 +161,7 @@ func filterDomainsByAttrs(domains []*geodata.Domain, filters []geositeAttrFilter
 // supporting optional @attr attribute filters (e.g. "google@cn", "google@!cn",
 // "google@cn@ads"), matched case-insensitively.
 //
-// The geosite.dat file uses a custom format where each entry is a
-// varint-length-delimited GeoSite protobuf message. This is NOT a single
-// GeoSiteList message — attempting proto.Unmarshal of the entire file as
-// GeoSiteList would only parse the first entry.
-//
-// This function correctly reads the stream by:
-//  1. Reading the outer varint: frame tag (0x0a = field 1, wire type 2) + length
-//  2. Extracting the message body
-//  3. Unmarshalling it as GeoSite
-//  4. Checking if the code matches (case-insensitively) and applying @attr filters
+// Stream individual GeoSiteList entries so we only retain requested tags.
 func loadGeositeTag(filePath, tag string) ([]*geodata.Domain, error) {
 	baseTag, filters, err := parseGeositeTag(tag)
 	if err != nil {
@@ -202,6 +193,10 @@ func loadGeositeBaseTag(filePath, baseTag string) ([]*geodata.Domain, error) {
 	}
 	defer f.Close()
 
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
 	br := bufio.NewReaderSize(f, 64*1024)
 
 	for {
@@ -229,6 +224,9 @@ func loadGeositeBaseTag(filePath, baseTag string) ([]*geodata.Domain, error) {
 		}
 
 		// Read the message body.
+		if bodyLen > uint64(info.Size()) || bodyLen > uint64(^uint(0)>>1) {
+			return nil, fmt.Errorf("invalid geosite entry size %d in %s", bodyLen, filePath)
+		}
 		body := make([]byte, bodyLen)
 		if _, err := io.ReadFull(br, body); err != nil {
 			return nil, fmt.Errorf("read frame body: %w", err)

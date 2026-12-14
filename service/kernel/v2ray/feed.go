@@ -52,6 +52,9 @@ func (s *Feed) SubscribeMessage(product string) (box *Box) {
 	cancel := func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if index < 0 {
+			return
+		}
 		if index >= len(s.boxes[product]) || s.boxes[product][index] != &messages {
 			index = -1
 			for i := range s.boxes[product] {
@@ -67,6 +70,7 @@ func (s *Feed) SubscribeMessage(product string) (box *Box) {
 		}
 		close(*s.boxes[product][index])
 		s.boxes[product] = append(s.boxes[product][:index], s.boxes[product][index+1:]...)
+		index = -1
 	}
 	return &Box{
 		Messages: messages,

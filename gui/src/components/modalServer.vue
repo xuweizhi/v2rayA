@@ -12,7 +12,13 @@
       ></button>
     </header>
     <section ref="section" class="modal-card-body">
-      <fieldset :disabled="readonly || checking" class="server-fieldset" @input="inspection = null" @change="inspection = null">
+      <template v-if="which && !loaded">
+        <p v-if="loadFailed" role="alert" class="notification is-danger">
+          {{ $t("common.dialogLoadError") }}
+        </p>
+        <progress v-else class="progress is-small is-primary"></progress>
+      </template>
+      <fieldset v-show="!which || loaded" :disabled="readonly || checking || submitting || (which && !loaded)" class="server-fieldset" @input="inspection = null" @change="inspection = null">
       <b-tabs v-model="tabChoice" class="block server-protocol-tabs" type="is-toggle" :animated="false">
         <b-tab-item label="VMESS">
           <b-field label="Name" label-position="on-border">
@@ -76,13 +82,14 @@
           </b-field>
           <b-field label="Network" label-position="on-border">
             <b-select ref="v2ray_net" v-model="v2ray.net" expanded required @input="handleNetworkChange">
+              <option v-if="['h2', 'h3', 'http', 'quic'].includes(v2ray.net)" :value="v2ray.net" disabled>
+                {{ $t("configureServer.removedTransport", { name: v2ray.net }) }}
+              </option>
               <option value="tcp">TCP</option>
               <option value="kcp">mKCP</option>
               <option value="ws">WebSocket</option>
               <option value="httpupgrade">HTTPUpgrade</option>
-              <option value="h2">HTTP/2</option>
               <option value="grpc">gRPC</option>
-              <option value="quic">QUIC</option>
               <option value="xhttp">XHTTP</option>
             </b-select>
           </b-field>
@@ -92,7 +99,7 @@
               <option value="http">{{ $t("configureServer.httpObfuscation") }}</option>
             </b-select>
           </b-field>
-          <b-field v-show="v2ray.net === 'kcp' || v2ray.net === 'quic'" label="Type" label-position="on-border">
+          <b-field v-show="v2ray.net === 'kcp'" label="Type" label-position="on-border">
             <b-select v-model="v2ray.type" expanded>
               <option value="none">{{ $t("configureServer.noObfuscation") }}</option>
               <option value="srtp">{{ $t("configureServer.srtpObfuscation") }}</option>
@@ -288,13 +295,14 @@
           </b-field>
           <b-field label="Network" label-position="on-border">
             <b-select ref="vless_net" v-model="v2ray.net" expanded required @input="handleNetworkChange">
+              <option v-if="['h2', 'h3', 'http', 'quic'].includes(v2ray.net)" :value="v2ray.net" disabled>
+                {{ $t("configureServer.removedTransport", { name: v2ray.net }) }}
+              </option>
               <option value="tcp">TCP</option>
               <option value="kcp">mKCP</option>
               <option value="ws">WebSocket</option>
               <option value="httpupgrade">HTTPUpgrade</option>
-              <option value="h2">HTTP/2</option>
               <option value="grpc">gRPC</option>
-              <option value="quic">QUIC</option>
               <option value="xhttp">XHTTP</option>
             </b-select>
           </b-field>
@@ -304,7 +312,7 @@
               <option value="http">{{ $t("configureServer.httpObfuscation") }}</option>
             </b-select>
           </b-field>
-          <b-field v-show="v2ray.net === 'kcp' || v2ray.net === 'quic'" label="Type" label-position="on-border">
+          <b-field v-show="v2ray.net === 'kcp'" label="Type" label-position="on-border">
             <b-select v-model="v2ray.type" expanded>
               <option value="none">{{ $t("configureServer.noObfuscation") }}</option>
               <option value="srtp">{{ $t("configureServer.srtpObfuscation") }}</option>
@@ -691,10 +699,12 @@
           </b-field>
           <b-field label="Network" label-position="on-border">
             <b-select ref="trojan_net" v-model="trojan.net" expanded required>
+              <option v-if="['h2', 'h3', 'http', 'quic'].includes(trojan.net)" :value="trojan.net" disabled>
+                {{ $t("configureServer.removedTransport", { name: trojan.net }) }}
+              </option>
               <option value="tcp">TCP</option>
               <option value="kcp">mKCP</option>
               <option value="ws">WebSocket</option>
-              <option value="h2">HTTP/2</option>
               <option value="grpc">gRPC</option>
             </b-select>
           </b-field>
@@ -1199,6 +1209,7 @@ export default {
     tabChoice: 0,
     nodeLink: "",
     loaded: false,
+    loadFailed: false,
     submitting: false,
     checking: false,
     inspection: null,
@@ -1215,6 +1226,7 @@ export default {
         },
       }).then((res) => {
         if (res.data.message === "preview_changed") return this.$emit("stale");
+        if (res.data.code !== "SUCCESS") this.loadFailed = true;
         handleResponse(res, this, () => {
           const lower = (res.data.data.sharingAddress || "").toLowerCase();
           if (lower.startsWith("vmess://")) {
@@ -1268,6 +1280,7 @@ export default {
             this.nodeLink = res.data.data.sharingAddress;
             this.tabChoice = 12;
           } else {
+            this.loadFailed = true;
             this.$buefy.toast.open({ message: this.$t("configureServer.unsupportedLink"), type: "is-warning" });
             return;
           }
@@ -1282,7 +1295,10 @@ export default {
             }
           });
         });
-      }).catch(() => {});
+      }).catch(() => {
+        // The request interceptor also reports transport failures.
+        this.loadFailed = true;
+      });
     }
   },
   watch: {

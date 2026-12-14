@@ -1,21 +1,18 @@
 // Package main provides DNS module integration for v2raya-core.
-// The DNS module starts before xray-core and listens on the configured port (default 52353).
+// The DNS module starts after xray-core and listens on the configured port (default 52353).
 // v2rayA (the service layer) writes DNS module configuration into the xray JSON config file
 // under the "dns_module" key; v2raya-core reads it here at startup.
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	xrayjson "github.com/xtls/xray-core/infra/conf/json"
 	"log"
-	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/v2rayA/v2raya-core/dns"
-	"github.com/xtls/xray-core/common/cmdarg"
 	xcore "github.com/xtls/xray-core/core"
 )
 
@@ -29,15 +26,8 @@ type dnsModuleManager struct {
 
 var dnsMgr dnsModuleManager
 
-// startDnsModuleWithXray reads the dns_module config, creates the DNS module,
-// connects it to xray-core's internal routing dispatcher, and starts it.
-// DNS starts AFTER xray so it can use xray's routing for internal dispatching
-// (like xray-core's traditional DNS module).
-func startDnsModuleWithXray(configFiles cmdarg.Arg, srv *xcore.Instance) error {
-	cfg, err := extractDnsModuleConfig(configFiles)
-	if err != nil {
-		return fmt.Errorf("dns module: extract config: %w", err)
-	}
+// startDnsModuleWithXray connects the DNS module to the running dispatcher.
+func startDnsModuleWithXray(cfg *dns.DnsModuleConfig, srv *xcore.Instance) error {
 	if cfg == nil {
 		log.Println("[dns module] no dns_module config found, skipping")
 		return nil
@@ -84,33 +74,9 @@ func stopDnsModule() {
 	}
 }
 
-// extractDnsModuleConfig reads all config files, merges them, and extracts the
-// "dns_module" configuration. Returns nil if the key is not present.
-func extractDnsModuleConfig(configFiles cmdarg.Arg) (*dns.DnsModuleConfig, error) {
-	if len(configFiles) == 0 {
-		return nil, nil
-	}
-
-	var raw json.RawMessage
-	for _, configFile := range configFiles {
-		if configFile == "stdin:" {
-			continue
-		}
-		data, err := os.ReadFile(configFile)
-		if err != nil {
-			return nil, fmt.Errorf("read config %q: %w", configFile, err)
-		}
-		var ext struct {
-			Module json.RawMessage `json:"dns_module"`
-		}
-		if err := json.NewDecoder(&xrayjson.Reader{Reader: bytes.NewReader(data)}).Decode(&ext); err != nil {
-			log.Printf("[dns module] warning: cannot parse config %q as JSON: %v", configFile, err)
-			continue
-		}
-		if ext.Module != nil {
-			raw = ext.Module
-		}
-	}
+// parseDNSModuleConfig applies defaults to omitted fields. Keep negative
+// values intact so validation can report the malformed setting.
+func parseDNSModuleConfig(raw json.RawMessage) (*dns.DnsModuleConfig, error) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil, nil
 	}
@@ -121,21 +87,37 @@ func extractDnsModuleConfig(configFiles cmdarg.Arg) (*dns.DnsModuleConfig, error
 
 	// Apply defaults where needed.
 	if cfg.Listener.ListenAddr == "" {
-		cfg.Listener.ListenAddr = "0.0.0.0:52353"
+		cfg.Listener.ListenAddr = dns.DefaultListenAddr
 	}
-	if cfg.Listener.Timeout <= 0 {
-		cfg.Listener.Timeout = 5
+	if cfg.Listener.Timeout == 0 {
+		cfg.Listener.Timeout = dns.DefaultTimeout
 	}
-	if cfg.Cache.Size <= 0 {
-		cfg.Cache.Size = 4096
+	if cfg.Cache.Size == 0 {
+		cfg.Cache.Size = dns.DefaultCacheSize
 	}
-	if cfg.Cache.MinTTL <= 0 {
-		cfg.Cache.MinTTL = 60
+	if cfg.Cache.MinTTL == 0 {
+		cfg.Cache.MinTTL = dns.DefaultMinTTL
 	}
-	if cfg.Cache.MaxTTL <= 0 {
-		cfg.Cache.MaxTTL = 86400
+	if cfg.Cache.MaxTTL == 0 {
+		cfg.Cache.MaxTTL = dns.DefaultMaxTTL
 	}
 
+	// The library falls back to a never-matching rule when no resolver
+	// exists. The managed core has a resolver, so missing files and tags
+	// should produce a useful startup error before any socket is opened.
+	for i, rule := range cfg.Rules {
+		for _, patterns := range [][]string{rule.Domain, rule.DomainSuffix} {
+			for _, pattern := range patterns {
+				tag, isSite := strings.CutPrefix(pattern, "geosite:")
+				if !isSite && !strings.HasPrefix(pattern, "ext:") {
+					continue
+				}
+				if _, err := readGeositeReference(tag); err != nil {
+					return nil, fmt.Errorf("dns_module rule %d (%s): %w", i+1, pattern, err)
+				}
+			}
+		}
+	}
 	return &cfg, nil
 }
 

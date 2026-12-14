@@ -1,8 +1,10 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,8 +49,28 @@ func Import(source string, which *configure.Which, password string) error {
 }
 
 func ImportProfile(req ImportRequest) (ImportResult, error) {
+	return ImportProfileContext(context.Background(), req)
+}
+
+// Check cancellation after waiting for other membership changes. Once a
+// database write starts, let it and any required rollback finish together.
+func commitImport(ctx context.Context, save func() error) error {
+	return WithMembershipLock(func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return save()
+	})
+}
+
+func ImportProfileContext(ctx context.Context, req ImportRequest) (ImportResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return ImportResult{}, err
+	}
 	if req.Format != "" || req.Revision != "" || req.SelectedIndexes != nil {
-		return importJSONOutbounds(req)
+		return importJSONOutbounds(ctx, req)
 	}
 	var report ImportResult
 	source := strings.TrimSpace(req.URL)
@@ -65,15 +87,15 @@ func ImportProfile(req ImportRequest) (ImportResult, error) {
 			if len(profile.nodes) != 1 || profile.report.Skipped > 0 {
 				return report, errors.New("editing a node requires exactly one valid node")
 			}
-			return profile.report, updateImportedServer(req.Which, profile.nodes[0], req.CheckRevision)
+			return profile.report, commitImport(ctx, func() error {
+				return updateImportedServerLocked(req.Which, profile.nodes[0], req.CheckRevision)
+			})
 		}
 		nodes := make([]*configure.ServerRaw, 0, len(profile.nodes))
 		for _, node := range profile.nodes {
 			nodes = append(nodes, &configure.ServerRaw{ServerObj: node})
 		}
-		membershipMu.Lock()
-		err = configure.AppendServers(nodes)
-		membershipMu.Unlock()
+		err = commitImport(ctx, func() error { return configure.AppendServers(nodes) })
 		if err != nil {
 			return report, fmt.Errorf("append imported nodes: %w", err)
 		}
@@ -100,7 +122,7 @@ func ImportProfile(req ImportRequest) (ImportResult, error) {
 	resolv.CheckResolvConf()
 	client := *httpClient.GetHttpClientAutomatically()
 	client.Timeout = 90 * time.Second
-	result, err := ResolveSubscriptionWithClient(link.URL, &client, req.Password, extra)
+	result, err := resolveSubscriptionContext(ctx, link.URL, &client, req.Password, extra)
 	if err != nil {
 		return result.report, fmt.Errorf("failed to resolve subscription address: %w", err)
 	}
@@ -121,12 +143,12 @@ func ImportProfile(req ImportRequest) (ImportResult, error) {
 	extra.LastUpdateTime = time.Now().Unix()
 	extra.ProviderNodeDNS = result.nodeDNS
 	extra.PreferNodeDNS = len(extra.NodeDNS) > 0 || (req.NodeDNS == nil && len(result.nodeDNS) > 0)
-	membershipMu.Lock()
-	err = configure.AppendSubscriptions([]*configure.SubscriptionRaw{{
-		Address: link.URL, Remarks: link.Remarks, Status: string(touch.NewUpdateStatus()),
-		Servers: servers, Info: result.status, DecryptPassword: req.Password, Extra: extra,
-	}})
-	membershipMu.Unlock()
+	err = commitImport(ctx, func() error {
+		return configure.AppendSubscriptions([]*configure.SubscriptionRaw{{
+			Address: link.URL, Remarks: link.Remarks, Status: string(touch.NewUpdateStatus()),
+			Servers: servers, Info: result.status, DecryptPassword: req.Password, Extra: extra,
+		}})
+	})
 	if err != nil {
 		return report, err
 	}
@@ -155,9 +177,7 @@ func isProfileContent(req ImportRequest, source string) bool {
 	return strings.Contains(decoded, "://") || strings.HasPrefix(decoded, "{") || isClashYAML(decoded) || isWireGuardProfile(decoded)
 }
 
-func updateImportedServer(which *configure.Which, obj serverObj.ServerObj, revision string) (err error) {
-	membershipMu.Lock()
-	defer membershipMu.Unlock()
+func updateImportedServerLocked(which *configure.Which, obj serverObj.ServerObj, revision string) (err error) {
 	if err := checkNodesRevision(revision); err != nil {
 		return err
 	}
@@ -184,6 +204,9 @@ func updateImportedServer(which *configure.Which, obj serverObj.ServerObj, revis
 	updated := *old
 	updated.ServerObj = obj
 	updated.ClearMeasurement()
+	if which.TYPE == configure.SubscriptionServerType {
+		return setImportedServer(*which, &updated)
+	}
 	if err = setImportedServer(*which, &updated); err != nil {
 		return
 	}
@@ -204,6 +227,7 @@ func updateImportedServer(which *configure.Which, obj serverObj.ServerObj, revis
 			}
 		}
 	}
+	AutoBackup()
 	return nil
 }
 
@@ -218,6 +242,13 @@ func setImportedServer(which configure.Which, server *configure.ServerRaw) error
 	if sub == nil || which.ID < 1 || which.ID > len(sub.Servers) {
 		return fmt.Errorf("subscription node not found")
 	}
-	sub.Servers[which.ID-1] = *server
-	return configure.SetSubscription(which.Sub, sub)
+	updated := *sub
+	updated.Servers = slices.Clone(sub.Servers)
+	updated.Servers[which.ID-1] = *server
+	applyServerFlags(&updated.Servers[which.ID-1], sub.Extra)
+	newIDs := make([]int, len(sub.Servers)+1)
+	for i := range newIDs {
+		newIDs[i] = i
+	}
+	return publishSubscriptionEdit(which.Sub, sub, updated, newIDs, false)
 }

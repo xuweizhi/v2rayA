@@ -16,6 +16,7 @@ import (
 
 	"github.com/v2rayA/v2rayA/common/httpClient"
 	"github.com/v2rayA/v2rayA/db/configure"
+	"github.com/v2rayA/v2rayA/kernel/touch"
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
@@ -30,39 +31,115 @@ func PingContext(ctx context.Context, which []*configure.Which, timeout time.Dur
 	return PingAtRevision(ctx, which, timeout, "")
 }
 
-func PingAtRevision(ctx context.Context, which []*configure.Which, timeout time.Duration, revision string) ([]*configure.Which, error) {
-	membershipMu.Lock()
-	defer membershipMu.Unlock()
-	if err := checkNodesRevision(revision); err != nil {
+const maxParallelPing = 32
+
+// Ping is read-only. Do not keep either the mutation gate or the membership
+// lock across a network operation. Older clients without a revision also get
+// a consistent result or a stale-selection error.
+func PingAtRevision(parent context.Context, which []*configure.Which, timeout time.Duration, revision string) ([]*configure.Which, error) {
+	ctx, finish, err := pingRuns.begin(parent)
+	if err != nil {
 		return nil, err
 	}
-	nodes := configure.NewWhiches(which).GetNonDuplicated()
-	nodes = slices.DeleteFunc(nodes, func(w *configure.Which) bool { return w.TYPE == configure.SubscriptionType })
+	defer finish()
+	targets, rev, err := snapshotPingTargets(which, revision)
+	if err != nil {
+		return nil, err
+	}
+	if len(targets) == 0 {
+		return []*configure.Which{}, nil
+	}
 	dialer := httpClient.GetDirectDialer()
-	policies := map[int][]string{}
+	jobs := make(chan *pingTarget)
 	var wg sync.WaitGroup
-	for _, w := range nodes {
-		var dns []string
-		if w.TYPE == configure.SubscriptionServerType {
-			var found bool
-			if dns, found = policies[w.Sub]; !found {
-				if sub := configure.GetSubscription(w.Sub); sub != nil {
-					dns = sub.Extra.EffectiveNodeDNS()
-				}
-				policies[w.Sub] = dns
-			}
-		}
+	for range min(maxParallelPing, len(targets)) {
 		wg.Go(func() {
-			_ = w.PingWithDialer(ctx, timeout, dialer, func(ctx context.Context, host string) ([]string, error) {
-				return latencyResolver(ctx, host, dns, dialer)
-			})
+			for target := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
+				_ = target.which.PingEndpoint(ctx, timeout, dialer, func(ctx context.Context, host string) ([]string, error) {
+					return latencyResolver(ctx, host, target.dns, dialer)
+				}, target.host, target.port)
+			}
 		})
 	}
+enqueue:
+	for i := range targets {
+		select {
+		case jobs <- &targets[i]:
+		case <-ctx.Done():
+			break enqueue
+		}
+	}
+	close(jobs)
 	wg.Wait()
-	return nodes, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	membershipMu.Lock()
+	err = checkNodesRevision(rev)
+	membershipMu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	results := make([]*configure.Which, len(targets))
+	for i := range targets {
+		results[i] = &targets[i].which
+	}
+	return results, nil
 }
 
-var latencyRuns struct {
+type pingTarget struct {
+	which configure.Which
+	host  string
+	port  int
+	dns   []string
+}
+
+func snapshotPingTargets(which []*configure.Which, revision string) ([]pingTarget, string, error) {
+	membershipMu.Lock()
+	defer membershipMu.Unlock()
+	snapshot, err := configure.ReadNodeSnapshot()
+	if err != nil {
+		return nil, "", err
+	}
+	rev := touch.NodesRevision(snapshot.Servers, snapshot.Subscriptions, configure.GetSettingNotNil())
+	if rev == "" || revision != "" && revision != rev {
+		return nil, "", ErrPreviewChanged
+	}
+	targets := make([]pingTarget, 0, len(which))
+	seen := make(map[latencyPosition]bool)
+	for _, w := range which {
+		if w == nil || w.TYPE == configure.SubscriptionType {
+			continue
+		}
+		key := latencyPosition{w.TYPE, w.Sub, w.ID}
+		if w.TYPE == configure.ServerType {
+			key.sub = 0
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		node, err := snapshot.Locate(w)
+		if err != nil {
+			continue
+		}
+		t := pingTarget{which: configure.Which{TYPE: w.TYPE, Sub: key.sub, ID: w.ID, Outbound: w.Outbound}, host: node.ServerObj.GetHostname(), port: node.ServerObj.GetPort()}
+		if w.TYPE == configure.SubscriptionServerType {
+			t.dns = snapshot.Subscriptions[w.Sub].Extra.EffectiveNodeDNS()
+		}
+		targets = append(targets, t)
+	}
+	return targets, rev, nil
+}
+
+// Ping does not start a temporary core. Give it its own bounded run so
+// concurrent requests cannot multiply the worker limit or block HTTP probes.
+var latencyRuns, pingRuns probeRun
+
+type probeRun struct {
 	sync.Mutex
 	cancel   context.CancelFunc
 	done     chan struct{}
@@ -70,13 +147,18 @@ var latencyRuns struct {
 }
 
 func StopLatencyTests() {
-	latencyRuns.Lock()
-	latencyRuns.stopping = true
-	done := latencyRuns.done
+	pingRuns.stop()
+	latencyRuns.stop()
+}
+
+func (run *probeRun) stop() {
+	run.Lock()
+	run.stopping = true
+	done := run.done
 	if done != nil {
-		latencyRuns.cancel()
+		run.cancel()
 	}
-	latencyRuns.Unlock()
+	run.Unlock()
 	if done != nil {
 		<-done
 	}
@@ -91,20 +173,27 @@ var errProbeBusy = errors.New("probe busy or service shutting down")
 
 // All standalone probes share a single temporary core budget.
 func beginProbeRun(parent context.Context) (context.Context, func(), error) {
-	latencyRuns.Lock()
-	if latencyRuns.stopping || latencyRuns.done != nil {
-		latencyRuns.Unlock()
+	return latencyRuns.begin(parent)
+}
+
+func (run *probeRun) begin(parent context.Context) (context.Context, func(), error) {
+	if err := parent.Err(); err != nil {
+		return nil, nil, err
+	}
+	run.Lock()
+	if run.stopping || run.done != nil {
+		run.Unlock()
 		return nil, nil, errProbeBusy
 	}
 	ctx, cancel := context.WithCancel(parent)
-	latencyRuns.cancel, latencyRuns.done = cancel, make(chan struct{})
-	latencyRuns.Unlock()
+	run.cancel, run.done = cancel, make(chan struct{})
+	run.Unlock()
 	return ctx, func() {
 		cancel()
-		latencyRuns.Lock()
-		close(latencyRuns.done)
-		latencyRuns.done, latencyRuns.cancel = nil, nil
-		latencyRuns.Unlock()
+		run.Lock()
+		close(run.done)
+		run.done, run.cancel = nil, nil
+		run.Unlock()
 	}, nil
 }
 

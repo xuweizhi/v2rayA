@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/v2rayA/v2raya-core/dns"
+	hintconf "github.com/v2rayA/v2raya-core/hint/conf"
 	"github.com/xtls/xray-core/common/cmdarg"
 	"github.com/xtls/xray-core/common/errors"
 	clog "github.com/xtls/xray-core/common/log"
@@ -76,12 +78,22 @@ func executeRun(cmd *base.Command, args []string) {
 
 	printVersion()
 
-	// 获取配置文件路径（需要在 xray 加载配置之前读取，因为 xray 会处理掉自定义字段）
 	configFiles := getConfigFilePath(true)
+	coreConfig, dnsConfig, err := loadRunConfig(configFiles, getConfigFormat())
+	if err != nil {
+		fmt.Println("Failed to read config:", err)
+		os.Exit(23)
+	}
+	if *test && dnsConfig != nil {
+		if err := dnsConfig.ValidateRules(geositeResolver); err != nil {
+			fmt.Println("Failed to validate DNS module:", err)
+			os.Exit(23)
+		}
+	}
 
 	// 先启动 xray-core，使其路由引擎（dispatcher）可用。
 	// DNS 模块在 xray 之后启动，以便使用 xray 的路由分流走内部逻辑（类似原始 xray DNS 模块）。
-	server, err := startXrayFromFiles(configFiles)
+	server, err := core.New(coreConfig)
 	if err != nil {
 		fmt.Println("Failed to start:", err)
 		os.Exit(23)
@@ -98,10 +110,14 @@ func executeRun(cmd *base.Command, args []string) {
 	}
 
 	// xray 启动后，获取路由 dispatcher 并启动 DNS 模块（如配置了 dns_module）
-	if err := startDnsModuleWithXray(configFiles, server); err != nil {
+	if err := startDnsModuleWithXray(dnsConfig, server); err != nil {
 		fmt.Println("Failed to start DNS module:", err)
 		os.Exit(23)
 	}
+
+	// The API socket can open before DNS bootstrap and listener binding.
+	// This line is the startup handshake consumed by the parent service.
+	fmt.Println("v2raya_core: ready")
 
 	defer func() {
 		// DNS 模块在 xray 之前关闭，确保所有进行中的 DNS 查询能完成
@@ -120,20 +136,28 @@ func executeRun(cmd *base.Command, args []string) {
 	}
 }
 
-// startXrayFromFiles loads xray config from the given files and creates a server.
-// This is split from startXray to allow DNS module to read config files first.
-func startXrayFromFiles(configFiles cmdarg.Arg) (*core.Instance, error) {
-	c, err := core.LoadConfig(getConfigFormat(), configFiles)
-	if err != nil {
-		return nil, errors.New("failed to load config files: [", configFiles.String(), "]").Base(err)
+// The extended JSON loader reads the DNS and Xray settings together. Retain
+// Xray's own format selection and errors for non-JSON inputs.
+func loadRunConfig(files cmdarg.Arg, format string) (*core.Config, *dns.DnsModuleConfig, error) {
+	for _, name := range files {
+		f := format
+		if f == "auto" {
+			f = "json"
+			if name != "stdin:" {
+				f = core.GetFormat(name)
+			}
+		}
+		if f != "json" {
+			cfg, err := core.LoadConfig(format, files)
+			return cfg, nil, err
+		}
 	}
-
-	server, err := core.New(c)
+	cfg, raw, err := hintconf.LoadJSONFiles(files)
 	if err != nil {
-		return nil, errors.New("failed to create server").Base(err)
+		return nil, nil, errors.New("failed to load config files: [", files.String(), "]").Base(err)
 	}
-
-	return server, nil
+	module, err := parseDNSModuleConfig(raw)
+	return cfg, module, err
 }
 
 func dumpConfig() int {

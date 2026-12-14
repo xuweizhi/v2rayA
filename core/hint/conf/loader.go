@@ -77,8 +77,9 @@ type multiObsJSON struct {
 
 // extendedJSON captures v2raya-core extension fields alongside standard xray JSON.
 type extendedJSON struct {
-	MultiObservatory *multiObsJSON `json:"multiObservatory"`
-	BurstObservatory *burstObsJSON `json:"burstObservatory"`
+	DNSModule        json.RawMessage `json:"dns_module"`
+	MultiObservatory *multiObsJSON   `json:"multiObservatory"`
+	BurstObservatory *burstObsJSON   `json:"burstObservatory"`
 }
 
 // buildOutbound handles the protocols supplied by this core alongside Xray's
@@ -282,28 +283,41 @@ func buildExtendedConfig(config xray_conf.Config, ext *extendedJSON) (*xray_core
 }
 
 func loadConfigFiles(names []string) (*xray_core.Config, error) {
+	config, _, err := LoadJSONFiles(names)
+	return config, err
+}
+
+// LoadJSONFiles decodes the core and DNS extension from the same input. This
+// also works for stdin, which can only be consumed once. A later explicit
+// dns_module (including null) overrides the previous one.
+func LoadJSONFiles(names []string) (*xray_core.Config, json.RawMessage, error) {
+	var dnsModule json.RawMessage
 	var config xray_conf.Config
 	var ext *extendedJSON
 	for i, name := range names {
 		errors.LogInfo(context.Background(), "v2raya-core: reading config: ", name)
 		r, err := confloader.LoadConfig(name)
 		if err != nil {
-			return nil, errors.New("failed to read config: ", name).Base(err)
+			return nil, nil, errors.New("failed to read config: ", name).Base(err)
 		}
 		fileConfig, fileExt, err := decodeConfig(r)
 		if err != nil {
-			return nil, errors.New("failed to decode config: ", name).Base(err)
+			return nil, nil, errors.New("failed to decode config: ", name).Base(err)
 		}
 		if i == 0 {
 			config = *fileConfig
 		} else {
 			config.Override(fileConfig, name)
 		}
+		if fileExt.DNSModule != nil {
+			dnsModule = fileExt.DNSModule
+		}
 		if fileExt.MultiObservatory != nil || fileExt.BurstObservatory != nil {
 			ext = fileExt
 		}
 	}
-	return buildExtendedConfig(config, ext)
+	coreConfig, err := buildExtendedConfig(config, ext)
+	return coreConfig, dnsModule, err
 }
 
 func init() {

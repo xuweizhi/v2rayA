@@ -97,7 +97,7 @@
 <script>
 export default {
   name: "ModalDetectRule",
-  props: { connection: Object },
+  props: { connection: { type: Object, default: null } },
   data() {
     const { domain = "", sourceIP = "", port = "", network = "", inbound = "" } = this.connection || {};
     return { detectRuleQuery: { domain, sourceIP, port, network, inbound }, detectRuleResult: null,

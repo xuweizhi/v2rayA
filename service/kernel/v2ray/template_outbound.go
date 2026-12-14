@@ -33,6 +33,10 @@ func (t *Template) SetOutboundSockopt() {
 		if t.Outbounds[i].Protocol == "freedom" && t.Outbounds[i].Tag == "direct" {
 			t.Outbounds[i].Settings.DomainStrategy = "UseIP"
 		}
+		if info := t.serverInfoMap[t.Outbounds[i].Tag]; t.DNS != nil && info != nil &&
+			len(info.NodeDNS) > 0 && net.ParseIP(info.Info.GetHostname()) == nil {
+			t.Outbounds[i].StreamSettings.Sockopt.DomainStrategy = "ForceIP"
+		}
 		if t.Setting.TcpFastOpen != configure.Default {
 			tmp := t.Setting.TcpFastOpen == configure.Yes
 			t.Outbounds[i].StreamSettings.Sockopt.TCPFastOpen = &tmp

@@ -4,12 +4,22 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - "**/*.go"
+      - "core/**"
+      - "core/xray"
       - "service/**"
+      - "build.sh"
+      - "build.ps1"
+      - "install/docker/**"
+      - ".gitmodules"
       - "gui/**"
       - ".github/workflows/*.yml"
 jobs:
   Build_v2rayA_Web:
     uses: ./.github/workflows/_build_web.yml
+
+  Test_v2rayA:
+    needs: Build_v2rayA_Web
+    uses: ./.github/workflows/_test.yml
 
   Build_v2rayA:
     runs-on: ${{ matrix.os }}

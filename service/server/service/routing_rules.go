@@ -126,5 +126,6 @@ func UpdateRoutingRules(rules []configure.RoutingRuleItem, revision string) (Rou
 	if err := persistAndApplySettingLocked(&next, previous); err != nil {
 		return state, err
 	}
+	AutoBackup()
 	return routingRulesState(&next), nil
 }

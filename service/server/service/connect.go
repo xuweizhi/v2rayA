@@ -257,7 +257,8 @@ func ReplaceOutboundConnections(outbound string, touches []configure.Which) erro
 func ReplaceOutboundConnectionsAtRevision(outbound string, touches []configure.Which, revision string) (err error) {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
-	if err := checkNodesRevision(revision); err != nil {
+	snapshot, err := checkedNodeSnapshot(revision)
+	if err != nil {
 		return err
 	}
 	log.Trace("ReplaceOutboundConnections: begin")
@@ -296,7 +297,7 @@ func ReplaceOutboundConnectionsAtRevision(outbound string, touches []configure.W
 		default:
 			return fmt.Errorf("invalid touch type at index %d: %q", i, wt.TYPE)
 		}
-		if _, err := wt.LocateServerRaw(); err != nil {
+		if _, err := snapshot.Locate(&wt); err != nil {
 			return err
 		}
 		wt.Outbound = outbound

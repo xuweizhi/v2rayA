@@ -1,0 +1,106 @@
+name: Go tests and static analysis
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        module: [core, service]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26"
+          cache-dependency-path: |
+            core/go.sum
+            core/xray/go.sum
+            service/go.sum
+      - uses: actions/download-artifact@v8
+        if: matrix.module == 'service'
+        with:
+          name: web
+          path: service/server/router/web
+      - name: Test and vet
+        env:
+          V2RAYA_CONFIG: ${{ runner.temp }}/test-config
+        working-directory: ${{ matrix.module }}
+        run: |
+          go vet ./...
+          go test -race -timeout 6m ./...
+          if [[ ${{ matrix.module }} == service ]]; then
+            go vet -tags tinytun ./...
+          else
+            # Xray is a nested Go module, outside the scope of core/...
+            (cd xray && go vet ./... && go test -run '^$' ./...)
+          fi
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26"
+          cache-dependency-path: |
+            core/go.sum
+            core/xray/go.sum
+            service/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: web
+          path: service/server/router/web
+      - name: Check Docker installation and download failures
+        run: sh install/docker/docker_helper_test.sh
+      - name: Run service tests with a real core and loopback only
+        shell: bash
+        run: |
+          (cd core && CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/v2raya_core" ./main)
+          (cd core && go run ./testdata/geoassets.go "$RUNNER_TEMP/assets")
+          # Let go download dependencies normally. Only the test binaries
+          # enter the new network namespace, under the original runner UID.
+          cat > "$RUNNER_TEMP/isolated-test" <<'EOF'
+          #!/bin/bash
+          set -eu
+          exec sudo unshare --net sh -ec '
+            ip link set lo up
+            exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups "$@"
+          ' sh env HOME="$HOME" PATH="$PATH" \
+            V2RAYA_CONFIG="$RUNNER_TEMP/test-config" \
+            XRAY_LOCATION_ASSET="$RUNNER_TEMP/assets" \
+            V2RAYA_TEST_GEOSITE="$RUNNER_TEMP/assets/geosite.dat" \
+            V2RAYA_TEST_CORE="$RUNNER_TEMP/v2raya_core" \
+            V2RAYA_NETNS_TEST_CORE="$RUNNER_TEMP/v2raya_core" "$@"
+          EOF
+          chmod 755 "$RUNNER_TEMP/isolated-test"
+          # The upstream ECH tests require external DNS and HTTP endpoints.
+          (cd core/xray && go test -p 1 -race -exec "$RUNNER_TEMP/isolated-test" -count=1 -timeout 3m \
+            -skip '^TestECH' ./common/task ./transport/internet/splithttp ./transport/internet/tls)
+          cd service
+          go test -p 1 -exec "$RUNNER_TEMP/isolated-test" -count=1 -tags tinytun -timeout 6m ./...
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Test the embedded management UI in Chromium
+        shell: bash
+        run: |
+          (cd service && CGO_ENABLED=0 go build -trimpath -tags tinytun -o "$RUNNER_TEMP/v2raya" .)
+          cd gui
+          yarn install --frozen-lockfile
+          browser=()
+          if command -v google-chrome >/dev/null; then
+            browser=(BROWSER_PATH="$(command -v google-chrome)")
+          else
+            yarn playwright-core install --only-shell chromium
+          fi
+          "$RUNNER_TEMP/isolated-test" env V2RAYA_TEST_SERVICE="$RUNNER_TEMP/v2raya" "${browser[@]}" \
+            node --test --test-concurrency=1 --test-timeout=120000 tests/browser/*.test.mjs

@@ -14,11 +14,12 @@ import (
 	"github.com/gin-gonic/gin"
 	jwtlib "github.com/golang-jwt/jwt/v5"
 	"github.com/v2rayA/v2rayA/common"
+	"github.com/v2rayA/v2rayA/db"
 )
 
 func signingTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	database, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "auth.db"))
+	database, err := db.OpenStandalone(filepath.Join(t.TempDir(), "auth.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

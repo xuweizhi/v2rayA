@@ -11,6 +11,9 @@ import (
 
 // CacheKey partitions answers by upstream policy, question and advertised client subnet.
 type CacheKey struct {
+	UpstreamID   string
+	Protocol     string
+	DialAddress  string
 	ClientSubnet netip.Prefix
 	UpstreamAddr string    // 上游地址
 	ProxyTag     string    // 代理渠道标签
@@ -257,7 +260,6 @@ func (c *DnsCache) Set(key CacheKey, resp *DnsResponse, originalTTL uint32) {
 		entry.ExpiresAt = now.Add(time.Duration(entry.EffectiveTTL) * time.Second)
 		entry.Negative = resp != nil && resp.Rcode != dns.RcodeSuccess
 
-		c.stats.Size = c.lruList.Len()
 		c.updateHitRate()
 		return
 	}
@@ -288,7 +290,6 @@ func (c *DnsCache) Set(key CacheKey, resp *DnsResponse, originalTTL uint32) {
 		}
 	}
 
-	c.stats.Size = c.lruList.Len()
 	c.updateHitRate()
 }
 
@@ -308,7 +309,6 @@ func (c *DnsCache) Remove(key CacheKey) {
 
 	if elem, ok := c.entries[key]; ok {
 		c.removeElement(elem)
-		c.stats.Size = c.lruList.Len()
 		c.updateHitRate()
 	}
 }
@@ -320,7 +320,6 @@ func (c *DnsCache) Clear() {
 
 	c.entries = make(map[CacheKey]*list.Element)
 	c.lruList.Init()
-	c.stats.Size = 0
 	c.updateHitRate()
 }
 
@@ -329,7 +328,9 @@ func (c *DnsCache) Stats() CacheStats {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	return c.stats
+	stats := c.stats
+	stats.Size = len(c.entries)
+	return stats
 }
 
 // removeElement 从 LRU 链表和索引中移除元素

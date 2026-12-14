@@ -19,6 +19,7 @@ func TestMain(m *testing.M) {
 	}
 	conf.GetEnvironmentConfig().Config = dir
 	code := m.Run()
+	automaticBackups.schedule(nil)
 	_ = db.Close()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
@@ -26,7 +27,8 @@ func TestMain(m *testing.M) {
 
 func resetReviewDB(t *testing.T) {
 	t.Helper()
-	for _, table := range []string{"outbound_names", "servers", "subscriptions", "system_config"} {
+	automaticBackups.schedule(nil)
+	for _, table := range []string{"outbound_names", "servers", "subscriptions", "system_config", "traffic_hourly"} {
 		if _, err := db.GetDB().Exec("DELETE FROM " + table); err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +129,7 @@ func TestInvalidPortsDoNotPersist(t *testing.T) {
 			t.Fatalf("invalid ports accepted: %+v", ports)
 		}
 	}
-	if GetPorts().Socks5 != 0 || GetPorts().Http != 0 {
+	if db.Exists("system", "ports") {
 		t.Fatal("invalid ports persisted")
 	}
 }

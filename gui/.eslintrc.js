@@ -20,12 +20,4 @@ module.exports = {
     apiRoot: true,
   },
 
-  overrides: [
-    {
-      files: ["**/*.spec.js"],
-      env: {
-        jest: true,
-      },
-    },
-  ],
 };

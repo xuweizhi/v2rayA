@@ -15,7 +15,7 @@ jobs:
       matrix:
         goos: [linux]
         goarch:
-          [amd64, arm64, 386, riscv64, mips64, mips64le, mipsle, mips, loong64]
+          [amd64, arm64, "386", riscv64, mips64, mips64le, mipsle, mips, loong64]
         include:
           - goos: linux
             goarch: arm
@@ -57,8 +57,10 @@ jobs:
         shell: bash
         run: |
           mkdir v2ray-rules-dat
-          curl -LO https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat
-          curl -LO https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat
+          curl -fL --retry 3 -O https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat
+          curl -fL --retry 3 -O https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat
+          test -s geosite.dat
+          test -s geoip.dat
           mv geosite.dat geoip.dat v2ray-rules-dat/
           ls v2ray-rules-dat/
       - name: Download x64 Linux Build
@@ -70,20 +72,23 @@ jobs:
         run: |
           ls -l build/
       - name: Build Packages
+        shell: bash
         run: |
           sudo gem install fpm -v 1.15.1
           sudo apt update
           sudo apt-get install -y libarchive-tools rpm tar unzip
-          sudo chmod 755 ./test/v2raya_linux_x64_$VERSION
-          ./test/v2raya_linux_x64_$VERSION --report config | sed '1,6d' | fold -s -w 78 | sed -E 's/^([^#].+)/# \1/' >> install/universal/v2raya.default
-          if [ -n "$(echo $GOARCH | grep mips)" ]; then
-            packages="deb rpm"
-          else
-            packages="deb rpm pacman"
+          admin="./test/v2raya_linux_x64_$VERSION"
+          service="./build/v2raya_${BUILD_NAME}_${VERSION}"
+          core="./build/v2raya_core_${BUILD_NAME}_${VERSION}"
+          chmod 755 "$admin" "$service" "$core"
+          "$admin" --report config | sed '1,6d' | fold -s -w 78 | sed -E 's/^([^#].+)/# \1/' >> install/universal/v2raya.default
+          packages=(deb rpm)
+          if [[ "$GOARCH" != mips* ]]; then
+            packages+=(pacman)
           fi
-          sudo chmod 755 ./build/v2raya_${{ steps.get_filename.outputs.BUILD_NAME }}_${{ inputs.version }}
-          sudo chmod 755 ./build/v2raya_core_${{ steps.get_filename.outputs.BUILD_NAME }}_${{ inputs.version }}
-          for package_manager in $packages; do
+          base="installer_linux_${GOARCH}${GOARM}_${VERSION}"
+          mkdir -p fpm_packages
+          for package_manager in "${packages[@]}"; do
             if [ "$package_manager" == 'pacman' ];then
               if [ "$GOARCH" == 'arm' ] && [ "$GOARM" == '7' ];then
                 package_arch='arm7hf'
@@ -113,14 +118,14 @@ jobs:
                 package_arch="$GOARCH"
               fi
             fi
-              fpm -s dir -t "$package_manager" -a $package_arch --version "${{ inputs.version }}" \
+            fpm -s dir -t "$package_manager" -a "$package_arch" --version "$VERSION" \
               --url 'https://github.com/v2rayA/v2rayA' --description "$DESC" \
               --maintainer "v2raya@v2raya.org" --name v2raya --license 'AGPL' \
-              --package installer_linux_$GOARCH$GOAMD64$GOARM_${{ inputs.version }}.$package_manager \
+              --package "$base.$package_manager" \
               --after-install ./install/universal/after_install.sh \
               --after-upgrade ./install/universal/after_upgrade.sh \
-              ./build/v2raya_${{ steps.get_filename.outputs.BUILD_NAME }}_${{ inputs.version }}=/usr/bin/v2raya \
-              ./build/v2raya_core_${{ steps.get_filename.outputs.BUILD_NAME }}_${{ inputs.version }}=/usr/bin/v2raya_core \
+              "$service=/usr/bin/v2raya" \
+              "$core=/usr/bin/v2raya_core" \
               ./install/universal/v2raya.service=/usr/lib/systemd/system/v2raya.service \
               ./install/universal/v2raya-lite.service=/usr/lib/systemd/user/v2raya-lite.service \
               ./install/universal/v2raya.png=/usr/share/icons/hicolor/512x512/apps/v2raya.png \
@@ -129,30 +134,30 @@ jobs:
               ./v2ray-rules-dat/geosite.dat=/usr/share/v2raya/geosite.dat \
               ./install/universal/v2raya.default=/etc/default/v2raya
           done
-          mkdir fpm_packages
-          [ -f installer_linux_$GOARCH$GOAMD64$GOARM_${{ inputs.version }}.pacman ] && \
-          mv installer_linux_$GOARCH$GOAMD64$GOARM_${{ inputs.version }}.pacman \
-             fpm_packages/installer_archlinux_${{ steps.get_filename.outputs.FRIENDLY_ARCH }}_${{ inputs.version }}.pkg.tar.zst
-          mv installer_linux_$GOARCH$GOAMD64$GOARM_${{ inputs.version }}.rpm \
-             fpm_packages/installer_redhat_${{ steps.get_filename.outputs.FRIENDLY_ARCH }}_${{ inputs.version }}.rpm
-          mv installer_linux_$GOARCH$GOAMD64$GOARM_${{ inputs.version }}.deb \
-             fpm_packages/installer_debian_${{ steps.get_filename.outputs.FRIENDLY_ARCH }}_${{ inputs.version }}.deb
+          if [[ "$GOARCH" != mips* ]]; then
+            mv "$base.pacman" "fpm_packages/installer_archlinux_${FRIENDLY_ARCH}_${VERSION}.pkg.tar.zst"
+          fi
+          mv "$base.rpm" "fpm_packages/installer_redhat_${FRIENDLY_ARCH}_${VERSION}.rpm"
+          mv "$base.deb" "fpm_packages/installer_debian_${FRIENDLY_ARCH}_${VERSION}.deb"
       - name: Upload Arch Linux Package
+        if: "!startsWith(matrix.goarch, 'mips')"
         uses: actions/upload-artifact@v7
         with:
-          if-no-files-found: ignore
+          if-no-files-found: error
           name: installer_archlinux_${{ steps.get_filename.outputs.FRIENDLY_ARCH }}_${{ inputs.version }}.pkg.tar.zst
           path: |
             fpm_packages/installer_archlinux_${{ steps.get_filename.outputs.FRIENDLY_ARCH }}_${{ inputs.version }}.pkg.tar.zst
       - name: Upload Red Hat Package
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: installer_redhat_${{ steps.get_filename.outputs.FRIENDLY_ARCH }}_${{ inputs.version }}.rpm
           path: |
             fpm_packages/installer_redhat_${{ steps.get_filename.outputs.FRIENDLY_ARCH }}_${{ inputs.version }}.rpm
       - name: Upload Debian Package
         uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: installer_debian_${{ steps.get_filename.outputs.FRIENDLY_ARCH }}_${{ inputs.version }}.deb
           path: |
             fpm_packages/installer_debian_${{ steps.get_filename.outputs.FRIENDLY_ARCH }}_${{ inputs.version }}.deb

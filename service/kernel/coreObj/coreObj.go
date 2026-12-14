@@ -515,6 +515,9 @@ type DnsServer struct {
 	Port         int      `json:"port,omitempty"`
 	Domains      []string `json:"domains,omitempty"`
 	SkipFallback bool     `json:"skipFallback,omitempty"`
+	FinalQuery   bool     `json:"finalQuery,omitempty"`
+	DisableCache bool     `json:"disableCache,omitempty"`
+	TimeoutMs    int      `json:"timeoutMs,omitempty"`
 }
 type Policy struct {
 	Levels struct {

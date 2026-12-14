@@ -7,8 +7,13 @@ on:
       - dependabot/*
     paths:
       - "**/*.go"
-      - "go.mod"
-      - "go.sum"
+      - "core/**"
+      - "core/xray"
+      - "service/**"
+      - "build.sh"
+      - "build.ps1"
+      - "install/docker/**"
+      - ".gitmodules"
       - "gui/**"
       - ".github/workflows/*.yml"
       - "install/windows-inno/**"
@@ -16,6 +21,10 @@ on:
 jobs:
   Build_v2rayA_Web:
     uses: ./.github/workflows/_build_web.yml
+
+  Test_v2rayA:
+    needs: Build_v2rayA_Web
+    uses: ./.github/workflows/_test.yml
 
   Compute_Version:
     runs-on: ubuntu-latest
@@ -32,7 +41,7 @@ jobs:
           count=$(git rev-list --count HEAD)
           commit=$(git rev-parse --short HEAD)
           version="unstable-$date.r${count}.$commit"
-          echo "VERSION=$version" >> $GITHUB_OUTPUT
+          echo "VERSION=$version" >> "$GITHUB_OUTPUT"
 
   Build_v2rayA_Binaries:
     needs: [Build_v2rayA_Web, Compute_Version]

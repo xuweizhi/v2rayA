@@ -1,6 +1,8 @@
 package service
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -29,22 +31,43 @@ func GetSetting() *configure.Setting {
 func UpdateSetting(setting *configure.Setting) (err error) {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	return updateSettingLocked(setting)
+}
+
+// PatchSetting applies just the fields edited by a single dialog. Reading and
+// merging under the same lock prevents a concurrent save from being undone.
+func PatchSetting(patch json.RawMessage) (bool, error) {
+	membershipMu.Lock()
+	defer membershipMu.Unlock()
+	patch = bytes.TrimSpace(patch)
+	if len(patch) == 0 || patch[0] != '{' {
+		return false, errors.New("invalid settings patch")
+	}
+	next := GetSetting()
+	if err := json.Unmarshal(patch, next); err != nil {
+		return false, errors.New("invalid settings patch")
+	}
+	if next.WebdavConnectionMode != "" && !configure.IsValidWebdavConnectionMode(next.WebdavConnectionMode) {
+		return false, errors.New("invalid WebDAV connection mode")
+	}
+	configure.MigrateSetting(next)
+	if next.MuxOn == configure.Yes && (next.Mux < 1 || next.Mux > 1024) {
+		return false, errors.New("mux should be between 1 and 1024")
+	}
+	return next.Novice, updateSettingLocked(next)
+}
+
+func updateSettingLocked(setting *configure.Setting) (err error) {
 	if setting == nil {
 		return errors.New("missing settings")
 	}
 	previous := GetSetting()
-	if setting.RoutingRules == nil || routingRulesRevision(setting.RoutingRules) == routingRulesRevision(previous.RoutingRules) {
-		setting.RoutingRules = previous.RoutingRules
-	} else {
-		for _, r := range previous.RoutingRules {
-			if r.Enabled != nil || len(r.Source) > 0 || len(r.InboundTag) > 0 {
-				return ErrRoutingRulesChanged
-			}
-		}
-		if err := configure.ValidateRoutingRules(setting.RoutingRules); err != nil {
-			return err
-		}
+	// Only UpdateRoutingRules may change the rules; it requires a revision,
+	// including after the last rule has been deleted.
+	if setting.RoutingRules != nil && routingRulesRevision(setting.RoutingRules) != routingRulesRevision(previous.RoutingRules) {
+		return ErrRoutingRulesChanged
 	}
+	setting.RoutingRules = previous.RoutingRules
 	if err := setting.Validate(); err != nil {
 		return err
 	}
@@ -65,11 +88,17 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 				return err
 			}
 			updateSettingTimers(setting, previous)
+			AutoBackup()
 			return nil
 		}
 	}
 	if (setting.Transparent == configure.TransparentGfwlist || setting.RulePortMode == configure.GfwlistMode) && !asset.DoesV2rayAssetExist("LoyalsoldierSite.dat") {
 		return fmt.Errorf("cannot find GFWList files. update GFWList and try again")
+	}
+	if setting.TransparentType != previous.TransparentType || setting.Transparent != previous.Transparent {
+		if err := v2ray.ValidateDNSRules(configure.GetDnsRulesNotNil(), setting); err != nil {
+			return err
+		}
 	}
 	ipForwardWasOn := ipforward.IsIpForwardOn()
 	levelChanged := setting.LogLevel != previous.LogLevel
@@ -97,6 +126,7 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 		return err
 	}
 	updateSettingTimers(setting, previous)
+	AutoBackup()
 	return nil
 }
 

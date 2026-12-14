@@ -53,18 +53,21 @@ func GetReadNotices() []string {
 
 // MarkNoticesRead marks the given notice IDs as read.
 func MarkNoticesRead(ids []string) error {
-	read := make(map[string]bool)
-	for _, id := range GetReadNotices() {
-		read[id] = true
+	if len(ids) == 0 {
+		return nil
 	}
-	for _, id := range ids {
-		read[id] = true
+	b, err := json.Marshal(ids)
+	if err != nil {
+		return err
 	}
-	all := make([]string, 0, len(read))
-	for id := range read {
-		all = append(all, id)
-	}
-	return db.Set("system", "noticesRead", all)
+	// Merge in one SQLite statement so concurrent readers cannot lose updates.
+	_, err = db.GetDB().Exec(`INSERT INTO system_config(key,value)
+ VALUES ('system:noticesRead',(SELECT json_group_array(DISTINCT value) FROM json_each(?)))
+ ON CONFLICT(key) DO UPDATE SET value=(
+ SELECT json_group_array(value) FROM (
+ SELECT value FROM json_each(system_config.value)
+ UNION SELECT value FROM json_each(excluded.value)))`, string(b))
+	return err
 }
 
 // RefreshNotices downloads the remote notice feed, merges it into the local

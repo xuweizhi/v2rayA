@@ -12,6 +12,8 @@ export default {
     language: "Language",
   },
   common: {
+    languageLoadError: "Could not load the language. Check your connection and reload the page.",
+    dialogLoadError: "Could not load the dialog. Check your connection and reload the page.",
     outboundSetting: "Proxy Group Setting",
     setting: "Setting",
     about: "About",
@@ -404,8 +406,8 @@ export default {
     portApi: "Port of api (0 for random)",
     apiServices: "Enabled api service",
     messages: [
-      "Service address default as 0.0.0.0:2017 can be changed by setting environment variable <code>V2RAYA_ADDRESS</code> and command argument<code>--address</code>.",
-      "If you start v2raya docker container with port mapping instead of <code>--network host</code>, you can remapping ports in this way.",
+      "Service address default as 0.0.0.0:2017 can be changed by setting environment variable {addressEnv} and command argument {addressFlag}.",
+      "If you start v2raya docker container with port mapping instead of {networkFlag}, you can remapping ports in this way.",
       "We cannot judge port occupations in docker mode. Confirm it by yourself.",
       "Zero means to close this port.",
     ],
@@ -483,6 +485,7 @@ export default {
     servername: "Servername",
     port: "Port",
     forceTLS: "forcibly TLS on",
+    removedTransport: "{name} (removed from the bundled core)",
     noObfuscation: "No obfuscation",
     httpObfuscation: "Obfuscated as HTTP",
     srtpObfuscation: "Obfuscated as Video Calls (SRTP)",

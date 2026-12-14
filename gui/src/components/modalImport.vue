@@ -89,6 +89,7 @@
 </template>
 
 <script>
+import { nanoid } from "nanoid";
 import { Decoder } from "@nuintun/qrcode";
 import AgeCredential from "./AgeCredential.vue";
 
@@ -217,7 +218,15 @@ export default {
           nodeDNS: this.reviewed && (this.hadLinkDNS || dns.length) ? dns : undefined,
           password: this.password || undefined, agePassword: this.agePassword || undefined,
         };
-        const { data } = await this.$axios.post(apiRoot + "/import", payload);
+        // Reuse the operation ID only for a retry with an unknown outcome.
+        // A changed payload or a new dialog is a distinct, intentional import.
+        const key = JSON.stringify(payload);
+        if (this.pendingImport?.key !== key) this.pendingImport = { key, id: nanoid() };
+        const { data } = await this.$axios.post(apiRoot + "/import", payload, {
+          requestId: this.pendingImport.id,
+          timeout: 105000, // allow the server's 90 s deadline to respond first
+        });
+        this.pendingImport = null;
         if (data.code !== "SUCCESS") {
           if (this.extractJSON) return this.jsonError(data.message);
           this.error = data.message;

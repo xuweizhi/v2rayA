@@ -49,22 +49,22 @@
 
       <hr />
       <b-field :label="$t('backup.webdavUrl')" label-position="on-border">
-        <b-input v-model="webdav.url" placeholder="https://dav.example.com/dav/v2raya" />
+        <b-input v-model="webdav.url" :disabled="remoteBusy" placeholder="https://dav.example.com/dav/v2raya" />
       </b-field>
       <div class="columns">
         <div class="column">
           <b-field :label="$t('backup.webdavUsername')" label-position="on-border">
-            <b-input v-model="webdav.username" />
+            <b-input v-model="webdav.username" :disabled="remoteBusy" />
           </b-field>
         </div>
         <div class="column">
           <b-field :label="$t('backup.webdavPassword')" label-position="on-border">
-            <b-input v-model="webdav.password" type="password" password-reveal />
+            <b-input v-model="webdav.password" :disabled="remoteBusy" type="password" password-reveal />
           </b-field>
         </div>
       </div>
       <b-field :label="$t('backup.webdavConnectionMode')" label-position="on-border">
-        <b-select v-model="webdav.connectionMode" expanded>
+        <b-select v-model="webdav.connectionMode" :disabled="remoteBusy" expanded>
           <option value="followSubscription">{{ $t('backup.connectionModes.followSubscription') }}</option>
           <option value="onlyDirect">{{ $t('backup.connectionModes.onlyDirect') }}</option>
           <option value="onlyProxy">{{ $t('backup.connectionModes.onlyProxy') }}</option>
@@ -148,8 +148,10 @@ export default {
         this.webdav.password = s.webdavPassword || "";
         this.webdav.connectionMode = s.webdavConnectionMode || "followSubscription";
         this.savedWebdav = { ...this.webdav };
+      } else {
+        this.showWebdavError(new Error(res.data?.message || this.$t("common.dialogLoadError")));
       }
-    });
+    }).catch(this.showWebdavError);
   },
   methods: {
     backupDownloadUrl(name, remote) {
@@ -186,21 +188,15 @@ export default {
     saveWebdavConfig() {
       const config = { ...this.webdav };
       if (Object.keys(config).every(key => config[key] === this.savedWebdav[key])) return Promise.resolve();
-      return this.$axios({ url: apiRoot + "/setting", method: "get" }).then((res) => {
-        if (
-          !res.data ||
-          res.data.code !== "SUCCESS" ||
-          !res.data.data ||
-          !res.data.data.setting
-        ) {
-          return Promise.reject(new Error("failed to load setting"));
-        }
-        const s = Object.assign({}, res.data.data.setting);
-        s.webdavUrl = config.url;
-        s.webdavUsername = config.username;
-        s.webdavPassword = config.password;
-        s.webdavConnectionMode = config.connectionMode;
-        return this.$axios({ url: apiRoot + "/setting", method: "put", data: s });
+      return this.$axios({
+        url: apiRoot + "/setting",
+        method: "patch",
+        data: {
+          webdavUrl: config.url,
+          webdavUsername: config.username,
+          webdavPassword: config.password,
+          webdavConnectionMode: config.connectionMode,
+        },
       }).then((res) => {
         if (!res.data || res.data.code !== "SUCCESS") {
           throw new Error(res.data?.message || this.$t("common.fail"));

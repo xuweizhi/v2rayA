@@ -402,6 +402,7 @@ func RestoreFromBackup(source, name string) error {
 		cancel()
 		restartHistory := err == nil && db.TrafficHistory.Running()
 		if err == nil {
+			FlushAutoBackup()
 			err = db.Close()
 		}
 		if err == nil {
@@ -469,6 +470,25 @@ func validateRestoreDatabase(filename string) error {
 			return fmt.Errorf("backup is missing table %s", table)
 		}
 	}
+	// Do not migrate the original backup, or attach its sidecars. Validate
+	// on an isolated copy on the same filesystem as the candidate.
+	dir, err := os.MkdirTemp(filepath.Dir(filename), ".restore-check-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	candidate := filepath.Join(dir, "check.db")
+	src, err := os.Open(filename)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	if err := writeBackupFile(candidate, src); err != nil {
+		return err
+	}
+	if err := db.CheckRestoreStartup(candidate); err != nil {
+		return fmt.Errorf("backup cannot be opened by this version: %w", err)
+	}
 	return nil
 }
 
@@ -501,7 +521,9 @@ func applyPendingRestoreFiles(configDir string, rename func(string, string) erro
 	safety := dbPath + ".pre-restore-" + time.Now().Format("20060102-150405.000000000")
 	// Keep the original file at dbPath until the final rename succeeds. Preserve
 	// WAL alongside the safety copy: committed data may not be in the main file yet.
+	hadOriginal := false
 	if src, openErr := os.Open(dbPath); openErr == nil {
+		hadOriginal = true
 		dst, err := os.OpenFile(safety, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
 			src.Close()
@@ -535,7 +557,28 @@ func applyPendingRestoreFiles(configDir string, rename func(string, string) erro
 	if err := rename(pending.Staging, dbPath); err != nil {
 		return fmt.Errorf("failed to apply restored database: %w", err)
 	}
-	// The database swap has committed; never restore old WAL onto the new DB.
+	// Do not put the old WAL next to the replacement on an error path.
+	// If the first real open fails, quarantine the new database before
+	// moving the safety copy and its sidecars back together.
+	if openErr := db.CheckRestoreStartup(dbPath); openErr != nil {
+		if err := rename(dbPath, pending.Staging); err != nil {
+			moved = nil
+			return errors.Join(openErr, err)
+		}
+		for _, suffix := range []string{"-wal", "-shm"} {
+			if err := os.Remove(dbPath + suffix); err != nil && !os.IsNotExist(err) {
+				moved = nil
+				return errors.Join(openErr, err)
+			}
+		}
+		if hadOriginal {
+			if err := rename(safety, dbPath); err != nil {
+				moved = nil
+				return errors.Join(openErr, err)
+			}
+		}
+		return fmt.Errorf("opening restored database: %w", openErr)
+	}
 	moved = nil
 	if err := os.Remove(marker); err != nil {
 		return err

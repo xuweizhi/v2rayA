@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/hmac"
 	"encoding/hex"
 	"encoding/json"
@@ -85,7 +86,7 @@ func convertJSONOutbounds(req ImportRequest, issued int64) (ImportPreview, []ser
 	return preview, nodes, nil
 }
 
-func importJSONOutbounds(req ImportRequest) (ImportResult, error) {
+func importJSONOutbounds(ctx context.Context, req ImportRequest) (ImportResult, error) {
 	report := ImportResult{Reasons: []string{}}
 	if req.Format != OutboundJSONFormat || !req.Content {
 		return report, errJSONMode
@@ -125,10 +126,11 @@ func importJSONOutbounds(req ImportRequest) (ImportResult, error) {
 		}
 	}
 	// AppendServers uses a single SQLite statement for the complete batch.
-	membershipMu.Lock()
-	err = configure.AppendServers(rows)
-	membershipMu.Unlock()
+	err = commitImport(ctx, func() error { return configure.AppendServers(rows) })
 	if err != nil {
+		if ctx.Err() != nil {
+			return ImportResult{}, ctx.Err()
+		}
 		return ImportResult{}, errJSONStore
 	}
 	report.Imported = len(rows)

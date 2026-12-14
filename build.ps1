@@ -1,71 +1,53 @@
-Write-Host $PSScriptRoot
+$ErrorActionPreference = "Stop"
 
-Function Get-build-tools(){
-    if ([String]::IsNullOrEmpty($(Get-Command git -ErrorAction ignore))) {
-        Write-Output "You don't install git, please install it and add it to your path."
-        $We_Should_Exit_Now = $true
-    }
-    if ([String]::IsNullOrEmpty($(Get-Command yarn -ErrorAction ignore))) {
-        Write-Output "You don't install yarn, please install it and add it to your path."
-        Write-Output "You should also install Node.js to make yarn work fine."
-        $We_Should_Exit_Now = $true
-    }
-    if ([String]::IsNullOrEmpty($(Get-Command go -ErrorAction ignore))) {
-        Write-Output "You don't install go, please install it and add it to your path."
-        $We_Should_Exit_Now = $true
-    }
-    if ($We_Should_Exit_Now) {
-        Exit 1
+# Windows PowerShell does not throw on non-zero exit codes from native tools.
+function Invoke-BuildCommand {
+    param([string] $Program, [string[]] $Arguments)
+    & $Program @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Program failed with exit code $LASTEXITCODE"
     }
 }
 
-Function Build-v2rayA(){
-    #Get OS
-    if ($env:GOOS -eq "windows" -or $env:WinDir) {
-        $v2rayaBin = "v2raya.exe"
-        $v2rayaCoreBin = "v2raya_core.exe"
-    } else {
-        $v2rayaBin = "v2raya"
-        $v2rayaCoreBin = "v2raya_core"
+$previousCgo = $env:CGO_ENABLED
+$previousOutput = $env:OUTPUT_DIR
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    $version = "unstable"
+    if (Test-Path -LiteralPath ".git") {
+        $date = (Invoke-BuildCommand git @("log", "-1", "--format=%cd", "--date=short")) -replace "-", ""
+        $count = Invoke-BuildCommand git @("rev-list", "--count", "HEAD")
+        $commit = Invoke-BuildCommand git @("rev-parse", "--short", "HEAD")
+        $version = "unstable-$date.r$count.$commit"
     }
-    #Get Paths
-    $TerminalPath = Get-Item -LiteralPath ./ | ForEach-Object  -Process { $_.FullName }
-    $CurrentPath = $PSScriptRoot
-    Set-Location -Path "$CurrentPath"
-    #Get Informations
-    $DateLong = git log -1 --format="%cd" --date=short
-    $Date = $DateLong -replace "-"; ""
-    $count = git rev-list --count HEAD
-    $commit = git rev-parse --short HEAD
-    #Version
-    $version = "unstable-$date.r$count.$commit"
-    #Disable CGO
-    ${env:CGO_ENABLED} = "0"
-    #Set yarn's output path
-    ${env:OUTPUT_DIR} = "$CurrentPath/service/server/router/web"
-    #Build Web Panel
-    Set-Location -Path "$CurrentPath/gui"
-    yarn; yarn build
-    #Build v2raya-core (merged xray-core + MultiObservatory)
-    Set-Location -Path "$CurrentPath/core"
-    ${env:CGO_ENABLED} = "0"
-    go build -trimpath -trimpath -ldflags "-s -w" -o "$CurrentPath/$v2rayaCoreBin" ./main
-    #Build v2rayA
-    Set-Location -Path "$CurrentPath/service"
-    if ($env:GOOS -eq "windows") {
-        $v2rayaBin = "v2raya.exe"
-    } elseif ($env:WinDir -and !$env:GOOS) {
-        $v2rayaBin = "v2raya.exe"
-    } else {
-        $v2rayaBin = "v2raya"
+
+    $targetOS = Invoke-BuildCommand go @("env", "GOOS")
+    $targetArch = Invoke-BuildCommand go @("env", "GOARCH")
+    $extension = if ($targetOS -eq "windows") { ".exe" } else { "" }
+    $tags = @()
+    if ($targetOS -in @("windows", "darwin", "linux") -and $targetArch -in @("amd64", "arm64")) {
+        $tags = @("-tags", "tinytun")
     }
-    go build -trimpath -tags "tinytun" -ldflags "-X github.com/v2rayA/v2rayA/conf.Version=$version -s -w" -o "$CurrentPath/$v2rayaBin"
-    Set-Location -Path "$TerminalPath"
+
+    $env:OUTPUT_DIR = Join-Path $PSScriptRoot "service/server/router/web"
+    Set-Location -LiteralPath (Join-Path $PSScriptRoot "gui")
+    Invoke-BuildCommand yarn @("install", "--frozen-lockfile", "--ignore-engines")
+    Invoke-BuildCommand yarn @("--ignore-engines", "build")
+
+    Set-Location -LiteralPath (Join-Path $PSScriptRoot "core")
+    $env:CGO_ENABLED = "0"
+    $core = Join-Path $PSScriptRoot "v2raya_core$extension"
+    Invoke-BuildCommand go @("build", "-trimpath", "-ldflags", "-X main.Version=$version -s -w", "-o", $core, "./main")
+
+    Set-Location -LiteralPath (Join-Path $PSScriptRoot "service")
+    if ($targetArch -like "mips*") {
+        $env:CGO_ENABLED = "1"
+    }
+    $service = Join-Path $PSScriptRoot "v2raya$extension"
+    $flags = "-X github.com/v2rayA/v2rayA/conf.Version=$version -s -w"
+    Invoke-BuildCommand go (@("build", "-trimpath") + $tags + @("-ldflags", $flags, "-o", $service))
+} finally {
+    $env:CGO_ENABLED = $previousCgo
+    $env:OUTPUT_DIR = $previousOutput
+    Pop-Location
 }
-
-Set-PSDebug -Trace 1
-
-Get-build-tools
-Build-v2rayA
-
-Set-PSDebug -Trace 0

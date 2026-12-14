@@ -78,7 +78,7 @@ func sumInboundTraffic(stats []*statspb.Stat) TrafficTotals {
 			continue
 		}
 		parts := strings.Split(stat.GetName(), ">>>")
-		if len(parts) != 4 || parts[0] != "inbound" || strings.HasPrefix(parts[1], "api-in") || parts[2] != "traffic" {
+		if len(parts) != 4 || parts[0] != "inbound" || parts[1] == "api-in" || parts[1] == "api-in_ipv4" || parts[1] == "api-in_ipv6" || parts[2] != "traffic" {
 			continue
 		}
 		switch parts[3] {

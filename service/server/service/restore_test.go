@@ -1,7 +1,6 @@
 package service
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,17 +13,15 @@ import (
 
 func restoreFixture(t *testing.T, filename, value string) {
 	t.Helper()
-	database, err := sql.Open("sqlite", filename)
+	database, err := db.OpenStandalone(filename)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer database.Close()
-	for _, table := range []string{"system_config", "servers", "subscriptions", "accounts", "outbound_names", "outbound_settings", "outbound_connections"} {
-		if _, err := database.Exec("CREATE TABLE " + table + " (value TEXT)"); err != nil {
-			t.Fatal(err)
-		}
+	if err := db.InitSchema(database); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := database.Exec("INSERT INTO system_config VALUES (?)", value); err != nil {
+	if _, err := database.Exec("INSERT INTO system_config(key,value) VALUES ('test',?)", value); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -44,7 +41,7 @@ func stageRestore(t *testing.T, dir string) string {
 
 func restoreValue(t *testing.T, filename string) string {
 	t.Helper()
-	database, err := sql.Open("sqlite", filename)
+	database, err := db.OpenStandalone(filename)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +110,7 @@ func TestRestorePreservesCommittedWALInSafetyCopy(t *testing.T) {
 	// Create a crash-like snapshot while committed data is still only in WAL.
 	source := filepath.Join(t.TempDir(), "source.db")
 	restoreFixture(t, source, "before-wal")
-	database, err := sql.Open("sqlite", source)
+	database, err := db.OpenStandalone(source)
 	if err != nil {
 		t.Fatal(err)
 	}

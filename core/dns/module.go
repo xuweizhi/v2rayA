@@ -82,8 +82,9 @@ func (m *DnsModule) prepare() error {
 		return fmt.Errorf("dns module: already started")
 	}
 
-	if err := m.config.Validate(); err != nil {
-		return fmt.Errorf("dns module: invalid config: %w", err)
+	router, err := m.config.compileRouter(m.geositeResolver)
+	if err != nil {
+		return err
 	}
 
 	// Initialize diagnostics (requires module reference).
@@ -241,32 +242,10 @@ func (m *DnsModule) prepare() error {
 		log.Printf("[dns module] cache disabled")
 	}
 
-	// Build rules from config.
-	rules := make([]*DnsRule, len(m.config.Rules))
-	for i, rc := range m.config.Rules {
-		rules[i] = &DnsRule{
-			ID:           rc.ID,
-			Domain:       rc.Domain,
-			DomainSuffix: rc.DomainSuffix,
-			DomainRegex:  rc.DomainRegex,
-			IP:           rc.IP,
-			QueryType:    rc.QueryType,
-			ClientIP:     rc.ClientIP,
-			Upstream:     rc.Upstream,
-			Action:       rc.Action,
-			Policy:       rc.Policy,
-		}
-	}
-
-	// Determine default upstream (explicit DefaultUpstream, or last non-bootstrap upstream).
-	defaultUpstream := resolveDefaultUpstream(m.config)
-
-	// Create the Router with any pre-configured geositeResolver BEFORE the
-	// listener starts accepting packets (zero startup race window).
-	router, err := newRouter(rules, m.config.Upstreams, defaultUpstream, m.geositeResolver)
-	if err != nil {
-		return fmt.Errorf("dns module: failed to create router: %w", err)
-	}
+	// Bootstrap may have filled in addresses and ports. The router is still
+	// private here, so publish the updated upstream map without recompiling.
+	router.upstreamMap, router.upstreamProxyTag = buildUpstreamMaps(m.config.Upstreams)
+	router.defaultUpstream = resolveDefaultUpstream(m.config)
 	m.router = router
 
 	// Create the DNS handler with the configured timeout.

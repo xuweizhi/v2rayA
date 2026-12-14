@@ -80,7 +80,7 @@ function entries(text, original = []) {
 
 export default {
   name: "ModalRoutingRules",
-  props: { connection: Object },
+  props: { connection: { type: Object, default: null } },
   data: () => ({
     rules: [], outbounds: [], inbounds: [], aliases: {}, revision: "", keySequence: 0,
     loaded: false, saving: false, conflict: false, error: "", connectionDraft: null,

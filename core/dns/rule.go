@@ -326,6 +326,73 @@ func (m *OrMatcher) Value() string {
 	return fmt.Sprintf("%d matchers", len(m.Matchers))
 }
 
+// Small rules are cheaper to scan. For large geosite sets, look up the
+// full name and each DNS label boundary instead of scanning every entry.
+const domainIndexThreshold = 32
+
+type domainMatch uint8
+
+const (
+	matchName domainMatch = 1 << iota
+	matchSubdomains
+)
+
+type domainIndex struct {
+	names   map[string]domainMatch
+	indexed int
+	other   []RuleMatcher
+}
+
+// Expand large GeoSite lists directly into the index to avoid allocating
+// a temporary DomainRule for each literal during reload.
+func (d *domainIndex) reserve(n int) {
+	if d.names == nil && len(d.other)+n >= domainIndexThreshold {
+		d.names = make(map[string]domainMatch, n)
+	}
+}
+
+func (d *domainIndex) addLiteral(name string, suffix bool) {
+	if d.names == nil {
+		d.other = append(d.other, &DomainRule{Domain: name, IsSuffix: suffix})
+		return
+	}
+	mask := matchName
+	if suffix {
+		if strings.HasPrefix(name, ".") {
+			name = name[1:]
+			mask = matchSubdomains
+		} else {
+			mask |= matchSubdomains
+		}
+	}
+	d.names[name] |= mask
+	d.indexed++
+}
+
+func (d *domainIndex) Type() string  { return "or_group" }
+func (d *domainIndex) Value() string { return fmt.Sprintf("%d matchers", d.indexed+len(d.other)) }
+
+func (d *domainIndex) Match(query *DnsQuery) bool {
+	if query == nil {
+		return false
+	}
+	name := normalizeDomain(query.Name)
+	if d.names[name]&matchName != 0 {
+		return true
+	}
+	for i := 0; i < len(name); i++ {
+		if name[i] == '.' && d.names[name[i+1:]]&matchSubdomains != 0 {
+			return true
+		}
+	}
+	for _, matcher := range d.other {
+		if matcher.Match(query) {
+			return true
+		}
+	}
+	return false
+}
+
 // parseCIDR parses a CIDR string and returns the IPNet.
 // Supports both regular CIDR (e.g., "10.0.0.0/8") and single IP (e.g., "10.0.0.1").
 func parseCIDR(s string) (*net.IPNet, error) {
@@ -355,11 +422,11 @@ func parseCIDR(s string) (*net.IPNet, error) {
 	return cidr, nil
 }
 
-// buildDomainPatternMatcher parses a domain pattern (supporting full:, domain:,
+// appendPattern parses a domain pattern (supporting full:, domain:,
 // keyword:, regexp: prefixes) and appends the resulting matcher.
 // When skipInvalid is true (used for geosite expansion), invalid patterns are
 // logged and skipped rather than failing rule compilation.
-func appendDomainPattern(out *[]RuleMatcher, pattern string, defaultSuffix bool, skipInvalid bool) error {
+func (d *domainIndex) appendPattern(pattern string, defaultSuffix, skipInvalid bool) error {
 	switch {
 	case strings.HasPrefix(pattern, "full:"):
 		val := normalizeDomain(strings.TrimPrefix(pattern, "full:"))
@@ -369,7 +436,7 @@ func appendDomainPattern(out *[]RuleMatcher, pattern string, defaultSuffix bool,
 			}
 			return fmt.Errorf("empty full domain pattern %q", pattern)
 		}
-		*out = append(*out, &DomainRule{Domain: val, IsSuffix: false})
+		d.addLiteral(val, false)
 		return nil
 
 	case strings.HasPrefix(pattern, "domain:"):
@@ -380,7 +447,7 @@ func appendDomainPattern(out *[]RuleMatcher, pattern string, defaultSuffix bool,
 			}
 			return fmt.Errorf("empty domain suffix pattern %q", pattern)
 		}
-		*out = append(*out, &DomainRule{Domain: val, IsSuffix: true})
+		d.addLiteral(val, true)
 		return nil
 
 	case strings.HasPrefix(pattern, "keyword:"):
@@ -391,7 +458,7 @@ func appendDomainPattern(out *[]RuleMatcher, pattern string, defaultSuffix bool,
 			}
 			return fmt.Errorf("empty keyword pattern %q", pattern)
 		}
-		*out = append(*out, &DomainRule{Domain: val, IsKeyword: true})
+		d.other = append(d.other, &DomainRule{Domain: val, IsKeyword: true})
 		return nil
 
 	case strings.HasPrefix(pattern, "regexp:"):
@@ -410,7 +477,7 @@ func appendDomainPattern(out *[]RuleMatcher, pattern string, defaultSuffix bool,
 			}
 			return fmt.Errorf("invalid domain regex %q: %w", expr, err)
 		}
-		*out = append(*out, &DomainRule{Domain: expr, IsRegex: true, Re: re})
+		d.other = append(d.other, &DomainRule{Domain: expr, IsRegex: true, Re: re})
 		return nil
 
 	default:
@@ -418,7 +485,7 @@ func appendDomainPattern(out *[]RuleMatcher, pattern string, defaultSuffix bool,
 		if val == "" {
 			return nil
 		}
-		*out = append(*out, &DomainRule{Domain: val, IsSuffix: defaultSuffix})
+		d.addLiteral(val, defaultSuffix)
 		return nil
 	}
 }
@@ -437,7 +504,8 @@ func appendDomainPattern(out *[]RuleMatcher, pattern string, defaultSuffix bool,
 // rule never degrades into a match-all rule.
 func BuildMatchers(rule *DnsRule, resolver GeositeResolver) ([]RuleMatcher, error) {
 	// Collect matchers by field group. Each group uses OR logic internally.
-	var domainMatchers []RuleMatcher
+	var domains domainIndex
+	domains.reserve(len(rule.Domain) + len(rule.DomainSuffix))
 	var ipMatchers []RuleMatcher
 	var qtypeMatchers []RuleMatcher
 	var clientIPMatchers []RuleMatcher
@@ -451,30 +519,31 @@ func BuildMatchers(rule *DnsRule, resolver GeositeResolver) ([]RuleMatcher, erro
 			return
 		}
 		doms, suffs := resolver(tag)
+		domains.reserve(len(doms) + len(suffs))
 		for _, dom := range doms {
-			_ = appendDomainPattern(&domainMatchers, dom, false, true)
+			_ = domains.appendPattern(dom, false, true)
 		}
 		for _, suf := range suffs {
-			_ = appendDomainPattern(&domainMatchers, suf, true, true)
+			_ = domains.appendPattern(suf, true, true)
 		}
 	}
 
 	for _, d := range rule.Domain {
-		if strings.HasPrefix(d, "geosite:") {
+		if strings.HasPrefix(d, "geosite:") || strings.HasPrefix(d, "ext:") {
 			expandGeosite(strings.TrimPrefix(d, "geosite:"))
 			continue
 		}
-		if err := appendDomainPattern(&domainMatchers, d, false, false); err != nil {
+		if err := domains.appendPattern(d, false, false); err != nil {
 			return nil, err
 		}
 	}
 
 	for _, d := range rule.DomainSuffix {
-		if strings.HasPrefix(d, "geosite:") {
+		if strings.HasPrefix(d, "geosite:") || strings.HasPrefix(d, "ext:") {
 			expandGeosite(strings.TrimPrefix(d, "geosite:"))
 			continue
 		}
-		if err := appendDomainPattern(&domainMatchers, d, true, false); err != nil {
+		if err := domains.appendPattern(d, true, false); err != nil {
 			return nil, err
 		}
 	}
@@ -487,12 +556,12 @@ func BuildMatchers(rule *DnsRule, resolver GeositeResolver) ([]RuleMatcher, erro
 		if err != nil {
 			return nil, fmt.Errorf("invalid domain regex %q: %w", d, err)
 		}
-		domainMatchers = append(domainMatchers, &DomainRule{Domain: d, IsRegex: true, Re: re})
+		domains.other = append(domains.other, &DomainRule{Domain: d, IsRegex: true, Re: re})
 	}
 
 	// Never let a rule with unresolved/empty domain constraints silently become match-all.
-	if hasDomainConstraint && len(domainMatchers) == 0 {
-		domainMatchers = append(domainMatchers, &NeverMatcher{Reason: "unresolved domain constraint"})
+	if hasDomainConstraint && domains.indexed == 0 && len(domains.other) == 0 {
+		domains.other = append(domains.other, &NeverMatcher{Reason: "unresolved domain constraint"})
 	}
 
 	// ── IP group (OR) ──
@@ -521,12 +590,13 @@ func BuildMatchers(rule *DnsRule, resolver GeositeResolver) ([]RuleMatcher, erro
 	// ── Build final list: each group is OR internally, AND across groups ──
 	var matchers []RuleMatcher
 
-	if len(domainMatchers) > 0 {
-		if len(domainMatchers) == 1 {
-			matchers = append(matchers, domainMatchers[0])
-		} else {
-			matchers = append(matchers, &OrMatcher{Matchers: domainMatchers})
-		}
+	switch {
+	case domains.indexed > 0:
+		matchers = append(matchers, &domains)
+	case len(domains.other) == 1:
+		matchers = append(matchers, domains.other[0])
+	case len(domains.other) > 1:
+		matchers = append(matchers, &OrMatcher{Matchers: domains.other})
 	}
 	if len(ipMatchers) > 0 {
 		if len(ipMatchers) == 1 {

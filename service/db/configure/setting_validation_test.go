@@ -28,3 +28,30 @@ func TestAutoUpdateIntervals(t *testing.T) {
 		t.Fatal("incorrect interval")
 	}
 }
+
+func TestValidateDNSSettingsBeforeSaving(t *testing.T) {
+	for _, addr := range []string{"invalid", "127.0.0.1:0", "127.0.0.1:65536", "localhost:abc"} {
+		s := NewSetting()
+		s.DnsListenAddr = addr
+		if s.Validate() == nil {
+			t.Errorf("accepted invalid listener %q", addr)
+		}
+	}
+	for _, addr := range []string{"", ":5353", "[::1]:5353", "0.0.0.0:5353"} {
+		s := NewSetting()
+		s.DnsListenAddr = addr
+		if err := s.Validate(); err != nil {
+			t.Errorf("valid listener %q: %v", addr, err)
+		}
+	}
+	s := NewSetting()
+	s.DnsCacheMinTTL = s.DnsCacheMaxTTL + 1
+	if s.Validate() == nil {
+		t.Error("accepted reversed DNS cache TTL range")
+	}
+	s = NewSetting()
+	s.DnsCacheSize = -1
+	if s.Validate() == nil {
+		t.Error("accepted negative DNS cache size")
+	}
+}

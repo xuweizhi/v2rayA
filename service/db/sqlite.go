@@ -30,7 +30,7 @@ var ErrNeedMigration = errors.New("bolt.db exists, migration required")
 
 func validateSQLiteDriver() error {
 	if sqliteDriverName == "" {
-		return errors.New("mips/loong64 build requires CGO_ENABLED=1 to enable sqlite driver")
+		return errors.New("mips build requires CGO_ENABLED=1 to enable sqlite driver")
 	}
 	return nil
 }
@@ -117,35 +117,61 @@ func initDB() {
 	if err != nil {
 		log.Fatal("sql.Open: %v", err)
 	}
-	// SQLite only supports a single writer; keeping a single pooled connection
-	// ensures session PRAGMAs apply consistently and avoids SQLITE_BUSY across
-	// secondary pool connections.
-	sqlDB.SetMaxOpenConns(1)
-	sqlDB.SetMaxIdleConns(1)
-
-	// Configure PRAGMAs for WAL mode and performance
-	pragmas := []string{
-		"PRAGMA journal_mode=WAL",
-		"PRAGMA synchronous=NORMAL",
-		"PRAGMA busy_timeout=5000",
-		"PRAGMA foreign_keys=ON",
-		"PRAGMA cache_size=-8000",
+	if err := initializeSQLite(sqlDB); err != nil {
+		log.Fatal("initializing SQLite database: %v", err)
 	}
-	for _, p := range pragmas {
-		if _, err := sqlDB.Exec(p); err != nil {
-			log.Fatal("Failed to set PRAGMA %s: %v", p, err)
+}
+
+// Use the same connection settings and migrations for normal startup and a
+// staged restore. Only regular startup owns the singleton.
+func initializeSQLite(database *sql.DB) error {
+	database.SetMaxOpenConns(1)
+	database.SetMaxIdleConns(1)
+	for _, pragma := range []string{
+		"PRAGMA journal_mode=WAL", "PRAGMA synchronous=NORMAL", "PRAGMA busy_timeout=5000", "PRAGMA foreign_keys=ON", "PRAGMA cache_size=-8000",
+	} {
+		if _, err := database.Exec(pragma); err != nil {
+			return fmt.Errorf("set %s: %w", pragma, err)
 		}
 	}
-
-	// Initialize schema
-	if err := InitSchema(sqlDB); err != nil {
-		log.Fatal("InitSchema: %v", err)
+	if err := InitSchema(database); err != nil {
+		return fmt.Errorf("InitSchema: %w", err)
 	}
-
-	// Apply incremental schema migrations for existing databases
-	if err := MigrateSchema(sqlDB); err != nil {
-		log.Fatal("MigrateSchema: %v", err)
+	if err := MigrateSchema(database); err != nil {
+		return fmt.Errorf("MigrateSchema: %w", err)
 	}
+	return nil
+}
+
+// CheckRestoreStartup opens a private writable copy, or the just-installed
+// database before it is published. CREATE TABLE IF NOT EXISTS alone cannot
+// detect missing columns on existing tables.
+func CheckRestoreStartup(path string) (err error) {
+	database, err := openSQLiteFile(path, "mode=rw&"+sqlitePragmaQuery())
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, database.Close()) }()
+	if err := initializeSQLite(database); err != nil {
+		return err
+	}
+	for _, q := range []string{
+		"SELECT key,value FROM system_config",
+		"SELECT id,type,sub_id,config_json,sort,updated_at FROM servers",
+		"SELECT id,address,remarks,status,info,auto_select,decrypt_password,extra_json,sort,updated_at FROM subscriptions",
+		"SELECT username,password_hash FROM accounts",
+		"SELECT name,sort FROM outbound_names",
+		"SELECT hour_start,upload_bytes,download_bytes,observed_ms FROM traffic_hourly",
+	} {
+		rows, err := database.Query(q + " LIMIT 0")
+		if err != nil {
+			return fmt.Errorf("incompatible backup schema: %w", err)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // GetDB returns the singleton SQLite database connection

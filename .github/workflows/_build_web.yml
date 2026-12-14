@@ -21,7 +21,9 @@ jobs:
           node-version: "24"
       - name: Build GUI
         run: |
-          yarn --cwd gui --check-files
+          yarn --cwd gui install --check-files --frozen-lockfile
+          yarn --cwd gui lint --quiet
+          yarn --cwd gui test
           yarn --cwd gui build
           echo "Use tar to generate web.tar.gz..."
           tar -zcvf web.tar.gz web/

@@ -2,7 +2,8 @@ package dns
 
 import (
 	"fmt"
-	"strings"
+	"net"
+	"strconv"
 )
 
 // Default configuration constants.
@@ -45,13 +46,13 @@ func (c *DnsListenerConfig) Validate() error {
 	if c.ListenAddr == "" {
 		return fmt.Errorf("dns listener: listen address must not be empty")
 	}
-	// Basic address format check: must contain ':'
-	if !strings.Contains(c.ListenAddr, ":") {
-		return fmt.Errorf("dns listener: listen address %q must include port (e.g. \"0.0.0.0:52353\")", c.ListenAddr)
-	}
-	for i, addr := range c.ExtraListenAddrs {
-		if !strings.Contains(addr, ":") {
-			return fmt.Errorf("dns listener: extra address[%d] %q must include port", i, addr)
+	for i, addr := range append([]string{c.ListenAddr}, c.ExtraListenAddrs...) {
+		_, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return fmt.Errorf("dns listener: address[%d] %q must include port: %w", i, addr, err)
+		}
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return fmt.Errorf("dns listener: invalid port in address[%d] %q", i, addr)
 		}
 	}
 	if c.Timeout <= 0 {
@@ -93,4 +94,22 @@ func (c *DnsModuleConfig) String() string {
 	}
 	return fmt.Sprintf("listener[%s] cache[%s] upstreams=%d rules=%d",
 		c.Listener.String(), cacheStatus, len(c.Upstreams), len(c.Rules))
+}
+
+// ValidateRules performs the same offline validation as Start. It neither
+// bootstraps upstreams nor binds listeners, so it is safe for run -test.
+func (c *DnsModuleConfig) ValidateRules(resolver GeositeResolver) error {
+	_, err := c.compileRouter(resolver)
+	return err
+}
+
+func (c *DnsModuleConfig) compileRouter(resolver GeositeResolver) (*Router, error) {
+	if err := c.Validate(); err != nil {
+		return nil, fmt.Errorf("dns module: invalid config: %w", err)
+	}
+	router := &Router{geositeResolver: resolver}
+	if err := router.Reload(c); err != nil {
+		return nil, fmt.Errorf("dns module: failed to create router: %w", err)
+	}
+	return router, nil
 }

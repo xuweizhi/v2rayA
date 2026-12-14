@@ -137,19 +137,17 @@
         style="font-size: 13px"
         class="after-line-dot5"
       >
-        <p
-          v-show="!dockerMode"
-          v-html="$t('customAddressPort.messages.0')"
-        ></p>
-        <p
-          v-show="dockerMode"
-          v-html="$t('customAddressPort.messages.1')"
-        ></p>
-        <p
-          v-show="dockerMode"
-          v-html="$t('customAddressPort.messages.2')"
-        ></p>
-        <p v-html="$t('customAddressPort.messages.3')"></p>
+        <i18n v-if="!dockerMode" path="customAddressPort.messages.0" tag="p">
+          <code slot="addressEnv">V2RAYA_ADDRESS</code>
+          <code slot="addressFlag">--address</code>
+        </i18n>
+        <template v-else>
+          <i18n path="customAddressPort.messages.1" tag="p">
+            <code slot="networkFlag">--network host</code>
+          </i18n>
+          <p>{{ $t("customAddressPort.messages.2") }}</p>
+        </template>
+        <p>{{ $t("customAddressPort.messages.3") }}</p>
       </b-message>
     </section>
     <footer class="modal-card-foot" style="justify-content: space-between">

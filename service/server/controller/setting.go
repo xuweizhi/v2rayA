@@ -1,7 +1,9 @@
 package controller
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/v2rayA/v2rayA/common"
@@ -40,6 +42,20 @@ func PutSetting(ctx *gin.Context) {
 		updatingMu.Unlock()
 	}()
 
+	if ctx.Request.Method == http.MethodPatch {
+		var patch json.RawMessage
+		if err := ctx.ShouldBindJSON(&patch); err != nil {
+			common.ResponseError(ctx, fmt.Errorf("invalid settings patch"))
+			return
+		}
+		novice, err := service.PatchSetting(patch)
+		if err != nil {
+			routingSettingsError(ctx, err)
+			return
+		}
+		common.ResponseSuccess(ctx, gin.H{"novice": novice})
+		return
+	}
 	var data configure.Setting
 	err := ctx.ShouldBindJSON(&data)
 	if err != nil {

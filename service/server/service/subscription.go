@@ -496,10 +496,13 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 		link2Raw[link] = raw
 		connectedVmessInfo2CssIndex[link] = append(connectedVmessInfo2CssIndex[link], i)
 	}
-	// Replace list with new one, and find one with the same server value as the current connection, set it as Connected; if none, disconnect
+	// Match all references to one old endpoint together, across groups. An
+	// exact or endpoint match must reserve its target for the weaker passes.
+	claimed := make([]bool, len(subscriptionInfos))
 	for i, info := range subscriptionInfos {
 		link := info.ExportToURL()
 		if cssIndexes, ok := connectedVmessInfo2CssIndex[link]; ok {
+			claimed[i] = true
 			for _, cssIndex := range cssIndexes {
 				cssAfter[cssIndex].ID = i + 1
 			}
@@ -532,7 +535,8 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 	var connectedServerChanged bool
 	for link, cssIndexes := range connectedVmessInfo2CssIndex {
 		key := looseKey(link2Raw[link].ServerObj)
-		if i, ok := loose2Index[key]; ok && i >= 0 && oldEndpointCount[key] == 1 {
+		if i, ok := loose2Index[key]; ok && i >= 0 && !claimed[i] && oldEndpointCount[key] == 1 {
+			claimed[i] = true
 			for _, cssIndex := range cssIndexes {
 				cssAfter[cssIndex].ID = i + 1
 			}
@@ -559,10 +563,11 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 	}
 	for link, cssIndexes := range connectedVmessInfo2CssIndex {
 		name := link2Raw[link].ServerObj.GetName()
-		if nameCount[name] != 1 || oldNameCount[name] != 1 {
+		if name == "" || nameCount[name] != 1 || oldNameCount[name] != 1 || claimed[name2Index[name]] {
 			continue
 		}
 		i := name2Index[name]
+		claimed[i] = true
 		for _, cssIndex := range cssIndexes {
 			cssAfter[cssIndex].ID = i + 1
 		}
@@ -595,10 +600,20 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 	for _, group := range groups {
 		grouped[group] = configure.NewWhiches(nil)
 	}
+	seen := make(map[string]map[memberPosition]bool)
 	for _, w := range cssAfter {
-		if w != nil {
-			grouped[w.Outbound].Add(*w)
+		if w == nil {
+			continue
 		}
+		if seen[w.Outbound] == nil {
+			seen[w.Outbound] = make(map[memberPosition]bool)
+		}
+		pos := memberPosition{w.TYPE, w.Sub, w.ID}
+		if seen[w.Outbound][pos] {
+			continue
+		}
+		seen[w.Outbound][pos] = true
+		grouped[w.Outbound].Add(*w)
 	}
 	for group, nodes := range ruleMembers {
 		if len(nodes) > 0 {
@@ -677,6 +692,7 @@ func publishSubscriptionMembers(index int, old, updated *configure.SubscriptionR
 			return err
 		}
 	}
+	AutoBackup()
 	return nil
 }
 
@@ -774,6 +790,12 @@ func ModifySubscriptionRemark(subscription touch.Subscription) error {
 	if !membershipChanged {
 		return publishSubscriptionMembers(index, previous, &updated, nil, nil, reload, false)
 	}
+	return publishSubscriptionEdit(index, previous, updated, newIDs, reload)
+}
+
+// Recompute automatic groups for edits to either flags or node details.
+// The caller holds membershipMu. Provider rows and members share one commit.
+func publishSubscriptionEdit(index int, previous *configure.SubscriptionRaw, updated configure.SubscriptionRaw, newIDs []int, reload bool) error {
 	var subs []configure.SubscriptionRaw
 	standalone := standaloneMembers{}
 	oldStates, nextStates := map[string]any{}, map[string]any{}
