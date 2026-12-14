@@ -35,7 +35,10 @@ function waitingConnected(promise, interval, cancel, timeout) {
           res,
           null,
           () => {
-            if (res.data.data?.running && res.data.data?.touch?.connectedServer) {
+            if (
+              res.data.data?.running &&
+              res.data.data?.touch?.connectedServer
+            ) {
               cleanup();
               // Do NOT call cancel() here — cancelling rejects the caller's promise
               // and skips its .then() handler. Let the main request complete normally.

@@ -1,5 +1,8 @@
 <template>
-  <div class="modal-card" style="max-width: 660px; width: calc(100vw - 2rem); margin: auto">
+  <div
+    class="modal-card"
+    style="max-width: 660px; width: calc(100vw - 2rem); margin: auto"
+  >
     <header class="modal-card-head">
       <p class="modal-card-title">{{ $t("backup.title") }}</p>
       <button
@@ -11,22 +14,37 @@
     </header>
     <section class="modal-card-body">
       <div class="backup-toolbar">
-        <b-button type="is-primary" size="is-small" :loading="creating" @click="handleCreate">
+        <b-button
+          type="is-primary"
+          size="is-small"
+          :loading="creating"
+          @click="handleCreate"
+        >
           {{ $t("backup.createNow") }}
         </b-button>
         <span class="backup-note">{{ $t("backup.note") }}</span>
       </div>
       <b-table :data="backups" :per-page="100" hoverable striped>
-        <b-table-column field="name" :label="$t('backup.name')" v-slot="p">
+        <b-table-column v-slot="p" field="name" :label="$t('backup.name')">
           {{ p.row.name }}
         </b-table-column>
-        <b-table-column field="size" :label="$t('backup.size')" width="90" v-slot="p">
+        <b-table-column
+          v-slot="p"
+          field="size"
+          :label="$t('backup.size')"
+          width="90"
+        >
           {{ formatBytes(p.row.size) }}
         </b-table-column>
-        <b-table-column field="modTime" :label="$t('backup.time')" width="160" v-slot="p">
+        <b-table-column
+          v-slot="p"
+          field="modTime"
+          :label="$t('backup.time')"
+          width="160"
+        >
           {{ formatDate(p.row.modTime) }}
         </b-table-column>
-        <b-table-column :label="$t('operations.name')" width="190" v-slot="p">
+        <b-table-column v-slot="p" :label="$t('operations.name')" width="190">
           <a
             class="button is-small is-success"
             :href="backupDownloadUrl(p.row.name, false)"
@@ -49,48 +67,111 @@
 
       <hr />
       <b-field :label="$t('backup.webdavUrl')" label-position="on-border">
-        <b-input v-model="webdav.url" :disabled="remoteBusy" placeholder="https://dav.example.com/dav/v2raya" />
+        <b-input
+          v-model="webdav.url"
+          :disabled="remoteBusy"
+          placeholder="https://dav.example.com/dav/v2raya"
+        />
       </b-field>
       <div class="columns">
         <div class="column">
-          <b-field :label="$t('backup.webdavUsername')" label-position="on-border">
+          <b-field
+            :label="$t('backup.webdavUsername')"
+            label-position="on-border"
+          >
             <b-input v-model="webdav.username" :disabled="remoteBusy" />
           </b-field>
         </div>
         <div class="column">
-          <b-field :label="$t('backup.webdavPassword')" label-position="on-border">
-            <b-input v-model="webdav.password" :disabled="remoteBusy" type="password" password-reveal />
+          <b-field
+            :label="$t('backup.webdavPassword')"
+            label-position="on-border"
+          >
+            <b-input
+              v-model="webdav.password"
+              :disabled="remoteBusy"
+              type="password"
+              password-reveal
+            />
           </b-field>
         </div>
       </div>
-      <b-field :label="$t('backup.webdavConnectionMode')" label-position="on-border">
-        <b-select v-model="webdav.connectionMode" :disabled="remoteBusy" expanded>
-          <option value="followSubscription">{{ $t('backup.connectionModes.followSubscription') }}</option>
-          <option value="onlyDirect">{{ $t('backup.connectionModes.onlyDirect') }}</option>
-          <option value="onlyProxy">{{ $t('backup.connectionModes.onlyProxy') }}</option>
-          <option value="preferDirect">{{ $t('backup.connectionModes.preferDirect') }}</option>
-          <option value="preferProxy">{{ $t('backup.connectionModes.preferProxy') }}</option>
+      <b-field
+        :label="$t('backup.webdavConnectionMode')"
+        label-position="on-border"
+      >
+        <b-select
+          v-model="webdav.connectionMode"
+          :disabled="remoteBusy"
+          expanded
+        >
+          <option value="followSubscription">
+            {{ $t("backup.connectionModes.followSubscription") }}
+          </option>
+          <option value="onlyDirect">
+            {{ $t("backup.connectionModes.onlyDirect") }}
+          </option>
+          <option value="onlyProxy">
+            {{ $t("backup.connectionModes.onlyProxy") }}
+          </option>
+          <option value="preferDirect">
+            {{ $t("backup.connectionModes.preferDirect") }}
+          </option>
+          <option value="preferProxy">
+            {{ $t("backup.connectionModes.preferProxy") }}
+          </option>
         </b-select>
       </b-field>
       <div class="backup-toolbar">
-        <b-button size="is-small" :loading="saving" :disabled="remoteBusy" @click="handleSaveWebdav">
+        <b-button
+          size="is-small"
+          :loading="saving"
+          :disabled="remoteBusy"
+          @click="handleSaveWebdav"
+        >
           {{ $t("backup.saveWebdav") }}
         </b-button>
-        <b-button size="is-small" type="is-primary" :loading="uploading" :disabled="!webdav.url || remoteBusy" @click="handleUpload">
+        <b-button
+          size="is-small"
+          type="is-primary"
+          :loading="uploading"
+          :disabled="!webdav.url || remoteBusy"
+          @click="handleUpload"
+        >
           {{ $t("backup.uploadLatest") }}
         </b-button>
-        <b-button size="is-small" :loading="listing" :disabled="!webdav.url || remoteBusy" @click="handleListRemote">
+        <b-button
+          size="is-small"
+          :loading="listing"
+          :disabled="!webdav.url || remoteBusy"
+          @click="handleListRemote"
+        >
           {{ $t("backup.refreshRemote") }}
         </b-button>
       </div>
-      <b-table v-if="remoteItems.length || listed" :data="remoteItems" :per-page="100" hoverable striped>
-        <b-table-column field="name" :label="$t('backup.remoteFiles')" v-slot="p">
+      <b-table
+        v-if="remoteItems.length || listed"
+        :data="remoteItems"
+        :per-page="100"
+        hoverable
+        striped
+      >
+        <b-table-column
+          v-slot="p"
+          field="name"
+          :label="$t('backup.remoteFiles')"
+        >
           {{ p.row.name }}
         </b-table-column>
-        <b-table-column field="size" :label="$t('backup.size')" width="90" v-slot="p">
+        <b-table-column
+          v-slot="p"
+          field="size"
+          :label="$t('backup.size')"
+          width="90"
+        >
           {{ formatBytes(p.row.size) }}
         </b-table-column>
-        <b-table-column :label="$t('operations.name')" width="190" v-slot="p">
+        <b-table-column v-slot="p" :label="$t('operations.name')" width="190">
           <a
             class="button is-small is-success"
             :href="backupDownloadUrl(p.row.name, true)"
@@ -131,32 +212,55 @@ export default {
     savedWebdav: null,
     uploading: false,
     listing: false,
-    webdav: { url: "", username: "", password: "", connectionMode: "followSubscription" },
+    webdav: {
+      url: "",
+      username: "",
+      password: "",
+      connectionMode: "followSubscription",
+    },
   }),
   computed: {
     remoteBusy() {
-      return !this.savedWebdav || this.saving || this.uploading || this.listing || this.restoring;
+      return (
+        !this.savedWebdav ||
+        this.saving ||
+        this.uploading ||
+        this.listing ||
+        this.restoring
+      );
     },
   },
   created() {
     this.load();
-    this.$axios({ url: apiRoot + "/setting", method: "get" }).then((res) => {
-      if (res.data && res.data.code === "SUCCESS" && res.data.data) {
-        const s = res.data.data.setting;
-        this.webdav.url = s.webdavUrl || "";
-        this.webdav.username = s.webdavUsername || "";
-        this.webdav.password = s.webdavPassword || "";
-        this.webdav.connectionMode = s.webdavConnectionMode || "followSubscription";
-        this.savedWebdav = { ...this.webdav };
-      } else {
-        this.showWebdavError(new Error(res.data?.message || this.$t("common.dialogLoadError")));
-      }
-    }).catch(this.showWebdavError);
+    this.$axios({ url: apiRoot + "/setting", method: "get" })
+      .then((res) => {
+        if (res.data && res.data.code === "SUCCESS" && res.data.data) {
+          const s = res.data.data.setting;
+          this.webdav.url = s.webdavUrl || "";
+          this.webdav.username = s.webdavUsername || "";
+          this.webdav.password = s.webdavPassword || "";
+          this.webdav.connectionMode =
+            s.webdavConnectionMode || "followSubscription";
+          this.savedWebdav = { ...this.webdav };
+        } else {
+          this.showWebdavError(
+            new Error(res.data?.message || this.$t("common.dialogLoadError"))
+          );
+        }
+      })
+      .catch(this.showWebdavError);
   },
   methods: {
     backupDownloadUrl(name, remote) {
       const endpoint = remote ? "/webdavBackupDownload" : "/backupDownload";
-      return apiRoot + endpoint + "?filename=" + encodeURIComponent(name) + "&Authorization=" + encodeURIComponent(window.localStorage.getItem("token") || "");
+      return (
+        apiRoot +
+        endpoint +
+        "?filename=" +
+        encodeURIComponent(name) +
+        "&Authorization=" +
+        encodeURIComponent(window.localStorage.getItem("token") || "")
+      );
     },
     load() {
       this.$axios({ url: apiRoot + "/backups", method: "get" }).then((res) => {
@@ -187,7 +291,12 @@ export default {
     },
     saveWebdavConfig() {
       const config = { ...this.webdav };
-      if (Object.keys(config).every(key => config[key] === this.savedWebdav[key])) return Promise.resolve();
+      if (
+        Object.keys(config).every(
+          (key) => config[key] === this.savedWebdav[key]
+        )
+      )
+        return Promise.resolve();
       return this.$axios({
         url: apiRoot + "/setting",
         method: "patch",
@@ -209,7 +318,10 @@ export default {
     },
     showWebdavError(err) {
       this.$buefy.toast.open({
-        message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
+        message:
+          err?.response?.data?.message ||
+          err?.message ||
+          this.$t("common.fail"),
         type: "is-warning",
         position: "is-top",
         queue: false,
@@ -230,13 +342,17 @@ export default {
           });
         })
         .catch(this.showWebdavError)
-        .finally(() => { this.saving = false; });
+        .finally(() => {
+          this.saving = false;
+        });
     },
     handleUpload() {
       if (this.remoteBusy) return;
       this.uploading = true;
       this.saveWebdavConfig()
-        .then(() => this.$axios({ url: apiRoot + "/webdavBackup", method: "post" }))
+        .then(() =>
+          this.$axios({ url: apiRoot + "/webdavBackup", method: "post" })
+        )
         .then((res) => {
           handleResponse(res, this, () => {
             this.$buefy.toast.open({
@@ -258,18 +374,23 @@ export default {
     handleListRemote() {
       if (this.remoteBusy) return;
       this.listing = true;
-      this.saveWebdavConfig().then(this.listRemote)
+      this.saveWebdavConfig()
+        .then(this.listRemote)
         .catch(this.showWebdavError)
-        .finally(() => { this.listing = false; });
+        .finally(() => {
+          this.listing = false;
+        });
     },
     listRemote() {
-      return this.$axios({ url: apiRoot + "/webdavBackups", method: "get" })
-        .then((res) => {
-          handleResponse(res, this, () => {
-            this.remoteItems = res.data.data.webdavBackups || [];
-            this.listed = true;
-          });
+      return this.$axios({
+        url: apiRoot + "/webdavBackups",
+        method: "get",
+      }).then((res) => {
+        handleResponse(res, this, () => {
+          this.remoteItems = res.data.data.webdavBackups || [];
+          this.listed = true;
         });
+      });
     },
     handleRestore(source, name) {
       if (this.restoring) return;
@@ -281,23 +402,34 @@ export default {
         cancelText: this.$t("operations.cancel"),
         type: "is-danger",
         hasIcon: true,
-        onCancel: () => { this.restoring = false; },
+        onCancel: () => {
+          this.restoring = false;
+        },
         onConfirm: () => {
           this.$axios({
             url: apiRoot + "/backupRestore",
             method: "post",
             data: { source, name },
-          }).then((res) => {
-            handleResponse(res, this, () => {
-              this.$buefy.toast.open({
-                message: this.$t(res.data.data?.restartRequired ? "backup.restartRequired" : "backup.restoring"),
-                type: "is-success",
-                position: "is-top",
-                duration: 3000,
-                queue: false,
+          })
+            .then((res) => {
+              handleResponse(res, this, () => {
+                this.$buefy.toast.open({
+                  message: this.$t(
+                    res.data.data?.restartRequired
+                      ? "backup.restartRequired"
+                      : "backup.restoring"
+                  ),
+                  type: "is-success",
+                  position: "is-top",
+                  duration: 3000,
+                  queue: false,
+                });
               });
+            })
+            .catch(this.showWebdavError)
+            .finally(() => {
+              this.restoring = false;
             });
-          }).catch(this.showWebdavError).finally(() => { this.restoring = false; });
         },
       });
     },
@@ -315,9 +447,9 @@ export default {
     formatDate(unixSec) {
       const d = new Date(unixSec * 1000);
       const pad = (n) => String(n).padStart(2, "0");
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
-        d.getHours()
-      )}:${pad(d.getMinutes())}`;
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(
+        d.getDate()
+      )} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     },
   },
 };

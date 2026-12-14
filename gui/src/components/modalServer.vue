@@ -18,948 +18,2400 @@
         </p>
         <progress v-else class="progress is-small is-primary"></progress>
       </template>
-      <fieldset v-show="!which || loaded" :disabled="readonly || checking || submitting || (which && !loaded)" class="server-fieldset" @input="inspection = null" @change="inspection = null">
-      <b-tabs v-model="tabChoice" class="block server-protocol-tabs" type="is-toggle" :animated="false">
-        <b-tab-item label="VMESS">
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="v2ray_name" v-model="v2ray.ps" :placeholder="$t('configureServer.servername')" expanded />
-          </b-field>
-          <b-field label="Host" label-position="on-border">
-            <b-input ref="v2ray_add" v-model="v2ray.add" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="v2ray_port" v-model="v2ray.port" required :placeholder="$t('configureServer.port')"
-              type="number" expanded />
-          </b-field>
-          <b-field label="ID" label-position="on-border">
-            <b-input ref="v2ray_id" v-model="v2ray.id" required placeholder="UserID" expanded />
-          </b-field>
-          <b-field label="AlterID" label-position="on-border">
-            <b-input ref="v2ray_aid" v-model="v2ray.aid" placeholder="AlterID" type="number" min="0" max="65535"
-              expanded />
-          </b-field>
-          <b-field label="Security" label-position="on-border">
-            <b-select v-model="v2ray.scy" expanded required>
-              <option value="auto">Auto</option>
-              <option value="aes-256-gcm">aes-256-gcm</option>
-              <option value="aes-128-gcm">aes-128-gcm</option>
-              <option value="chacha20-poly1305">chacha20-poly1305</option>
-              <option value="xchacha20-poly1305">xchacha20-poly1305</option>
-              <option value="none">none</option>
-              <option value="zero">zero</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="v2ray.type !== 'dtls'" label="TLS" label-position="on-border">
-            <b-select v-model="v2ray.tls" expanded @input="handleNetworkChange">
-              <option value="none">{{ $t("setting.options.off") }}</option>
-              <option value="tls">tls</option>
-            </b-select>
-          </b-field>
-          <b-field v-if="v2ray.tls !== 'none'" label="SNI" label-position="on-border">
-            <b-input ref="v2ray_sni" v-model="v2ray.sni" placeholder="SNI" expanded />
-          </b-field>
-          <b-field v-show="v2ray.tls === 'tls'" label="uTLS fingerprint" label-position="on-border">
-            <b-select ref="v2ray_fp" v-model="v2ray.fp" expanded>
-              <option value="">empty</option>
-              <option value="chrome">chrome</option>
-              <option value="firefox">firefox</option>
-              <option value="safari">safari</option>
-              <option value="ios">ios</option>
-              <option value="android">android</option>
-              <option value="edge">edge</option>
-              <option value="random">random</option>
-              <option value="randomized">randomized</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="v2ray.tls === 'tls'" label="Alpn" label-position="on-border">
-            <b-input v-model="v2ray.alpn" placeholder="h3,h2,http/1.1" expanded />
-          </b-field>
-          <b-field v-show="v2ray.tls !== 'none'" label="Pinned Cert SHA256" label-position="on-border">
-            <b-input v-model="v2ray.pinnedPeerCertSha256" :placeholder="$t('pinnedPeerCertSha256')" expanded />
-          </b-field>
-          <b-field v-show="v2ray.tls !== 'none'" label="Verify Peer Cert By Name" label-position="on-border">
-            <b-input v-model="v2ray.verifyPeerCertByName" :placeholder="$t('verifyPeerCertByName')" expanded />
-          </b-field>
-          <b-field label="Network" label-position="on-border">
-            <b-select ref="v2ray_net" v-model="v2ray.net" expanded required @input="handleNetworkChange">
-              <option v-if="['h2', 'h3', 'http', 'quic'].includes(v2ray.net)" :value="v2ray.net" disabled>
-                {{ $t("configureServer.removedTransport", { name: v2ray.net }) }}
-              </option>
-              <option value="tcp">TCP</option>
-              <option value="kcp">mKCP</option>
-              <option value="ws">WebSocket</option>
-              <option value="httpupgrade">HTTPUpgrade</option>
-              <option value="grpc">gRPC</option>
-              <option value="xhttp">XHTTP</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="v2ray.net === 'tcp'" label="Type" label-position="on-border">
-            <b-select v-model="v2ray.type" expanded>
-              <option value="none">{{ $t("configureServer.noObfuscation") }}</option>
-              <option value="http">{{ $t("configureServer.httpObfuscation") }}</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="v2ray.net === 'kcp'" label="Type" label-position="on-border">
-            <b-select v-model="v2ray.type" expanded>
-              <option value="none">{{ $t("configureServer.noObfuscation") }}</option>
-              <option value="srtp">{{ $t("configureServer.srtpObfuscation") }}</option>
-              <option value="utp">{{ $t("configureServer.utpObfuscation") }}</option>
-              <option value="wechat-video">{{ $t("configureServer.wechatVideoObfuscation") }}</option>
-              <option value="dtls">{{ `${$t("configureServer.dtlsObfuscation")}(${$t("configureServer.forceTLS")})` }}</option>
-              <option value="wireguard">{{ $t("configureServer.wireguardObfuscation") }}</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="['ws', 'httpupgrade', 'h2'].includes(v2ray.net) || v2ray.net === 'xhttp' || v2ray.tls === 'tls' || (v2ray.net === 'tcp' && v2ray.type === 'http')" label="Host" label-position="on-border">
-            <b-input v-model="v2ray.host" :placeholder="$t('configureServer.hostObfuscation')" expanded />
-          </b-field>
-          <b-field v-show="['ws', 'httpupgrade', 'h2'].includes(v2ray.net) || (v2ray.net === 'tcp' && v2ray.type === 'http')" label="Path" label-position="on-border">
-            <b-input v-model="v2ray.path" :placeholder="$t('configureServer.pathObfuscation')" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'ws'" label="Max Early Data" label-position="on-border">
-            <b-input v-model="v2ray.maxEarlyData" type="number" placeholder="Max Early Data" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'ws'" label="Early Data Header Name" label-position="on-border">
-            <b-input v-model="v2ray.earlyDataHeaderName" placeholder="Early Data Header Name" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'mkcp' || v2ray.net === 'kcp'" label="Seed" label-position="on-border">
-            <b-input v-model="v2ray.path" :placeholder="$t('configureServer.seedObfuscation')" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="Service Name" label-position="on-border">
-            <b-input ref="v2ray_service_name" v-model="v2ray.path" type="text" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="MultiMode" label-position="on-border">
-            <b-switch v-model="v2ray.multiMode" :disabled="readonly">{{ v2ray.multiMode ? $t('operations.yes') : $t('operations.no') }}</b-switch>
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="Idle Timeout" label-position="on-border">
-            <b-input v-model="v2ray.idleTimeout" type="number" placeholder="Idle Timeout (s)" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="Health Check Timeout" label-position="on-border">
-            <b-input v-model="v2ray.healthCheckTimeout" type="number" placeholder="Health Check Timeout (s)" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="Permit Without Stream" label-position="on-border">
-            <b-switch v-model="v2ray.permitWithoutStream" :disabled="readonly">{{ v2ray.permitWithoutStream ? $t('operations.yes') : $t('operations.no') }}</b-switch>
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="Initial Windows Size" label-position="on-border">
-            <b-input v-model="v2ray.initialWindowsSize" type="number" placeholder="Initial Windows Size" expanded />
-          </b-field>
-          <!-- XHTTP fields (VMess) -->
-          <b-field v-show="v2ray.net === 'xhttp'" label="Path" label-position="on-border">
-            <b-input v-model="v2ray.path" :placeholder="$t('configureServer.pathObfuscation')" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="Mode" label-position="on-border">
-            <b-select v-model="v2ray.xhttpMode" expanded>
-              <option value="auto">auto</option>
-              <option value="packet-up">packet-up</option>
-              <option value="stream-up">stream-up</option>
-              <option value="stream-one">stream-one</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="Uplink HTTP Method" label-position="on-border">
-            <b-select v-model="v2ray.uplinkHTTPMethod" expanded>
-              <option value="">default (POST)</option>
-              <option value="POST">POST</option>
-              <option value="PUT">PUT</option>
-              <option value="PATCH">PATCH</option>
-            </b-select>
-          </b-field>
-          <details v-show="v2ray.net === 'xhttp'" class="va-advanced-details">
-            <summary>{{ $t("serverForm.advancedXhttp") }}</summary>
-          <b-field v-show="v2ray.net === 'xhttp'" label="noGRPCHeader" label-position="on-border">
-            <b-switch v-model="v2ray.noGRPCHeader" :disabled="readonly">{{ v2ray.noGRPCHeader ? $t('operations.yes') : $t('operations.no') }}</b-switch>
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="noSSEHeader" label-position="on-border">
-            <b-switch v-model="v2ray.noSSEHeader" :disabled="readonly">{{ v2ray.noSSEHeader ? $t('operations.yes') : $t('operations.no') }}</b-switch>
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="scMaxEachPostBytes (From-To)" label-position="on-border">
-            <b-input v-model="v2ray.scMaxEachPostBytesFrom" type="number" placeholder="From" expanded />
-            <b-input v-model="v2ray.scMaxEachPostBytesTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="scMinPostsIntervalMs (From-To)" label-position="on-border">
-            <b-input v-model="v2ray.scMinPostsIntervalFrom" type="number" placeholder="From" expanded />
-            <b-input v-model="v2ray.scMinPostsIntervalTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="scMaxBufferedPosts" label-position="on-border">
-            <b-input v-model="v2ray.scMaxBufferedPosts" type="number" placeholder="scMaxBufferedPosts" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="scStreamUpServerSecs (From-To)" label-position="on-border">
-            <b-input v-model="v2ray.scStreamUpServerFrom" type="number" placeholder="From" expanded />
-            <b-input v-model="v2ray.scStreamUpServerTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xPaddingBytes (From-To)" label-position="on-border">
-            <b-input v-model="v2ray.xPaddingBytesFrom" type="number" placeholder="From" expanded />
-            <b-input v-model="v2ray.xPaddingBytesTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux maxConcurrency (From-To)" label-position="on-border">
-            <b-input v-model="v2ray.xmuxMaxConcurFrom" type="number" placeholder="From" expanded />
-            <b-input v-model="v2ray.xmuxMaxConcurTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux maxConnections (From-To)" label-position="on-border">
-            <b-input v-model="v2ray.xmuxMaxConnFrom" type="number" placeholder="From" expanded />
-            <b-input v-model="v2ray.xmuxMaxConnTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux cMaxReuseTimes (From-To)" label-position="on-border">
-            <b-input v-model="v2ray.xmuxCMaxReuseFrom" type="number" placeholder="From" expanded />
-            <b-input v-model="v2ray.xmuxCMaxReuseTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux hMaxRequestTimes (From-To)" label-position="on-border">
-            <b-input v-model="v2ray.xmuxHMaxReqFrom" type="number" placeholder="From" expanded />
-            <b-input v-model="v2ray.xmuxHMaxReqTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux hMaxReusableSecs (From-To)" label-position="on-border">
-            <b-input v-model="v2ray.xmuxHMaxReusableFrom" type="number" placeholder="From" expanded />
-            <b-input v-model="v2ray.xmuxHMaxReusableTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux hKeepAlivePeriod" label-position="on-border">
-            <b-input v-model="v2ray.xmuxHKeepAlive" type="number" placeholder="hKeepAlivePeriod" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="Custom Headers" label-position="on-border">
-            <div style="width:100%">
-              <div v-for="(hdr, idx) in v2ray.xhttpHeaders" :key="idx" style="display:flex;gap:4px;margin-bottom:4px">
-                <b-input v-model="hdr.key" placeholder="Header-Name" expanded />
-                <b-input v-model="hdr.value" placeholder="value" expanded />
-                <b-button v-if="!readonly" type="is-danger is-light" icon-left="delete" size="is-small" @click="v2ray.xhttpHeaders.splice(idx,1)" />
-              </div>
-              <b-button v-if="!readonly" size="is-small" icon-left="plus" @click="v2ray.xhttpHeaders.push({key:'',value:''})">Add Header</b-button>
-            </div>
-          </b-field>
-          </details>
-          <!-- QUIC -->
-          <b-field v-show="v2ray.net === 'quic'" label="QUIC Security" label-position="on-border">
-            <b-select v-model="v2ray.quicSecurity" expanded>
-              <option value="none">none</option>
-              <option value="aes-128-gcm">aes-128-gcm</option>
-              <option value="chacha20-poly1305">chacha20-poly1305</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="v2ray.net === 'quic'" label="Key" label-position="on-border">
-            <b-input ref="v2ray_key" v-model="v2ray.key" :placeholder="$t('configureServer.password')" expanded />
-          </b-field>
-        </b-tab-item>
+      <fieldset
+        v-show="!which || loaded"
+        :disabled="readonly || checking || submitting || (which && !loaded)"
+        class="server-fieldset"
+        @input="inspection = null"
+        @change="inspection = null"
+      >
+        <b-tabs
+          v-model="tabChoice"
+          class="block server-protocol-tabs"
+          type="is-toggle"
+          :animated="false"
+        >
+          <b-tab-item label="VMESS">
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="v2ray_name"
+                v-model="v2ray.ps"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Host" label-position="on-border">
+              <b-input
+                ref="v2ray_add"
+                v-model="v2ray.add"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="v2ray_port"
+                v-model="v2ray.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="ID" label-position="on-border">
+              <b-input
+                ref="v2ray_id"
+                v-model="v2ray.id"
+                required
+                placeholder="UserID"
+                expanded
+              />
+            </b-field>
+            <b-field label="AlterID" label-position="on-border">
+              <b-input
+                ref="v2ray_aid"
+                v-model="v2ray.aid"
+                placeholder="AlterID"
+                type="number"
+                min="0"
+                max="65535"
+                expanded
+              />
+            </b-field>
+            <b-field label="Security" label-position="on-border">
+              <b-select v-model="v2ray.scy" expanded required>
+                <option value="auto">Auto</option>
+                <option value="aes-256-gcm">aes-256-gcm</option>
+                <option value="aes-128-gcm">aes-128-gcm</option>
+                <option value="chacha20-poly1305">chacha20-poly1305</option>
+                <option value="xchacha20-poly1305">xchacha20-poly1305</option>
+                <option value="none">none</option>
+                <option value="zero">zero</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="v2ray.type !== 'dtls'"
+              label="TLS"
+              label-position="on-border"
+            >
+              <b-select
+                v-model="v2ray.tls"
+                expanded
+                @input="handleNetworkChange"
+              >
+                <option value="none">{{ $t("setting.options.off") }}</option>
+                <option value="tls">tls</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-if="v2ray.tls !== 'none'"
+              label="SNI"
+              label-position="on-border"
+            >
+              <b-input
+                ref="v2ray_sni"
+                v-model="v2ray.sni"
+                placeholder="SNI"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.tls === 'tls'"
+              label="uTLS fingerprint"
+              label-position="on-border"
+            >
+              <b-select ref="v2ray_fp" v-model="v2ray.fp" expanded>
+                <option value="">empty</option>
+                <option value="chrome">chrome</option>
+                <option value="firefox">firefox</option>
+                <option value="safari">safari</option>
+                <option value="ios">ios</option>
+                <option value="android">android</option>
+                <option value="edge">edge</option>
+                <option value="random">random</option>
+                <option value="randomized">randomized</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="v2ray.tls === 'tls'"
+              label="Alpn"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.alpn"
+                placeholder="h3,h2,http/1.1"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.tls !== 'none'"
+              label="Pinned Cert SHA256"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.pinnedPeerCertSha256"
+                :placeholder="$t('pinnedPeerCertSha256')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.tls !== 'none'"
+              label="Verify Peer Cert By Name"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.verifyPeerCertByName"
+                :placeholder="$t('verifyPeerCertByName')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Network" label-position="on-border">
+              <b-select
+                ref="v2ray_net"
+                v-model="v2ray.net"
+                expanded
+                required
+                @input="handleNetworkChange"
+              >
+                <option
+                  v-if="['h2', 'h3', 'http', 'quic'].includes(v2ray.net)"
+                  :value="v2ray.net"
+                  disabled
+                >
+                  {{
+                    $t("configureServer.removedTransport", { name: v2ray.net })
+                  }}
+                </option>
+                <option value="tcp">TCP</option>
+                <option value="kcp">mKCP</option>
+                <option value="ws">WebSocket</option>
+                <option value="httpupgrade">HTTPUpgrade</option>
+                <option value="grpc">gRPC</option>
+                <option value="xhttp">XHTTP</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'tcp'"
+              label="Type"
+              label-position="on-border"
+            >
+              <b-select v-model="v2ray.type" expanded>
+                <option value="none">
+                  {{ $t("configureServer.noObfuscation") }}
+                </option>
+                <option value="http">
+                  {{ $t("configureServer.httpObfuscation") }}
+                </option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'kcp'"
+              label="Type"
+              label-position="on-border"
+            >
+              <b-select v-model="v2ray.type" expanded>
+                <option value="none">
+                  {{ $t("configureServer.noObfuscation") }}
+                </option>
+                <option value="srtp">
+                  {{ $t("configureServer.srtpObfuscation") }}
+                </option>
+                <option value="utp">
+                  {{ $t("configureServer.utpObfuscation") }}
+                </option>
+                <option value="wechat-video">
+                  {{ $t("configureServer.wechatVideoObfuscation") }}
+                </option>
+                <option value="dtls">
+                  {{
+                    `${$t("configureServer.dtlsObfuscation")}(${$t(
+                      "configureServer.forceTLS"
+                    )})`
+                  }}
+                </option>
+                <option value="wireguard">
+                  {{ $t("configureServer.wireguardObfuscation") }}
+                </option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="
+                ['ws', 'httpupgrade', 'h2'].includes(v2ray.net) ||
+                v2ray.net === 'xhttp' ||
+                v2ray.tls === 'tls' ||
+                (v2ray.net === 'tcp' && v2ray.type === 'http')
+              "
+              label="Host"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.host"
+                :placeholder="$t('configureServer.hostObfuscation')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="
+                ['ws', 'httpupgrade', 'h2'].includes(v2ray.net) ||
+                (v2ray.net === 'tcp' && v2ray.type === 'http')
+              "
+              label="Path"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.path"
+                :placeholder="$t('configureServer.pathObfuscation')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'ws'"
+              label="Max Early Data"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.maxEarlyData"
+                type="number"
+                placeholder="Max Early Data"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'ws'"
+              label="Early Data Header Name"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.earlyDataHeaderName"
+                placeholder="Early Data Header Name"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'mkcp' || v2ray.net === 'kcp'"
+              label="Seed"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.path"
+                :placeholder="$t('configureServer.seedObfuscation')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="Service Name"
+              label-position="on-border"
+            >
+              <b-input
+                ref="v2ray_service_name"
+                v-model="v2ray.path"
+                type="text"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="MultiMode"
+              label-position="on-border"
+            >
+              <b-switch v-model="v2ray.multiMode" :disabled="readonly">{{
+                v2ray.multiMode ? $t("operations.yes") : $t("operations.no")
+              }}</b-switch>
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="Idle Timeout"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.idleTimeout"
+                type="number"
+                placeholder="Idle Timeout (s)"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="Health Check Timeout"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.healthCheckTimeout"
+                type="number"
+                placeholder="Health Check Timeout (s)"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="Permit Without Stream"
+              label-position="on-border"
+            >
+              <b-switch
+                v-model="v2ray.permitWithoutStream"
+                :disabled="readonly"
+                >{{
+                  v2ray.permitWithoutStream
+                    ? $t("operations.yes")
+                    : $t("operations.no")
+                }}</b-switch
+              >
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="Initial Windows Size"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.initialWindowsSize"
+                type="number"
+                placeholder="Initial Windows Size"
+                expanded
+              />
+            </b-field>
+            <!-- XHTTP fields (VMess) -->
+            <b-field
+              v-show="v2ray.net === 'xhttp'"
+              label="Path"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.path"
+                :placeholder="$t('configureServer.pathObfuscation')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'xhttp'"
+              label="Mode"
+              label-position="on-border"
+            >
+              <b-select v-model="v2ray.xhttpMode" expanded>
+                <option value="auto">auto</option>
+                <option value="packet-up">packet-up</option>
+                <option value="stream-up">stream-up</option>
+                <option value="stream-one">stream-one</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'xhttp'"
+              label="Uplink HTTP Method"
+              label-position="on-border"
+            >
+              <b-select v-model="v2ray.uplinkHTTPMethod" expanded>
+                <option value="">default (POST)</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+              </b-select>
+            </b-field>
+            <details v-show="v2ray.net === 'xhttp'" class="va-advanced-details">
+              <summary>{{ $t("serverForm.advancedXhttp") }}</summary>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="noGRPCHeader"
+                label-position="on-border"
+              >
+                <b-switch v-model="v2ray.noGRPCHeader" :disabled="readonly">{{
+                  v2ray.noGRPCHeader
+                    ? $t("operations.yes")
+                    : $t("operations.no")
+                }}</b-switch>
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="noSSEHeader"
+                label-position="on-border"
+              >
+                <b-switch v-model="v2ray.noSSEHeader" :disabled="readonly">{{
+                  v2ray.noSSEHeader ? $t("operations.yes") : $t("operations.no")
+                }}</b-switch>
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="scMaxEachPostBytes (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  v-model="v2ray.scMaxEachPostBytesFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  v-model="v2ray.scMaxEachPostBytesTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="scMinPostsIntervalMs (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  v-model="v2ray.scMinPostsIntervalFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  v-model="v2ray.scMinPostsIntervalTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="scMaxBufferedPosts"
+                label-position="on-border"
+              >
+                <b-input
+                  v-model="v2ray.scMaxBufferedPosts"
+                  type="number"
+                  placeholder="scMaxBufferedPosts"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="scStreamUpServerSecs (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  v-model="v2ray.scStreamUpServerFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  v-model="v2ray.scStreamUpServerTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xPaddingBytes (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  v-model="v2ray.xPaddingBytesFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  v-model="v2ray.xPaddingBytesTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux maxConcurrency (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  v-model="v2ray.xmuxMaxConcurFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  v-model="v2ray.xmuxMaxConcurTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux maxConnections (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  v-model="v2ray.xmuxMaxConnFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  v-model="v2ray.xmuxMaxConnTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux cMaxReuseTimes (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  v-model="v2ray.xmuxCMaxReuseFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  v-model="v2ray.xmuxCMaxReuseTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux hMaxRequestTimes (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  v-model="v2ray.xmuxHMaxReqFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  v-model="v2ray.xmuxHMaxReqTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux hMaxReusableSecs (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  v-model="v2ray.xmuxHMaxReusableFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  v-model="v2ray.xmuxHMaxReusableTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux hKeepAlivePeriod"
+                label-position="on-border"
+              >
+                <b-input
+                  v-model="v2ray.xmuxHKeepAlive"
+                  type="number"
+                  placeholder="hKeepAlivePeriod"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="Custom Headers"
+                label-position="on-border"
+              >
+                <div style="width: 100%">
+                  <div
+                    v-for="(hdr, idx) in v2ray.xhttpHeaders"
+                    :key="idx"
+                    style="display: flex; gap: 4px; margin-bottom: 4px"
+                  >
+                    <b-input
+                      v-model="hdr.key"
+                      placeholder="Header-Name"
+                      expanded
+                    />
+                    <b-input v-model="hdr.value" placeholder="value" expanded />
+                    <b-button
+                      v-if="!readonly"
+                      type="is-danger is-light"
+                      icon-left="delete"
+                      size="is-small"
+                      @click="v2ray.xhttpHeaders.splice(idx, 1)"
+                    />
+                  </div>
+                  <b-button
+                    v-if="!readonly"
+                    size="is-small"
+                    icon-left="plus"
+                    @click="v2ray.xhttpHeaders.push({ key: '', value: '' })"
+                    >Add Header</b-button
+                  >
+                </div>
+              </b-field>
+            </details>
+            <!-- QUIC -->
+            <b-field
+              v-show="v2ray.net === 'quic'"
+              label="QUIC Security"
+              label-position="on-border"
+            >
+              <b-select v-model="v2ray.quicSecurity" expanded>
+                <option value="none">none</option>
+                <option value="aes-128-gcm">aes-128-gcm</option>
+                <option value="chacha20-poly1305">chacha20-poly1305</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'quic'"
+              label="Key"
+              label-position="on-border"
+            >
+              <b-input
+                ref="v2ray_key"
+                v-model="v2ray.key"
+                :placeholder="$t('configureServer.password')"
+                expanded
+              />
+            </b-field>
+          </b-tab-item>
 
-        <b-tab-item label="VLESS">
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="vless_name" v-model="v2ray.ps" :placeholder="$t('configureServer.servername')" expanded />
-          </b-field>
-          <b-field label="Host" label-position="on-border">
-            <b-input ref="vless_add" v-model="v2ray.add" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="vless_port" v-model="v2ray.port" required :placeholder="$t('configureServer.port')" type="number" expanded />
-          </b-field>
-          <b-field label="ID" label-position="on-border">
-            <b-input ref="vless_id" v-model="v2ray.id" required placeholder="UserID" expanded />
-          </b-field>
-          <b-field v-show="v2ray.type !== 'dtls'" label="TLS" label-position="on-border">
-            <b-select v-model="v2ray.tls" expanded @input="handleNetworkChange">
-              <option value="none">{{ $t("setting.options.off") }}</option>
-              <option value="tls">tls</option>
-              <option v-if="variant() === 'xray'" value="reality">reality</option>
-            </b-select>
-          </b-field>
-          <b-field v-if="v2ray.tls !== 'none'" label="SNI" label-position="on-border">
-            <b-input ref="vless_sni" v-model="v2ray.sni" placeholder="SNI" expanded />
-          </b-field>
-          <b-field v-show="v2ray.tls === 'tls' || v2ray.tls === 'reality'" label="uTLS fingerprint" label-position="on-border">
-            <b-select ref="vless_fp" v-model="v2ray.fp" expanded>
-              <option value="">empty</option>
-              <option value="chrome">chrome</option>
-              <option value="firefox">firefox</option>
-              <option value="safari">safari</option>
-              <option value="ios">ios</option>
-              <option value="android">android</option>
-              <option value="edge">edge</option>
-              <option value="random">random</option>
-              <option value="randomized">randomized</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="v2ray.tls === 'tls'" label="Alpn" label-position="on-border">
-            <b-input v-model="v2ray.alpn" placeholder="h3,h2,http/1.1" expanded />
-          </b-field>
-          <b-field v-if="v2ray.tls !== 'none'" label="Flow" label-position="on-border">
-            <b-input v-model="v2ray.flow" placeholder="Flow" expanded />
-          </b-field>
-          <b-field v-show="v2ray.tls === 'reality'" label="Public Key (pbk)" label-position="on-border">
-            <b-input v-model="v2ray.pbk" placeholder="Public Key" expanded />
-          </b-field>
-          <b-field v-show="v2ray.tls === 'reality'" label="Short ID (sid)" label-position="on-border">
-            <b-input v-model="v2ray.sid" placeholder="Short ID" expanded />
-          </b-field>
-          <b-field v-show="v2ray.tls === 'reality'" label="Spider X (spx)" label-position="on-border">
-            <b-input v-model="v2ray.spx" placeholder="Spider X" expanded />
-          </b-field>
-          <b-field v-show="v2ray.tls !== 'none'" label="Pinned Cert SHA256" label-position="on-border">
-            <b-input v-model="v2ray.pinnedPeerCertSha256" :placeholder="$t('pinnedPeerCertSha256')" expanded />
-          </b-field>
-          <b-field v-show="v2ray.tls !== 'none'" label="Verify Peer Cert By Name" label-position="on-border">
-            <b-input v-model="v2ray.verifyPeerCertByName" :placeholder="$t('verifyPeerCertByName')" expanded />
-          </b-field>
-          <b-field label="Network" label-position="on-border">
-            <b-select ref="vless_net" v-model="v2ray.net" expanded required @input="handleNetworkChange">
-              <option v-if="['h2', 'h3', 'http', 'quic'].includes(v2ray.net)" :value="v2ray.net" disabled>
-                {{ $t("configureServer.removedTransport", { name: v2ray.net }) }}
-              </option>
-              <option value="tcp">TCP</option>
-              <option value="kcp">mKCP</option>
-              <option value="ws">WebSocket</option>
-              <option value="httpupgrade">HTTPUpgrade</option>
-              <option value="grpc">gRPC</option>
-              <option value="xhttp">XHTTP</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="v2ray.net === 'tcp'" label="Type" label-position="on-border">
-            <b-select v-model="v2ray.type" expanded>
-              <option value="none">{{ $t("configureServer.noObfuscation") }}</option>
-              <option value="http">{{ $t("configureServer.httpObfuscation") }}</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="v2ray.net === 'kcp'" label="Type" label-position="on-border">
-            <b-select v-model="v2ray.type" expanded>
-              <option value="none">{{ $t("configureServer.noObfuscation") }}</option>
-              <option value="srtp">{{ $t("configureServer.srtpObfuscation") }}</option>
-              <option value="utp">{{ $t("configureServer.utpObfuscation") }}</option>
-              <option value="wechat-video">{{ $t("configureServer.wechatVideoObfuscation") }}</option>
-              <option value="dtls">{{ `${$t("configureServer.dtlsObfuscation")}(${$t("configureServer.forceTLS")})` }}</option>
-              <option value="wireguard">{{ $t("configureServer.wireguardObfuscation") }}</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="['ws', 'httpupgrade', 'h2'].includes(v2ray.net) || v2ray.net === 'xhttp' || v2ray.tls === 'tls' || v2ray.tls === 'reality' || (v2ray.net === 'tcp' && v2ray.type === 'http')" label="Host" label-position="on-border">
-            <b-input v-model="v2ray.host" :placeholder="$t('configureServer.hostObfuscation')" expanded />
-          </b-field>
-          <b-field v-show="['ws', 'httpupgrade', 'h2'].includes(v2ray.net) || (v2ray.net === 'tcp' && v2ray.type === 'http')" label="Path" label-position="on-border">
-            <b-input v-model="v2ray.path" :placeholder="$t('configureServer.pathObfuscation')" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'ws'" label="Max Early Data" label-position="on-border">
-            <b-input ref="vless_maxEarlyData" v-model="v2ray.maxEarlyData" type="number" placeholder="Max Early Data" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'ws'" label="Early Data Header Name" label-position="on-border">
-            <b-input v-model="v2ray.earlyDataHeaderName" placeholder="Early Data Header Name" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'mkcp' || v2ray.net === 'kcp'" label="Seed" label-position="on-border">
-            <b-input v-model="v2ray.path" :placeholder="$t('configureServer.seedObfuscation')" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="Service Name" label-position="on-border">
-            <b-input ref="vless_service_name" v-model="v2ray.path" type="text" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="MultiMode" label-position="on-border">
-            <b-switch v-model="v2ray.multiMode" :disabled="readonly">{{ v2ray.multiMode ? $t('operations.yes') : $t('operations.no') }}</b-switch>
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="Idle Timeout" label-position="on-border">
-            <b-input ref="vless_idleTimeout" v-model="v2ray.idleTimeout" type="number" placeholder="Idle Timeout (s)" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="Health Check Timeout" label-position="on-border">
-            <b-input ref="vless_healthCheckTimeout" v-model="v2ray.healthCheckTimeout" type="number" placeholder="Health Check Timeout (s)" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="Permit Without Stream" label-position="on-border">
-            <b-switch v-model="v2ray.permitWithoutStream" :disabled="readonly">{{ v2ray.permitWithoutStream ? $t('operations.yes') : $t('operations.no') }}</b-switch>
-          </b-field>
-          <b-field v-show="v2ray.net === 'grpc'" label="Initial Windows Size" label-position="on-border">
-            <b-input ref="vless_initialWindowsSize" v-model="v2ray.initialWindowsSize" type="number" placeholder="Initial Windows Size" expanded />
-          </b-field>
-          <!-- XHTTP fields (VLESS) -->
-          <b-field v-show="v2ray.net === 'xhttp'" label="Path" label-position="on-border">
-            <b-input v-model="v2ray.path" :placeholder="$t('configureServer.pathObfuscation')" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="Mode" label-position="on-border">
-            <b-select v-model="v2ray.xhttpMode" expanded>
-              <option value="auto">auto</option>
-              <option value="packet-up">packet-up</option>
-              <option value="stream-up">stream-up</option>
-              <option value="stream-one">stream-one</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="Uplink HTTP Method" label-position="on-border">
-            <b-select v-model="v2ray.uplinkHTTPMethod" expanded>
-              <option value="">default (POST)</option>
-              <option value="POST">POST</option>
-              <option value="PUT">PUT</option>
-              <option value="PATCH">PATCH</option>
-            </b-select>
-          </b-field>
-          <details v-show="v2ray.net === 'xhttp'" class="va-advanced-details">
-            <summary>{{ $t("serverForm.advancedXhttp") }}</summary>
-          <b-field v-show="v2ray.net === 'xhttp'" label="noGRPCHeader" label-position="on-border">
-            <b-switch v-model="v2ray.noGRPCHeader" :disabled="readonly">{{ v2ray.noGRPCHeader ? $t('operations.yes') : $t('operations.no') }}</b-switch>
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="noSSEHeader" label-position="on-border">
-            <b-switch v-model="v2ray.noSSEHeader" :disabled="readonly">{{ v2ray.noSSEHeader ? $t('operations.yes') : $t('operations.no') }}</b-switch>
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="scMaxEachPostBytes (From-To)" label-position="on-border">
-            <b-input ref="vless_scMaxEachPostBytesFrom" v-model="v2ray.scMaxEachPostBytesFrom" type="number" placeholder="From" expanded />
-            <b-input ref="vless_scMaxEachPostBytesTo" v-model="v2ray.scMaxEachPostBytesTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="scMinPostsIntervalMs (From-To)" label-position="on-border">
-            <b-input ref="vless_scMinPostsIntervalFrom" v-model="v2ray.scMinPostsIntervalFrom" type="number" placeholder="From" expanded />
-            <b-input ref="vless_scMinPostsIntervalTo" v-model="v2ray.scMinPostsIntervalTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="scMaxBufferedPosts" label-position="on-border">
-            <b-input ref="vless_scMaxBufferedPosts" v-model="v2ray.scMaxBufferedPosts" type="number" placeholder="scMaxBufferedPosts" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="scStreamUpServerSecs (From-To)" label-position="on-border">
-            <b-input ref="vless_scStreamUpServerFrom" v-model="v2ray.scStreamUpServerFrom" type="number" placeholder="From" expanded />
-            <b-input ref="vless_scStreamUpServerTo" v-model="v2ray.scStreamUpServerTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xPaddingBytes (From-To)" label-position="on-border">
-            <b-input ref="vless_xPaddingBytesFrom" v-model="v2ray.xPaddingBytesFrom" type="number" placeholder="From" expanded />
-            <b-input ref="vless_xPaddingBytesTo" v-model="v2ray.xPaddingBytesTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux maxConcurrency (From-To)" label-position="on-border">
-            <b-input ref="vless_xmuxMaxConcurFrom" v-model="v2ray.xmuxMaxConcurFrom" type="number" placeholder="From" expanded />
-            <b-input ref="vless_xmuxMaxConcurTo" v-model="v2ray.xmuxMaxConcurTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux maxConnections (From-To)" label-position="on-border">
-            <b-input ref="vless_xmuxMaxConnFrom" v-model="v2ray.xmuxMaxConnFrom" type="number" placeholder="From" expanded />
-            <b-input ref="vless_xmuxMaxConnTo" v-model="v2ray.xmuxMaxConnTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux cMaxReuseTimes (From-To)" label-position="on-border">
-            <b-input ref="vless_xmuxCMaxReuseFrom" v-model="v2ray.xmuxCMaxReuseFrom" type="number" placeholder="From" expanded />
-            <b-input ref="vless_xmuxCMaxReuseTo" v-model="v2ray.xmuxCMaxReuseTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux hMaxRequestTimes (From-To)" label-position="on-border">
-            <b-input ref="vless_xmuxHMaxReqFrom" v-model="v2ray.xmuxHMaxReqFrom" type="number" placeholder="From" expanded />
-            <b-input ref="vless_xmuxHMaxReqTo" v-model="v2ray.xmuxHMaxReqTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux hMaxReusableSecs (From-To)" label-position="on-border">
-            <b-input ref="vless_xmuxHMaxReusableFrom" v-model="v2ray.xmuxHMaxReusableFrom" type="number" placeholder="From" expanded />
-            <b-input ref="vless_xmuxHMaxReusableTo" v-model="v2ray.xmuxHMaxReusableTo" type="number" placeholder="To" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="xmux hKeepAlivePeriod" label-position="on-border">
-            <b-input ref="vless_xmuxHKeepAlive" v-model="v2ray.xmuxHKeepAlive" type="number" placeholder="hKeepAlivePeriod" expanded />
-          </b-field>
-          <b-field v-show="v2ray.net === 'xhttp'" label="Custom Headers" label-position="on-border">
-            <div style="width:100%">
-              <div v-for="(hdr, idx) in v2ray.xhttpHeaders" :key="idx" style="display:flex;gap:4px;margin-bottom:4px">
-                <b-input v-model="hdr.key" placeholder="Header-Name" expanded />
-                <b-input v-model="hdr.value" placeholder="value" expanded />
-                <b-button v-if="!readonly" type="is-danger is-light" icon-left="delete" size="is-small" @click="v2ray.xhttpHeaders.splice(idx,1)" />
-              </div>
-              <b-button v-if="!readonly" size="is-small" icon-left="plus" @click="v2ray.xhttpHeaders.push({key:'',value:''})">Add Header</b-button>
-            </div>
-          </b-field>
-          </details>
-          <!-- QUIC -->
-          <b-field v-show="v2ray.net === 'quic'" label="QUIC Security" label-position="on-border">
-            <b-select v-model="v2ray.quicSecurity" expanded>
-              <option value="none">none</option>
-              <option value="aes-128-gcm">aes-128-gcm</option>
-              <option value="chacha20-poly1305">chacha20-poly1305</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="v2ray.net === 'quic'" label="Key" label-position="on-border">
-            <b-input ref="vless_key" v-model="v2ray.key" :placeholder="$t('configureServer.password')" expanded />
-          </b-field>
-        </b-tab-item>
+          <b-tab-item label="VLESS">
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="vless_name"
+                v-model="v2ray.ps"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Host" label-position="on-border">
+              <b-input
+                ref="vless_add"
+                v-model="v2ray.add"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="vless_port"
+                v-model="v2ray.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="ID" label-position="on-border">
+              <b-input
+                ref="vless_id"
+                v-model="v2ray.id"
+                required
+                placeholder="UserID"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.type !== 'dtls'"
+              label="TLS"
+              label-position="on-border"
+            >
+              <b-select
+                v-model="v2ray.tls"
+                expanded
+                @input="handleNetworkChange"
+              >
+                <option value="none">{{ $t("setting.options.off") }}</option>
+                <option value="tls">tls</option>
+                <option v-if="variant() === 'xray'" value="reality">
+                  reality
+                </option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-if="v2ray.tls !== 'none'"
+              label="SNI"
+              label-position="on-border"
+            >
+              <b-input
+                ref="vless_sni"
+                v-model="v2ray.sni"
+                placeholder="SNI"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.tls === 'tls' || v2ray.tls === 'reality'"
+              label="uTLS fingerprint"
+              label-position="on-border"
+            >
+              <b-select ref="vless_fp" v-model="v2ray.fp" expanded>
+                <option value="">empty</option>
+                <option value="chrome">chrome</option>
+                <option value="firefox">firefox</option>
+                <option value="safari">safari</option>
+                <option value="ios">ios</option>
+                <option value="android">android</option>
+                <option value="edge">edge</option>
+                <option value="random">random</option>
+                <option value="randomized">randomized</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="v2ray.tls === 'tls'"
+              label="Alpn"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.alpn"
+                placeholder="h3,h2,http/1.1"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-if="v2ray.tls !== 'none'"
+              label="Flow"
+              label-position="on-border"
+            >
+              <b-input v-model="v2ray.flow" placeholder="Flow" expanded />
+            </b-field>
+            <b-field
+              v-show="v2ray.tls === 'reality'"
+              label="Public Key (pbk)"
+              label-position="on-border"
+            >
+              <b-input v-model="v2ray.pbk" placeholder="Public Key" expanded />
+            </b-field>
+            <b-field
+              v-show="v2ray.tls === 'reality'"
+              label="Short ID (sid)"
+              label-position="on-border"
+            >
+              <b-input v-model="v2ray.sid" placeholder="Short ID" expanded />
+            </b-field>
+            <b-field
+              v-show="v2ray.tls === 'reality'"
+              label="Spider X (spx)"
+              label-position="on-border"
+            >
+              <b-input v-model="v2ray.spx" placeholder="Spider X" expanded />
+            </b-field>
+            <b-field
+              v-show="v2ray.tls !== 'none'"
+              label="Pinned Cert SHA256"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.pinnedPeerCertSha256"
+                :placeholder="$t('pinnedPeerCertSha256')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.tls !== 'none'"
+              label="Verify Peer Cert By Name"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.verifyPeerCertByName"
+                :placeholder="$t('verifyPeerCertByName')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Network" label-position="on-border">
+              <b-select
+                ref="vless_net"
+                v-model="v2ray.net"
+                expanded
+                required
+                @input="handleNetworkChange"
+              >
+                <option
+                  v-if="['h2', 'h3', 'http', 'quic'].includes(v2ray.net)"
+                  :value="v2ray.net"
+                  disabled
+                >
+                  {{
+                    $t("configureServer.removedTransport", { name: v2ray.net })
+                  }}
+                </option>
+                <option value="tcp">TCP</option>
+                <option value="kcp">mKCP</option>
+                <option value="ws">WebSocket</option>
+                <option value="httpupgrade">HTTPUpgrade</option>
+                <option value="grpc">gRPC</option>
+                <option value="xhttp">XHTTP</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'tcp'"
+              label="Type"
+              label-position="on-border"
+            >
+              <b-select v-model="v2ray.type" expanded>
+                <option value="none">
+                  {{ $t("configureServer.noObfuscation") }}
+                </option>
+                <option value="http">
+                  {{ $t("configureServer.httpObfuscation") }}
+                </option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'kcp'"
+              label="Type"
+              label-position="on-border"
+            >
+              <b-select v-model="v2ray.type" expanded>
+                <option value="none">
+                  {{ $t("configureServer.noObfuscation") }}
+                </option>
+                <option value="srtp">
+                  {{ $t("configureServer.srtpObfuscation") }}
+                </option>
+                <option value="utp">
+                  {{ $t("configureServer.utpObfuscation") }}
+                </option>
+                <option value="wechat-video">
+                  {{ $t("configureServer.wechatVideoObfuscation") }}
+                </option>
+                <option value="dtls">
+                  {{
+                    `${$t("configureServer.dtlsObfuscation")}(${$t(
+                      "configureServer.forceTLS"
+                    )})`
+                  }}
+                </option>
+                <option value="wireguard">
+                  {{ $t("configureServer.wireguardObfuscation") }}
+                </option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="
+                ['ws', 'httpupgrade', 'h2'].includes(v2ray.net) ||
+                v2ray.net === 'xhttp' ||
+                v2ray.tls === 'tls' ||
+                v2ray.tls === 'reality' ||
+                (v2ray.net === 'tcp' && v2ray.type === 'http')
+              "
+              label="Host"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.host"
+                :placeholder="$t('configureServer.hostObfuscation')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="
+                ['ws', 'httpupgrade', 'h2'].includes(v2ray.net) ||
+                (v2ray.net === 'tcp' && v2ray.type === 'http')
+              "
+              label="Path"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.path"
+                :placeholder="$t('configureServer.pathObfuscation')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'ws'"
+              label="Max Early Data"
+              label-position="on-border"
+            >
+              <b-input
+                ref="vless_maxEarlyData"
+                v-model="v2ray.maxEarlyData"
+                type="number"
+                placeholder="Max Early Data"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'ws'"
+              label="Early Data Header Name"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.earlyDataHeaderName"
+                placeholder="Early Data Header Name"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'mkcp' || v2ray.net === 'kcp'"
+              label="Seed"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.path"
+                :placeholder="$t('configureServer.seedObfuscation')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="Service Name"
+              label-position="on-border"
+            >
+              <b-input
+                ref="vless_service_name"
+                v-model="v2ray.path"
+                type="text"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="MultiMode"
+              label-position="on-border"
+            >
+              <b-switch v-model="v2ray.multiMode" :disabled="readonly">{{
+                v2ray.multiMode ? $t("operations.yes") : $t("operations.no")
+              }}</b-switch>
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="Idle Timeout"
+              label-position="on-border"
+            >
+              <b-input
+                ref="vless_idleTimeout"
+                v-model="v2ray.idleTimeout"
+                type="number"
+                placeholder="Idle Timeout (s)"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="Health Check Timeout"
+              label-position="on-border"
+            >
+              <b-input
+                ref="vless_healthCheckTimeout"
+                v-model="v2ray.healthCheckTimeout"
+                type="number"
+                placeholder="Health Check Timeout (s)"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="Permit Without Stream"
+              label-position="on-border"
+            >
+              <b-switch
+                v-model="v2ray.permitWithoutStream"
+                :disabled="readonly"
+                >{{
+                  v2ray.permitWithoutStream
+                    ? $t("operations.yes")
+                    : $t("operations.no")
+                }}</b-switch
+              >
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'grpc'"
+              label="Initial Windows Size"
+              label-position="on-border"
+            >
+              <b-input
+                ref="vless_initialWindowsSize"
+                v-model="v2ray.initialWindowsSize"
+                type="number"
+                placeholder="Initial Windows Size"
+                expanded
+              />
+            </b-field>
+            <!-- XHTTP fields (VLESS) -->
+            <b-field
+              v-show="v2ray.net === 'xhttp'"
+              label="Path"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="v2ray.path"
+                :placeholder="$t('configureServer.pathObfuscation')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'xhttp'"
+              label="Mode"
+              label-position="on-border"
+            >
+              <b-select v-model="v2ray.xhttpMode" expanded>
+                <option value="auto">auto</option>
+                <option value="packet-up">packet-up</option>
+                <option value="stream-up">stream-up</option>
+                <option value="stream-one">stream-one</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'xhttp'"
+              label="Uplink HTTP Method"
+              label-position="on-border"
+            >
+              <b-select v-model="v2ray.uplinkHTTPMethod" expanded>
+                <option value="">default (POST)</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+              </b-select>
+            </b-field>
+            <details v-show="v2ray.net === 'xhttp'" class="va-advanced-details">
+              <summary>{{ $t("serverForm.advancedXhttp") }}</summary>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="noGRPCHeader"
+                label-position="on-border"
+              >
+                <b-switch v-model="v2ray.noGRPCHeader" :disabled="readonly">{{
+                  v2ray.noGRPCHeader
+                    ? $t("operations.yes")
+                    : $t("operations.no")
+                }}</b-switch>
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="noSSEHeader"
+                label-position="on-border"
+              >
+                <b-switch v-model="v2ray.noSSEHeader" :disabled="readonly">{{
+                  v2ray.noSSEHeader ? $t("operations.yes") : $t("operations.no")
+                }}</b-switch>
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="scMaxEachPostBytes (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  ref="vless_scMaxEachPostBytesFrom"
+                  v-model="v2ray.scMaxEachPostBytesFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  ref="vless_scMaxEachPostBytesTo"
+                  v-model="v2ray.scMaxEachPostBytesTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="scMinPostsIntervalMs (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  ref="vless_scMinPostsIntervalFrom"
+                  v-model="v2ray.scMinPostsIntervalFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  ref="vless_scMinPostsIntervalTo"
+                  v-model="v2ray.scMinPostsIntervalTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="scMaxBufferedPosts"
+                label-position="on-border"
+              >
+                <b-input
+                  ref="vless_scMaxBufferedPosts"
+                  v-model="v2ray.scMaxBufferedPosts"
+                  type="number"
+                  placeholder="scMaxBufferedPosts"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="scStreamUpServerSecs (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  ref="vless_scStreamUpServerFrom"
+                  v-model="v2ray.scStreamUpServerFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  ref="vless_scStreamUpServerTo"
+                  v-model="v2ray.scStreamUpServerTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xPaddingBytes (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  ref="vless_xPaddingBytesFrom"
+                  v-model="v2ray.xPaddingBytesFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  ref="vless_xPaddingBytesTo"
+                  v-model="v2ray.xPaddingBytesTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux maxConcurrency (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  ref="vless_xmuxMaxConcurFrom"
+                  v-model="v2ray.xmuxMaxConcurFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  ref="vless_xmuxMaxConcurTo"
+                  v-model="v2ray.xmuxMaxConcurTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux maxConnections (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  ref="vless_xmuxMaxConnFrom"
+                  v-model="v2ray.xmuxMaxConnFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  ref="vless_xmuxMaxConnTo"
+                  v-model="v2ray.xmuxMaxConnTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux cMaxReuseTimes (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  ref="vless_xmuxCMaxReuseFrom"
+                  v-model="v2ray.xmuxCMaxReuseFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  ref="vless_xmuxCMaxReuseTo"
+                  v-model="v2ray.xmuxCMaxReuseTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux hMaxRequestTimes (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  ref="vless_xmuxHMaxReqFrom"
+                  v-model="v2ray.xmuxHMaxReqFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  ref="vless_xmuxHMaxReqTo"
+                  v-model="v2ray.xmuxHMaxReqTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux hMaxReusableSecs (From-To)"
+                label-position="on-border"
+              >
+                <b-input
+                  ref="vless_xmuxHMaxReusableFrom"
+                  v-model="v2ray.xmuxHMaxReusableFrom"
+                  type="number"
+                  placeholder="From"
+                  expanded
+                />
+                <b-input
+                  ref="vless_xmuxHMaxReusableTo"
+                  v-model="v2ray.xmuxHMaxReusableTo"
+                  type="number"
+                  placeholder="To"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="xmux hKeepAlivePeriod"
+                label-position="on-border"
+              >
+                <b-input
+                  ref="vless_xmuxHKeepAlive"
+                  v-model="v2ray.xmuxHKeepAlive"
+                  type="number"
+                  placeholder="hKeepAlivePeriod"
+                  expanded
+                />
+              </b-field>
+              <b-field
+                v-show="v2ray.net === 'xhttp'"
+                label="Custom Headers"
+                label-position="on-border"
+              >
+                <div style="width: 100%">
+                  <div
+                    v-for="(hdr, idx) in v2ray.xhttpHeaders"
+                    :key="idx"
+                    style="display: flex; gap: 4px; margin-bottom: 4px"
+                  >
+                    <b-input
+                      v-model="hdr.key"
+                      placeholder="Header-Name"
+                      expanded
+                    />
+                    <b-input v-model="hdr.value" placeholder="value" expanded />
+                    <b-button
+                      v-if="!readonly"
+                      type="is-danger is-light"
+                      icon-left="delete"
+                      size="is-small"
+                      @click="v2ray.xhttpHeaders.splice(idx, 1)"
+                    />
+                  </div>
+                  <b-button
+                    v-if="!readonly"
+                    size="is-small"
+                    icon-left="plus"
+                    @click="v2ray.xhttpHeaders.push({ key: '', value: '' })"
+                    >Add Header</b-button
+                  >
+                </div>
+              </b-field>
+            </details>
+            <!-- QUIC -->
+            <b-field
+              v-show="v2ray.net === 'quic'"
+              label="QUIC Security"
+              label-position="on-border"
+            >
+              <b-select v-model="v2ray.quicSecurity" expanded>
+                <option value="none">none</option>
+                <option value="aes-128-gcm">aes-128-gcm</option>
+                <option value="chacha20-poly1305">chacha20-poly1305</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="v2ray.net === 'quic'"
+              label="Key"
+              label-position="on-border"
+            >
+              <b-input
+                ref="vless_key"
+                v-model="v2ray.key"
+                :placeholder="$t('configureServer.password')"
+                expanded
+              />
+            </b-field>
+          </b-tab-item>
 
-        <b-tab-item label="WireGuard">
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="wireguard_name" v-model="wireguard.name" :placeholder="$t('configureServer.servername')" expanded />
-          </b-field>
-          <b-field label="Address" label-position="on-border">
-            <b-input ref="wireguard_address" v-model="wireguard.address" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="wireguard_port" v-model="wireguard.port" required :placeholder="$t('configureServer.port')" type="number" expanded />
-          </b-field>
-          <b-field label="Public Key" label-position="on-border">
-            <b-input ref="wireguard_public_key" v-model="wireguard.publicKey" required placeholder="Public Key" expanded />
-          </b-field>
-          <b-field label="Private Key" label-position="on-border">
-            <b-input ref="wireguard_private_key" v-model="wireguard.privateKey" required placeholder="Private Key" expanded />
-          </b-field>
-          <b-field label="Address (Local)" label-position="on-border">
-            <b-input ref="wireguard_local_address" v-model="wireguard.localAddress" placeholder="CIDR, e.g. 10.0.0.1/24" expanded />
-          </b-field>
-          <b-field v-if="wireguard.dns" :label="$t('configureServer.wireguardDns')" label-position="on-border">
-            <b-input :value="wireguard.dns" readonly expanded />
-          </b-field>
-          <b-field label="MTU" label-position="on-border">
-            <b-input ref="wireguard_mtu" v-model="wireguard.mtu" type="number" placeholder="MTU" expanded />
-          </b-field>
-          <b-field label="Allowed IPs" label-position="on-border">
-            <b-input ref="wireguard_allowed_ips" v-model="wireguard.allowedIPs" placeholder="0.0.0.0/0, ::/0" expanded />
-          </b-field>
-          <b-field label="Persistent Keepalive" label-position="on-border">
-            <b-input ref="wireguard_persistent_keepalive" v-model="wireguard.persistentKeepalive" type="number" placeholder="Persistent Keepalive (s)" expanded />
-          </b-field>
-          <b-field label="Pre-shared Key" label-position="on-border">
-            <b-input ref="wireguard_pre_shared_key" v-model="wireguard.preSharedKey" placeholder="Pre-shared Key" expanded />
-          </b-field>
-          <b-field label="Reserved" label-position="on-border">
-            <b-input ref="wireguard_reserved" v-model="wireguard.reserved" placeholder="0,0,0" expanded />
-          </b-field>
-          <b-field>
-            <b-switch v-model="wireguard.kernelMode">Kernel mode</b-switch>
-          </b-field>
-        </b-tab-item>
+          <b-tab-item label="WireGuard">
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="wireguard_name"
+                v-model="wireguard.name"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Address" label-position="on-border">
+              <b-input
+                ref="wireguard_address"
+                v-model="wireguard.address"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="wireguard_port"
+                v-model="wireguard.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="Public Key" label-position="on-border">
+              <b-input
+                ref="wireguard_public_key"
+                v-model="wireguard.publicKey"
+                required
+                placeholder="Public Key"
+                expanded
+              />
+            </b-field>
+            <b-field label="Private Key" label-position="on-border">
+              <b-input
+                ref="wireguard_private_key"
+                v-model="wireguard.privateKey"
+                required
+                placeholder="Private Key"
+                expanded
+              />
+            </b-field>
+            <b-field label="Address (Local)" label-position="on-border">
+              <b-input
+                ref="wireguard_local_address"
+                v-model="wireguard.localAddress"
+                placeholder="CIDR, e.g. 10.0.0.1/24"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-if="wireguard.dns"
+              :label="$t('configureServer.wireguardDns')"
+              label-position="on-border"
+            >
+              <b-input :value="wireguard.dns" readonly expanded />
+            </b-field>
+            <b-field label="MTU" label-position="on-border">
+              <b-input
+                ref="wireguard_mtu"
+                v-model="wireguard.mtu"
+                type="number"
+                placeholder="MTU"
+                expanded
+              />
+            </b-field>
+            <b-field label="Allowed IPs" label-position="on-border">
+              <b-input
+                ref="wireguard_allowed_ips"
+                v-model="wireguard.allowedIPs"
+                placeholder="0.0.0.0/0, ::/0"
+                expanded
+              />
+            </b-field>
+            <b-field label="Persistent Keepalive" label-position="on-border">
+              <b-input
+                ref="wireguard_persistent_keepalive"
+                v-model="wireguard.persistentKeepalive"
+                type="number"
+                placeholder="Persistent Keepalive (s)"
+                expanded
+              />
+            </b-field>
+            <b-field label="Pre-shared Key" label-position="on-border">
+              <b-input
+                ref="wireguard_pre_shared_key"
+                v-model="wireguard.preSharedKey"
+                placeholder="Pre-shared Key"
+                expanded
+              />
+            </b-field>
+            <b-field label="Reserved" label-position="on-border">
+              <b-input
+                ref="wireguard_reserved"
+                v-model="wireguard.reserved"
+                placeholder="0,0,0"
+                expanded
+              />
+            </b-field>
+            <b-field>
+              <b-switch v-model="wireguard.kernelMode">Kernel mode</b-switch>
+            </b-field>
+          </b-tab-item>
 
-        <b-tab-item label="SS">
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="ss_name" v-model="ss.name" :placeholder="$t('configureServer.servername')" expanded />
-          </b-field>
-          <b-field label="Host" label-position="on-border">
-            <b-input ref="ss_server" v-model="ss.server" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="ss_port" v-model="ss.port" required :placeholder="$t('configureServer.port')" type="number"
-              expanded />
-          </b-field>
-          <b-field label="Password" label-position="on-border">
-            <b-input ref="ss_password" v-model="ss.password" required :placeholder="$t('configureServer.password')"
-              expanded />
-          </b-field>
-          <b-field label="Method" label-position="on-border">
-            <b-select ref="ss_method" v-model="ss.method" expanded required>
-              <option value="2022-blake3-aes-128-gcm">2022-blake3-aes-128-gcm</option>
-              <option value="2022-blake3-aes-256-gcm">2022-blake3-aes-256-gcm</option>
-              <option value="2022-blake3-chacha20-poly1305">2022-blake3-chacha20-poly1305</option>
-              <option value="aes-128-gcm">aes-128-gcm</option>
-              <option value="aes-256-gcm">aes-256-gcm</option>
-              <option value="chacha20-poly1305">chacha20-poly1305</option>
-              <option value="chacha20-ietf-poly1305">
-                chacha20-ietf-poly1305
-              </option>
-              <option value="plain">plain</option>
-              <option value="none">none</option>
-            </b-select>
-          </b-field>
-          <b-field label="Plugin" label-position="on-border">
-            <b-select ref="ss_plugin" v-model="ss.plugin" expanded>
-              <option value="">{{ $t("setting.options.off") }}</option>
-              <option value="simple-obfs">simple-obfs</option>
-              <option value="v2ray-plugin">v2ray-plugin</option>
-            </b-select>
-          </b-field>
-          <b-field v-if="ss.plugin === 'simple-obfs' || ss.plugin === 'v2ray-plugin'" label-position="on-border"
-            class="with-icon-alert">
-            <template slot="label">
-              Impl
-              <b-tooltip type="is-dark" :label="$t('setting.messages.ssPluginImpl')" multilined position="is-right">
-                <b-icon size="is-small" icon="help-circle-outline" style="
-                    position: relative;
-                    top: 2px;
-                    right: 3px;
-                    font-weight: normal;
-                  " />
-              </b-tooltip>
-            </template>
-            <b-select ref="ss_plugin_impl" v-model="ss.impl" expanded>
-              <option value="">{{ $t("setting.options.default") }}</option>
-              <option value="chained">chained</option>
-              <option value="transport">transport</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="ss.plugin === 'simple-obfs'" label="Obfs" label-position="on-border">
-            <b-select ref="ss_obfs" v-model="ss.obfs" expanded>
-              <option value="http">http</option>
-              <option value="tls">tls</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="ss.plugin === 'v2ray-plugin'" label="Mode" label-position="on-border">
-            <b-select ref="ss_mode" v-model="ss.mode" expanded>
-              <option value="websocket">websocket</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="ss.plugin === 'v2ray-plugin'" label="TLS" label-position="on-border">
-            <b-select ref="ss_tls" v-model="ss.tls" expanded>
-              <option value="">{{ $t("setting.options.off") }}</option>
-              <option value="tls">tls</option>
-            </b-select>
-          </b-field>
-          <b-field v-if="(ss.plugin === 'simple-obfs' &&
-            (ss.obfs === 'http' || ss.obfs === 'tls')) ||
-            ss.plugin === 'v2ray-plugin'
-          " label="Host" label-position="on-border">
-            <b-input ref="ss_host" v-model="ss.host" placeholder="(optional)" expanded />
-          </b-field>
-          <b-field v-if="(ss.plugin === 'simple-obfs' && ss.obfs === 'http') ||
-            ss.plugin === 'v2ray-plugin'
-          " label="Path" label-position="on-border">
-            <b-input ref="ss_path" v-model="ss.path" placeholder="/" expanded />
-          </b-field>
-          <b-field :label="$t('setting.nodeBackend')" label-position="on-border">
-            <b-select v-model="ss.backend" expanded>
-              <option value="">{{ $t("setting.options.backendSystemDefault") }}</option>
-              <option value="v2ray">{{ $t("setting.options.backendV2ray") }}</option>
-            </b-select>
-          </b-field>
-        </b-tab-item>
+          <b-tab-item label="SS">
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="ss_name"
+                v-model="ss.name"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Host" label-position="on-border">
+              <b-input
+                ref="ss_server"
+                v-model="ss.server"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="ss_port"
+                v-model="ss.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="Password" label-position="on-border">
+              <b-input
+                ref="ss_password"
+                v-model="ss.password"
+                required
+                :placeholder="$t('configureServer.password')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Method" label-position="on-border">
+              <b-select ref="ss_method" v-model="ss.method" expanded required>
+                <option value="2022-blake3-aes-128-gcm">
+                  2022-blake3-aes-128-gcm
+                </option>
+                <option value="2022-blake3-aes-256-gcm">
+                  2022-blake3-aes-256-gcm
+                </option>
+                <option value="2022-blake3-chacha20-poly1305">
+                  2022-blake3-chacha20-poly1305
+                </option>
+                <option value="aes-128-gcm">aes-128-gcm</option>
+                <option value="aes-256-gcm">aes-256-gcm</option>
+                <option value="chacha20-poly1305">chacha20-poly1305</option>
+                <option value="chacha20-ietf-poly1305">
+                  chacha20-ietf-poly1305
+                </option>
+                <option value="plain">plain</option>
+                <option value="none">none</option>
+              </b-select>
+            </b-field>
+            <b-field label="Plugin" label-position="on-border">
+              <b-select ref="ss_plugin" v-model="ss.plugin" expanded>
+                <option value="">{{ $t("setting.options.off") }}</option>
+                <option value="simple-obfs">simple-obfs</option>
+                <option value="v2ray-plugin">v2ray-plugin</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-if="ss.plugin === 'simple-obfs' || ss.plugin === 'v2ray-plugin'"
+              label-position="on-border"
+              class="with-icon-alert"
+            >
+              <template slot="label">
+                Impl
+                <b-tooltip
+                  type="is-dark"
+                  :label="$t('setting.messages.ssPluginImpl')"
+                  multilined
+                  position="is-right"
+                >
+                  <b-icon
+                    size="is-small"
+                    icon="help-circle-outline"
+                    style="
+                      position: relative;
+                      top: 2px;
+                      right: 3px;
+                      font-weight: normal;
+                    "
+                  />
+                </b-tooltip>
+              </template>
+              <b-select ref="ss_plugin_impl" v-model="ss.impl" expanded>
+                <option value="">{{ $t("setting.options.default") }}</option>
+                <option value="chained">chained</option>
+                <option value="transport">transport</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="ss.plugin === 'simple-obfs'"
+              label="Obfs"
+              label-position="on-border"
+            >
+              <b-select ref="ss_obfs" v-model="ss.obfs" expanded>
+                <option value="http">http</option>
+                <option value="tls">tls</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="ss.plugin === 'v2ray-plugin'"
+              label="Mode"
+              label-position="on-border"
+            >
+              <b-select ref="ss_mode" v-model="ss.mode" expanded>
+                <option value="websocket">websocket</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="ss.plugin === 'v2ray-plugin'"
+              label="TLS"
+              label-position="on-border"
+            >
+              <b-select ref="ss_tls" v-model="ss.tls" expanded>
+                <option value="">{{ $t("setting.options.off") }}</option>
+                <option value="tls">tls</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-if="
+                (ss.plugin === 'simple-obfs' &&
+                  (ss.obfs === 'http' || ss.obfs === 'tls')) ||
+                ss.plugin === 'v2ray-plugin'
+              "
+              label="Host"
+              label-position="on-border"
+            >
+              <b-input
+                ref="ss_host"
+                v-model="ss.host"
+                placeholder="(optional)"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-if="
+                (ss.plugin === 'simple-obfs' && ss.obfs === 'http') ||
+                ss.plugin === 'v2ray-plugin'
+              "
+              label="Path"
+              label-position="on-border"
+            >
+              <b-input
+                ref="ss_path"
+                v-model="ss.path"
+                placeholder="/"
+                expanded
+              />
+            </b-field>
+            <b-field
+              :label="$t('setting.nodeBackend')"
+              label-position="on-border"
+            >
+              <b-select v-model="ss.backend" expanded>
+                <option value="">
+                  {{ $t("setting.options.backendSystemDefault") }}
+                </option>
+                <option value="v2ray">
+                  {{ $t("setting.options.backendV2ray") }}
+                </option>
+              </b-select>
+            </b-field>
+          </b-tab-item>
 
-        <b-tab-item label="SSR">
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="ssr_name" v-model="ssr.name" :placeholder="$t('configureServer.servername')" expanded />
-          </b-field>
-          <b-field label="Host" label-position="on-border">
-            <b-input ref="ssr_server" v-model="ssr.server" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="ssr_port" v-model="ssr.port" required :placeholder="$t('configureServer.port')" type="number"
-              expanded />
-          </b-field>
-          <b-field label="Password" label-position="on-border">
-            <b-input ref="ssr_password" v-model="ssr.password" required :placeholder="$t('configureServer.password')"
-              expanded />
-          </b-field>
-          <b-field label="Method" label-position="on-border">
-            <b-select ref="ssr_method" v-model="ssr.method" expanded required>
-              <option value="aes-128-cfb">aes-128-cfb</option>
-              <option value="aes-192-cfb">aes-192-cfb</option>
-              <option value="aes-256-cfb">aes-256-cfb</option>
-              <option value="aes-128-ctr">aes-128-ctr</option>
-              <option value="aes-192-ctr">aes-192-ctr</option>
-              <option value="aes-256-ctr">aes-256-ctr</option>
-              <option value="aes-128-ofb">aes-128-ofb</option>
-              <option value="aes-192-ofb">aes-192-ofb</option>
-              <option value="aes-256-ofb">aes-256-ofb</option>
-              <option value="des-cfb">des-cfb</option>
-              <option value="bf-cfb">bf-cfb</option>
-              <option value="cast5-cfb">cast5-cfb</option>
-              <option value="rc4-md5">rc4-md5</option>
-              <option value="chacha20">chacha20</option>
-              <option value="chacha20-ietf">chacha20-ietf</option>
-              <option value="salsa20">salsa20</option>
-              <option value="camellia-128-cfb">camellia-128-cfb</option>
-              <option value="camellia-192-cfb">camellia-192-cfb</option>
-              <option value="camellia-256-cfb">camellia-256-cfb</option>
-              <option value="idea-cfb">idea-cfb</option>
-              <option value="rc2-cfb">rc2-cfb</option>
-              <option value="seed-cfb">seed-cfb</option>
-              <option value="none">none</option>
-            </b-select>
-          </b-field>
-          <b-field label="Protocol" label-position="on-border">
-            <b-select ref="ssr_proto" v-model="ssr.proto" expanded required>
-              <option value="origin">origin</option>
-              <option value="verify_sha1">verify_sha1</option>
-              <option value="auth_sha1_v4">auth_sha1_v4</option>
-              <option value="auth_aes128_md5">auth_aes128_md5</option>
-              <option value="auth_aes128_sha1">auth_aes128_sha1</option>
-              <option value="auth_chain_a">auth_chain_a</option>
-              <option value="auth_chain_b">auth_chain_b</option>
-            </b-select>
-          </b-field>
-          <b-field v-if="ssr.proto !== 'origin'" label="Protocol Param" label-position="on-border">
-            <b-input ref="ssr_protoParam" v-model="ssr.protoParam" placeholder="(optional)" expanded />
-          </b-field>
-          <b-field label="Obfs" label-position="on-border">
-            <b-select ref="ssr_obfs" v-model="ssr.obfs" expanded required>
-              <option value="plain">plain</option>
-              <option value="http_simple">http_simple</option>
-              <option value="http_post">http_post</option>
-              <option value="random_head">random_head</option>
-              <option value="tls1.2_ticket_auth">tls1.2_ticket_auth</option>
-            </b-select>
-          </b-field>
-          <b-field v-if="ssr.obfs !== 'plain'" label="Obfs Param" label-position="on-border">
-            <b-input ref="ssr_obfsParam" v-model="ssr.obfsParam" placeholder="(optional)" expanded />
-          </b-field>
-        </b-tab-item>
+          <b-tab-item label="SSR">
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="ssr_name"
+                v-model="ssr.name"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Host" label-position="on-border">
+              <b-input
+                ref="ssr_server"
+                v-model="ssr.server"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="ssr_port"
+                v-model="ssr.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="Password" label-position="on-border">
+              <b-input
+                ref="ssr_password"
+                v-model="ssr.password"
+                required
+                :placeholder="$t('configureServer.password')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Method" label-position="on-border">
+              <b-select ref="ssr_method" v-model="ssr.method" expanded required>
+                <option value="aes-128-cfb">aes-128-cfb</option>
+                <option value="aes-192-cfb">aes-192-cfb</option>
+                <option value="aes-256-cfb">aes-256-cfb</option>
+                <option value="aes-128-ctr">aes-128-ctr</option>
+                <option value="aes-192-ctr">aes-192-ctr</option>
+                <option value="aes-256-ctr">aes-256-ctr</option>
+                <option value="aes-128-ofb">aes-128-ofb</option>
+                <option value="aes-192-ofb">aes-192-ofb</option>
+                <option value="aes-256-ofb">aes-256-ofb</option>
+                <option value="des-cfb">des-cfb</option>
+                <option value="bf-cfb">bf-cfb</option>
+                <option value="cast5-cfb">cast5-cfb</option>
+                <option value="rc4-md5">rc4-md5</option>
+                <option value="chacha20">chacha20</option>
+                <option value="chacha20-ietf">chacha20-ietf</option>
+                <option value="salsa20">salsa20</option>
+                <option value="camellia-128-cfb">camellia-128-cfb</option>
+                <option value="camellia-192-cfb">camellia-192-cfb</option>
+                <option value="camellia-256-cfb">camellia-256-cfb</option>
+                <option value="idea-cfb">idea-cfb</option>
+                <option value="rc2-cfb">rc2-cfb</option>
+                <option value="seed-cfb">seed-cfb</option>
+                <option value="none">none</option>
+              </b-select>
+            </b-field>
+            <b-field label="Protocol" label-position="on-border">
+              <b-select ref="ssr_proto" v-model="ssr.proto" expanded required>
+                <option value="origin">origin</option>
+                <option value="verify_sha1">verify_sha1</option>
+                <option value="auth_sha1_v4">auth_sha1_v4</option>
+                <option value="auth_aes128_md5">auth_aes128_md5</option>
+                <option value="auth_aes128_sha1">auth_aes128_sha1</option>
+                <option value="auth_chain_a">auth_chain_a</option>
+                <option value="auth_chain_b">auth_chain_b</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-if="ssr.proto !== 'origin'"
+              label="Protocol Param"
+              label-position="on-border"
+            >
+              <b-input
+                ref="ssr_protoParam"
+                v-model="ssr.protoParam"
+                placeholder="(optional)"
+                expanded
+              />
+            </b-field>
+            <b-field label="Obfs" label-position="on-border">
+              <b-select ref="ssr_obfs" v-model="ssr.obfs" expanded required>
+                <option value="plain">plain</option>
+                <option value="http_simple">http_simple</option>
+                <option value="http_post">http_post</option>
+                <option value="random_head">random_head</option>
+                <option value="tls1.2_ticket_auth">tls1.2_ticket_auth</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-if="ssr.obfs !== 'plain'"
+              label="Obfs Param"
+              label-position="on-border"
+            >
+              <b-input
+                ref="ssr_obfsParam"
+                v-model="ssr.obfsParam"
+                placeholder="(optional)"
+                expanded
+              />
+            </b-field>
+          </b-tab-item>
 
-        <b-tab-item label="Trojan">
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="trojan_name" v-model="trojan.name" :placeholder="$t('configureServer.servername')" expanded />
-          </b-field>
-          <b-field label="Host" label-position="on-border">
-            <b-input ref="trojan_server" v-model="trojan.server" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="trojan_port" v-model="trojan.port" required :placeholder="$t('configureServer.port')"
-              type="number" expanded />
-          </b-field>
-          <b-field label="Password" label-position="on-border">
-            <b-input ref="trojan_password" v-model="trojan.password" required
-              :placeholder="$t('configureServer.password')" expanded />
-          </b-field>
-          <b-field label="Protocol" label-position="on-border">
-            <b-select ref="trojan_method" v-model="trojan.method" expanded required>
-              <option value="origin">{{ $t("configureServer.origin") }}</option>
-              <option value="shadowsocks">shadowsocks</option>
-            </b-select>
-          </b-field>
-          <b-field v-if="trojan.method === 'shadowsocks'" label="Shadowsocks Cipher" label-position="on-border">
-            <b-select ref="trojan_ss_cipher" v-model="trojan.ssCipher" expanded required>
-              <option value="aes-128-gcm">aes-128-gcm</option>
-              <option value="aes-256-gcm">aes-256-gcm</option>
-              <option value="chacha20-poly1305">chacha20-poly1305</option>
-              <option value="chacha20-ietf-poly1305">
-                chacha20-ietf-poly1305
-              </option>
-            </b-select>
-          </b-field>
-          <b-field v-if="trojan.method === 'shadowsocks'" label="Shadowsocks Password" label-position="on-border">
-            <b-input ref="trojan_ss_password" v-model="trojan.ssPassword" required
-              :placeholder="`shadowsocks${$t('configureServer.password')}`" expanded />
-          </b-field>
-          <b-field label="Pinned Cert SHA256" label-position="on-border">
-            <b-input v-model="trojan.pinnedPeerCertSha256" :placeholder="$t('pinnedPeerCertSha256')" expanded />
-          </b-field>
-          <b-field label="Verify Peer Cert By Name" label-position="on-border">
-            <b-input v-model="trojan.verifyPeerCertByName" :placeholder="$t('verifyPeerCertByName')" expanded />
-          </b-field>
-          <b-field label="SNI(Peer)" label-position="on-border">
-            <b-input v-model="trojan.peer" placeholder="SNI(Peer)" expanded />
-          </b-field>
-          <b-field label="Network" label-position="on-border">
-            <b-select ref="trojan_net" v-model="trojan.net" expanded required>
-              <option v-if="['h2', 'h3', 'http', 'quic'].includes(trojan.net)" :value="trojan.net" disabled>
-                {{ $t("configureServer.removedTransport", { name: trojan.net }) }}
-              </option>
-              <option value="tcp">TCP</option>
-              <option value="kcp">mKCP</option>
-              <option value="ws">WebSocket</option>
-              <option value="grpc">gRPC</option>
-            </b-select>
-          </b-field>
-          <b-field label="Obfs" label-position="on-border">
-            <b-select ref="trojan_obfs" v-model="trojan.obfs" expanded required>
-              <option value="none">
-                {{ $t("configureServer.noObfuscation") }}
-              </option>
-              <option value="websocket">websocket</option>
-            </b-select>
-          </b-field>
-          <b-field v-show="trojan.obfs === 'websocket'" label="Websocket Host" label-position="on-border">
-            <b-input v-model="trojan.host" expanded />
-          </b-field>
-          <b-field v-show="trojan.obfs === 'websocket'" label="Websocket Path" label-position="on-border">
-            <b-input v-model="trojan.path" placeholder="/" expanded />
-          </b-field>
-          <b-field v-show="trojan.net === 'ws' || trojan.net === 'h2'" label="Host" label-position="on-border">
-            <b-input v-model="trojan.host" :placeholder="$t('configureServer.hostObfuscation')" expanded />
-          </b-field>
-          <b-field label="Alpn" label-position="on-border">
-            <b-input v-model="trojan.alpn" placeholder="h2,http/1.1" expanded />
-          </b-field>
-          <b-field v-show="trojan.net === 'ws' || trojan.net === 'h2'" label="Path" label-position="on-border">
-            <b-input v-model="trojan.path" :placeholder="$t('configureServer.pathObfuscation')" expanded />
-          </b-field>
-          <b-field v-show="trojan.net === 'mkcp' || trojan.net === 'kcp'" label="Seed" label-position="on-border">
-            <b-input v-model="trojan.path" :placeholder="$t('configureServer.seedObfuscation')" expanded />
-          </b-field>
-          <b-field v-show="trojan.net === 'grpc'" label="Service Name" label-position="on-border">
-            <b-input ref="trojan_service_name" v-model="trojan.path" type="text" expanded />
-          </b-field>
-          <b-field :label="$t('setting.nodeBackend')" label-position="on-border">
-            <b-select v-model="trojan.backend" expanded>
-              <option value="">{{ $t("setting.options.backendSystemDefault") }}</option>
-              <option value="v2ray">{{ $t("setting.options.backendV2ray") }}</option>
-            </b-select>
-          </b-field>
-        </b-tab-item>
+          <b-tab-item label="Trojan">
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="trojan_name"
+                v-model="trojan.name"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Host" label-position="on-border">
+              <b-input
+                ref="trojan_server"
+                v-model="trojan.server"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="trojan_port"
+                v-model="trojan.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="Password" label-position="on-border">
+              <b-input
+                ref="trojan_password"
+                v-model="trojan.password"
+                required
+                :placeholder="$t('configureServer.password')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Protocol" label-position="on-border">
+              <b-select
+                ref="trojan_method"
+                v-model="trojan.method"
+                expanded
+                required
+              >
+                <option value="origin">
+                  {{ $t("configureServer.origin") }}
+                </option>
+                <option value="shadowsocks">shadowsocks</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-if="trojan.method === 'shadowsocks'"
+              label="Shadowsocks Cipher"
+              label-position="on-border"
+            >
+              <b-select
+                ref="trojan_ss_cipher"
+                v-model="trojan.ssCipher"
+                expanded
+                required
+              >
+                <option value="aes-128-gcm">aes-128-gcm</option>
+                <option value="aes-256-gcm">aes-256-gcm</option>
+                <option value="chacha20-poly1305">chacha20-poly1305</option>
+                <option value="chacha20-ietf-poly1305">
+                  chacha20-ietf-poly1305
+                </option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-if="trojan.method === 'shadowsocks'"
+              label="Shadowsocks Password"
+              label-position="on-border"
+            >
+              <b-input
+                ref="trojan_ss_password"
+                v-model="trojan.ssPassword"
+                required
+                :placeholder="`shadowsocks${$t('configureServer.password')}`"
+                expanded
+              />
+            </b-field>
+            <b-field label="Pinned Cert SHA256" label-position="on-border">
+              <b-input
+                v-model="trojan.pinnedPeerCertSha256"
+                :placeholder="$t('pinnedPeerCertSha256')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              label="Verify Peer Cert By Name"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="trojan.verifyPeerCertByName"
+                :placeholder="$t('verifyPeerCertByName')"
+                expanded
+              />
+            </b-field>
+            <b-field label="SNI(Peer)" label-position="on-border">
+              <b-input v-model="trojan.peer" placeholder="SNI(Peer)" expanded />
+            </b-field>
+            <b-field label="Network" label-position="on-border">
+              <b-select ref="trojan_net" v-model="trojan.net" expanded required>
+                <option
+                  v-if="['h2', 'h3', 'http', 'quic'].includes(trojan.net)"
+                  :value="trojan.net"
+                  disabled
+                >
+                  {{
+                    $t("configureServer.removedTransport", { name: trojan.net })
+                  }}
+                </option>
+                <option value="tcp">TCP</option>
+                <option value="kcp">mKCP</option>
+                <option value="ws">WebSocket</option>
+                <option value="grpc">gRPC</option>
+              </b-select>
+            </b-field>
+            <b-field label="Obfs" label-position="on-border">
+              <b-select
+                ref="trojan_obfs"
+                v-model="trojan.obfs"
+                expanded
+                required
+              >
+                <option value="none">
+                  {{ $t("configureServer.noObfuscation") }}
+                </option>
+                <option value="websocket">websocket</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-show="trojan.obfs === 'websocket'"
+              label="Websocket Host"
+              label-position="on-border"
+            >
+              <b-input v-model="trojan.host" expanded />
+            </b-field>
+            <b-field
+              v-show="trojan.obfs === 'websocket'"
+              label="Websocket Path"
+              label-position="on-border"
+            >
+              <b-input v-model="trojan.path" placeholder="/" expanded />
+            </b-field>
+            <b-field
+              v-show="trojan.net === 'ws' || trojan.net === 'h2'"
+              label="Host"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="trojan.host"
+                :placeholder="$t('configureServer.hostObfuscation')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Alpn" label-position="on-border">
+              <b-input
+                v-model="trojan.alpn"
+                placeholder="h2,http/1.1"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="trojan.net === 'ws' || trojan.net === 'h2'"
+              label="Path"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="trojan.path"
+                :placeholder="$t('configureServer.pathObfuscation')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="trojan.net === 'mkcp' || trojan.net === 'kcp'"
+              label="Seed"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="trojan.path"
+                :placeholder="$t('configureServer.seedObfuscation')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              v-show="trojan.net === 'grpc'"
+              label="Service Name"
+              label-position="on-border"
+            >
+              <b-input
+                ref="trojan_service_name"
+                v-model="trojan.path"
+                type="text"
+                expanded
+              />
+            </b-field>
+            <b-field
+              :label="$t('setting.nodeBackend')"
+              label-position="on-border"
+            >
+              <b-select v-model="trojan.backend" expanded>
+                <option value="">
+                  {{ $t("setting.options.backendSystemDefault") }}
+                </option>
+                <option value="v2ray">
+                  {{ $t("setting.options.backendV2ray") }}
+                </option>
+              </b-select>
+            </b-field>
+          </b-tab-item>
 
-        <b-tab-item label="Juicity">
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="juicity_name" v-model="juicity.name" :placeholder="$t('configureServer.servername')"
-              expanded />
-          </b-field>
-          <b-field label="Host" label-position="on-border">
-            <b-input ref="juicity_server" v-model="juicity.server" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="juicity_port" v-model="juicity.port" required :placeholder="$t('configureServer.port')"
-              type="number" expanded />
-          </b-field>
-          <b-field label="UUID" label-position="on-border">
-            <b-input ref="juicity_uuid" v-model="juicity.uuid" required placeholder="UUID" expanded />
-          </b-field>
-          <b-field label="Password" label-position="on-border">
-            <b-input ref="juicity_password" v-model="juicity.password" required
-              :placeholder="$t('configureServer.password')" expanded />
-          </b-field>
-          <b-field label="Congestion Control" label-position="on-border">
-            <b-select ref="juicity_cc" v-model="juicity.cc" expanded required>
-              <option value="bbr">bbr</option>
-            </b-select>
-          </b-field>
-          <b-field label="SNI" label-position="on-border">
-            <b-input v-model="juicity.sni" placeholder="SNI" expanded />
-          </b-field>
-          <b-field label="Pinned Cert Chain Sha256" label-position="on-border">
-            <b-input v-model="juicity.pinnedCertchainSha256" :placeholder="$t('configureServer.pinnedCertchainSha256')"
-              expanded />
-          </b-field>
-        </b-tab-item>
+          <b-tab-item label="Juicity">
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="juicity_name"
+                v-model="juicity.name"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Host" label-position="on-border">
+              <b-input
+                ref="juicity_server"
+                v-model="juicity.server"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="juicity_port"
+                v-model="juicity.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="UUID" label-position="on-border">
+              <b-input
+                ref="juicity_uuid"
+                v-model="juicity.uuid"
+                required
+                placeholder="UUID"
+                expanded
+              />
+            </b-field>
+            <b-field label="Password" label-position="on-border">
+              <b-input
+                ref="juicity_password"
+                v-model="juicity.password"
+                required
+                :placeholder="$t('configureServer.password')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Congestion Control" label-position="on-border">
+              <b-select ref="juicity_cc" v-model="juicity.cc" expanded required>
+                <option value="bbr">bbr</option>
+              </b-select>
+            </b-field>
+            <b-field label="SNI" label-position="on-border">
+              <b-input v-model="juicity.sni" placeholder="SNI" expanded />
+            </b-field>
+            <b-field
+              label="Pinned Cert Chain Sha256"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="juicity.pinnedCertchainSha256"
+                :placeholder="$t('configureServer.pinnedCertchainSha256')"
+                expanded
+              />
+            </b-field>
+          </b-tab-item>
 
-        <b-tab-item label="Tuic">
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="tuic_name" v-model="tuic.name" :placeholder="$t('configureServer.servername')" expanded />
-          </b-field>
-          <b-field label="Host" label-position="on-border">
-            <b-input ref="tuic_server" v-model="tuic.server" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="tuic_port" v-model="tuic.port" required :placeholder="$t('configureServer.port')"
-              type="number" expanded />
-          </b-field>
-          <b-field label="UUID" label-position="on-border">
-            <b-input ref="tuic_uuid" v-model="tuic.uuid" required placeholder="UUID" expanded />
-          </b-field>
-          <b-field label="Password" label-position="on-border">
-            <b-input ref="tuic_password" v-model="tuic.password" required :placeholder="$t('configureServer.password')"
-              expanded />
-          </b-field>
-          <b-field label="Congestion Control" label-position="on-border">
-            <b-select ref="tuic_cc" v-model="tuic.cc" expanded required>
-              <option value="bbr">bbr</option>
-            </b-select>
-          </b-field>
-          <b-field label="Pinned Cert SHA256" label-position="on-border">
-            <b-input v-model="tuic.pinnedPeerCertSha256" :placeholder="$t('pinnedPeerCertSha256')" expanded />
-          </b-field>
-          <b-field label="Verify Peer Cert By Name" label-position="on-border">
-            <b-input v-model="tuic.verifyPeerCertByName" :placeholder="$t('verifyPeerCertByName')" expanded />
-          </b-field>
-          <b-field label-position="on-border">
-            <template slot="label"> DisableSni </template>
-            <b-select ref="tuic_disable_sni" v-model="tuic.disableSni" expanded required>
-              <option :value="false">{{ $t("operations.no") }}</option>
-              <option :value="true">
-                {{ $t("operations.yes") }}
-              </option>
-            </b-select>
-          </b-field>
-          <b-field v-if="tuic.disableSni === false" label="SNI" label-position="on-border">
-            <b-input v-model="tuic.sni" placeholder="SNI" expanded />
-          </b-field>
-          <b-field label="ALPN" label-position="on-border">
-            <b-input v-model="tuic.alpn" placeholder="h3" expanded />
-          </b-field>
-          <b-field label-position="on-border">
-            <template slot="label"> UDP relay mode </template>
-            <b-select ref="tuic_udp_relay_mode" v-model="tuic.udpRelayMode" expanded required>
-              <option value="native">native</option>
-              <option value="quic">quic</option>
-            </b-select>
-          </b-field>
-        </b-tab-item>
+          <b-tab-item label="Tuic">
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="tuic_name"
+                v-model="tuic.name"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Host" label-position="on-border">
+              <b-input
+                ref="tuic_server"
+                v-model="tuic.server"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="tuic_port"
+                v-model="tuic.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="UUID" label-position="on-border">
+              <b-input
+                ref="tuic_uuid"
+                v-model="tuic.uuid"
+                required
+                placeholder="UUID"
+                expanded
+              />
+            </b-field>
+            <b-field label="Password" label-position="on-border">
+              <b-input
+                ref="tuic_password"
+                v-model="tuic.password"
+                required
+                :placeholder="$t('configureServer.password')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Congestion Control" label-position="on-border">
+              <b-select ref="tuic_cc" v-model="tuic.cc" expanded required>
+                <option value="bbr">bbr</option>
+              </b-select>
+            </b-field>
+            <b-field label="Pinned Cert SHA256" label-position="on-border">
+              <b-input
+                v-model="tuic.pinnedPeerCertSha256"
+                :placeholder="$t('pinnedPeerCertSha256')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              label="Verify Peer Cert By Name"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="tuic.verifyPeerCertByName"
+                :placeholder="$t('verifyPeerCertByName')"
+                expanded
+              />
+            </b-field>
+            <b-field label-position="on-border">
+              <template slot="label"> DisableSni </template>
+              <b-select
+                ref="tuic_disable_sni"
+                v-model="tuic.disableSni"
+                expanded
+                required
+              >
+                <option :value="false">{{ $t("operations.no") }}</option>
+                <option :value="true">
+                  {{ $t("operations.yes") }}
+                </option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-if="tuic.disableSni === false"
+              label="SNI"
+              label-position="on-border"
+            >
+              <b-input v-model="tuic.sni" placeholder="SNI" expanded />
+            </b-field>
+            <b-field label="ALPN" label-position="on-border">
+              <b-input v-model="tuic.alpn" placeholder="h3" expanded />
+            </b-field>
+            <b-field label-position="on-border">
+              <template slot="label"> UDP relay mode </template>
+              <b-select
+                ref="tuic_udp_relay_mode"
+                v-model="tuic.udpRelayMode"
+                expanded
+                required
+              >
+                <option value="native">native</option>
+                <option value="quic">quic</option>
+              </b-select>
+            </b-field>
+          </b-tab-item>
 
-        <b-tab-item label="Hysteria2">
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="hysteria2_name" v-model="hysteria2.name" :placeholder="$t('configureServer.servername')"
-              expanded />
-          </b-field>
-          <b-field label="Host" label-position="on-border">
-            <b-input ref="hysteria2_server" v-model="hysteria2.server" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="hysteria2_port" v-model="hysteria2.port" required :placeholder="$t('configureServer.port')"
-              type="number" expanded />
-          </b-field>
-          <b-field label="Password" label-position="on-border">
-            <b-input ref="hysteria2_password" v-model="hysteria2.password" required
-              :placeholder="$t('configureServer.password')" expanded />
-          </b-field>
-          <b-field label="Pinned Cert SHA256" label-position="on-border">
-            <b-input v-model="hysteria2.pinnedPeerCertSha256" :placeholder="$t('pinnedPeerCertSha256')" expanded />
-          </b-field>
-          <b-field label="Verify Peer Cert By Name" label-position="on-border">
-            <b-input v-model="hysteria2.verifyPeerCertByName" :placeholder="$t('verifyPeerCertByName')" expanded />
-          </b-field>
-          <b-field label="SNI" label-position="on-border">
-            <b-input v-model="hysteria2.sni" placeholder="SNI" expanded />
-          </b-field>
-          <b-field label="Obfs" label-position="on-border">
-            <b-select v-model="hysteria2.obfs" expanded required>
-              <option value="none">none</option>
-              <option value="salamander">salamander</option>
-            </b-select>
-          </b-field>
-          <b-field v-if="hysteria2.obfs !== 'none'" label="Obfs Password" label-position="on-border">
-            <b-input v-model="hysteria2.obfsPassword" placeholder="Obfs Password" expanded />
-          </b-field>
-        </b-tab-item>
+          <b-tab-item label="Hysteria2">
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="hysteria2_name"
+                v-model="hysteria2.name"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Host" label-position="on-border">
+              <b-input
+                ref="hysteria2_server"
+                v-model="hysteria2.server"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="hysteria2_port"
+                v-model="hysteria2.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="Password" label-position="on-border">
+              <b-input
+                ref="hysteria2_password"
+                v-model="hysteria2.password"
+                required
+                :placeholder="$t('configureServer.password')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Pinned Cert SHA256" label-position="on-border">
+              <b-input
+                v-model="hysteria2.pinnedPeerCertSha256"
+                :placeholder="$t('pinnedPeerCertSha256')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              label="Verify Peer Cert By Name"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="hysteria2.verifyPeerCertByName"
+                :placeholder="$t('verifyPeerCertByName')"
+                expanded
+              />
+            </b-field>
+            <b-field label="SNI" label-position="on-border">
+              <b-input v-model="hysteria2.sni" placeholder="SNI" expanded />
+            </b-field>
+            <b-field label="Obfs" label-position="on-border">
+              <b-select v-model="hysteria2.obfs" expanded required>
+                <option value="none">none</option>
+                <option value="salamander">salamander</option>
+              </b-select>
+            </b-field>
+            <b-field
+              v-if="hysteria2.obfs !== 'none'"
+              label="Obfs Password"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="hysteria2.obfsPassword"
+                placeholder="Obfs Password"
+                expanded
+              />
+            </b-field>
+          </b-tab-item>
 
-        <b-tab-item label="HTTP">
-          <b-field label="Protocol" label-position="on-border">
-            <b-select v-model="http.protocol" expanded>
-              <option value="http">HTTP</option>
-              <option value="https">HTTPS</option>
-            </b-select>
-          </b-field>
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="http_name" v-model="http.name" :placeholder="$t('configureServer.servername')" expanded />
-          </b-field>
-          <b-field label="Host" label-position="on-border">
-            <b-input ref="http_host" v-model="http.host" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="http_port" v-model="http.port" required :placeholder="$t('configureServer.port')"
-              type="number" expanded />
-          </b-field>
-          <b-field label="Username" label-position="on-border">
-            <b-input ref="http_username" v-model="http.username" :placeholder="$t('configureServer.username')"
-              expanded />
-          </b-field>
-          <b-field label="Password" label-position="on-border">
-            <b-input ref="http_password" v-model="http.password" :placeholder="$t('configureServer.password')"
-              expanded />
-          </b-field>
-        </b-tab-item>
+          <b-tab-item label="HTTP">
+            <b-field label="Protocol" label-position="on-border">
+              <b-select v-model="http.protocol" expanded>
+                <option value="http">HTTP</option>
+                <option value="https">HTTPS</option>
+              </b-select>
+            </b-field>
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="http_name"
+                v-model="http.name"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Host" label-position="on-border">
+              <b-input
+                ref="http_host"
+                v-model="http.host"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="http_port"
+                v-model="http.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="Username" label-position="on-border">
+              <b-input
+                ref="http_username"
+                v-model="http.username"
+                :placeholder="$t('configureServer.username')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Password" label-position="on-border">
+              <b-input
+                ref="http_password"
+                v-model="http.password"
+                :placeholder="$t('configureServer.password')"
+                expanded
+              />
+            </b-field>
+          </b-tab-item>
 
-        <b-tab-item label="SOCKS5">
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="socks5_name" v-model="socks5.name" :placeholder="$t('configureServer.servername')" expanded />
-          </b-field>
-          <b-field label="Host" label-position="on-border">
-            <b-input ref="socks5_host" v-model="socks5.host" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="socks5_port" v-model="socks5.port" required :placeholder="$t('configureServer.port')"
-              type="number" expanded />
-          </b-field>
-          <b-field label="Username" label-position="on-border">
-            <b-input ref="socks5_username" v-model="socks5.username" :placeholder="$t('configureServer.username')"
-              expanded />
-          </b-field>
-          <b-field label="Password" label-position="on-border">
-            <b-input ref="socks5_password" v-model="socks5.password" :placeholder="$t('configureServer.password')"
-              expanded />
-          </b-field>
-        </b-tab-item>
+          <b-tab-item label="SOCKS5">
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="socks5_name"
+                v-model="socks5.name"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Host" label-position="on-border">
+              <b-input
+                ref="socks5_host"
+                v-model="socks5.host"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="socks5_port"
+                v-model="socks5.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="Username" label-position="on-border">
+              <b-input
+                ref="socks5_username"
+                v-model="socks5.username"
+                :placeholder="$t('configureServer.username')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Password" label-position="on-border">
+              <b-input
+                ref="socks5_password"
+                v-model="socks5.password"
+                :placeholder="$t('configureServer.password')"
+                expanded
+              />
+            </b-field>
+          </b-tab-item>
 
-        <b-tab-item label="AnyTLS">
-          <b-field label="Name" label-position="on-border">
-            <b-input ref="anytls_name" v-model="anytls.name" :placeholder="$t('configureServer.servername')" expanded />
-          </b-field>
-          <b-field label="Host" label-position="on-border">
-            <b-input ref="anytls_host" v-model="anytls.host" required placeholder="IP / HOST" expanded />
-          </b-field>
-          <b-field label="Port" label-position="on-border">
-            <b-input ref="anytls_port" v-model="anytls.port" required :placeholder="$t('configureServer.port')" type="number" expanded />
-          </b-field>
-          <b-field label="Auth" label-position="on-border">
-            <b-input ref="anytls_auth" v-model="anytls.auth" required placeholder="Authentication Key" expanded />
-          </b-field>
-          <b-field label="SNI(Peer)" label-position="on-border">
-            <b-input ref="anytls_sni" v-model="anytls.sni" placeholder="SNI / Peer (Optional)" expanded />
-          </b-field>
-          <b-field label="Pinned Cert SHA256" label-position="on-border">
-            <b-input v-model="anytls.pinnedPeerCertSha256" :placeholder="$t('pinnedPeerCertSha256')" expanded />
-          </b-field>
-          <b-field label="Verify Peer Cert By Name" label-position="on-border">
-            <b-input v-model="anytls.verifyPeerCertByName" :placeholder="$t('verifyPeerCertByName')" expanded />
-          </b-field>
-        </b-tab-item>
-        <b-tab-item label="Mieru / ShadowTLS">
-          <b-field :label="$t('configureServer.nodeLink')" label-position="on-border">
-            <b-input ref="link_url" v-model="nodeLink" type="text" required
-              pattern="(mieru|shadowtls)://.+" placeholder="mieru://… / shadowtls://…" expanded />
-          </b-field>
-        </b-tab-item>
-      </b-tabs>
+          <b-tab-item label="AnyTLS">
+            <b-field label="Name" label-position="on-border">
+              <b-input
+                ref="anytls_name"
+                v-model="anytls.name"
+                :placeholder="$t('configureServer.servername')"
+                expanded
+              />
+            </b-field>
+            <b-field label="Host" label-position="on-border">
+              <b-input
+                ref="anytls_host"
+                v-model="anytls.host"
+                required
+                placeholder="IP / HOST"
+                expanded
+              />
+            </b-field>
+            <b-field label="Port" label-position="on-border">
+              <b-input
+                ref="anytls_port"
+                v-model="anytls.port"
+                required
+                :placeholder="$t('configureServer.port')"
+                type="number"
+                expanded
+              />
+            </b-field>
+            <b-field label="Auth" label-position="on-border">
+              <b-input
+                ref="anytls_auth"
+                v-model="anytls.auth"
+                required
+                placeholder="Authentication Key"
+                expanded
+              />
+            </b-field>
+            <b-field label="SNI(Peer)" label-position="on-border">
+              <b-input
+                ref="anytls_sni"
+                v-model="anytls.sni"
+                placeholder="SNI / Peer (Optional)"
+                expanded
+              />
+            </b-field>
+            <b-field label="Pinned Cert SHA256" label-position="on-border">
+              <b-input
+                v-model="anytls.pinnedPeerCertSha256"
+                :placeholder="$t('pinnedPeerCertSha256')"
+                expanded
+              />
+            </b-field>
+            <b-field
+              label="Verify Peer Cert By Name"
+              label-position="on-border"
+            >
+              <b-input
+                v-model="anytls.verifyPeerCertByName"
+                :placeholder="$t('verifyPeerCertByName')"
+                expanded
+              />
+            </b-field>
+          </b-tab-item>
+          <b-tab-item label="Mieru / ShadowTLS">
+            <b-field
+              :label="$t('configureServer.nodeLink')"
+              label-position="on-border"
+            >
+              <b-input
+                ref="link_url"
+                v-model="nodeLink"
+                type="text"
+                required
+                pattern="(mieru|shadowtls)://.+"
+                placeholder="mieru://… / shadowtls://…"
+                expanded
+              />
+            </b-field>
+          </b-tab-item>
+        </b-tabs>
       </fieldset>
-      <b-message v-if="inspection" :type="inspection.severity === 'warning' ? 'is-warning' : 'is-info'"
-        size="is-small" :closable="false" role="status">
-        {{ $t('checks.' + inspection.code) }}
+      <b-message
+        v-if="inspection"
+        :type="inspection.severity === 'warning' ? 'is-warning' : 'is-info'"
+        size="is-small"
+        :closable="false"
+        role="status"
+      >
+        {{ $t("checks." + inspection.code) }}
       </b-message>
     </section>
     <footer class="modal-card-foot flex-end">
-      <button v-if="readonly" class="button" type="button" @click="$parent.close()">
+      <button
+        v-if="readonly"
+        class="button"
+        type="button"
+        @click="$parent.close()"
+      >
         {{ $t("operations.close") }}
       </button>
       <template v-else>
         <button class="button" type="button" @click="$parent.close()">
           {{ $t("operations.cancel") }}
         </button>
-        <b-button :loading="checking" :disabled="submitting || (which && !loaded)" @click="handleClickSubmit(true)">
+        <b-button
+          :loading="checking"
+          :disabled="submitting || (which && !loaded)"
+          @click="handleClickSubmit(true)"
+        >
           {{ $t("checks.title") }}
         </b-button>
         <button
@@ -981,21 +2433,56 @@ import { Base64 } from "js-base64";
 
 // The editor writes one canonical spelling for each of these query aliases.
 const queryAliases = {
-  anytls: ["peer", "pinned_peer_cert_sha256", "verify_peer_cert_by_name", "insecure", "allowInsecure"],
-  hysteria2: ["pinSha256", "pin_sha256", "pinned_peer_cert_sha256", "pinnedPeerCertSha256", "verifyPeerCertByName", "ports", "hop-ports", "hop-interval", "hop_interval"],
+  anytls: [
+    "peer",
+    "pinned_peer_cert_sha256",
+    "verify_peer_cert_by_name",
+    "insecure",
+    "allowInsecure",
+  ],
+  hysteria2: [
+    "pinSha256",
+    "pin_sha256",
+    "pinned_peer_cert_sha256",
+    "pinnedPeerCertSha256",
+    "verifyPeerCertByName",
+    "ports",
+    "hop-ports",
+    "hop-interval",
+    "hop_interval",
+  ],
   juicity: ["pinnedCertchainSha256", "allowInsecure", "congestionControl"],
   trojan: ["peer"],
-  tuic: ["pinned_peer_cert_sha256", "verify_peer_cert_by_name", "insecure", "allowInsecure"],
-  wireguard: ["publickey", "presharedkey", "privateKey", "localAddress", "persistentKeepalive"],
+  tuic: [
+    "pinned_peer_cert_sha256",
+    "verify_peer_cert_by_name",
+    "insecure",
+    "allowInsecure",
+  ],
+  wireguard: [
+    "publickey",
+    "presharedkey",
+    "privateKey",
+    "localAddress",
+    "persistentKeepalive",
+  ],
 };
 
 function transportName(value) {
-  const aliases = { websocket: "ws", mkcp: "kcp", raw: "tcp", splithttp: "xhttp", http: "h2" };
-  return Object.prototype.hasOwnProperty.call(aliases, value) ? aliases[value] : value || "tcp";
+  const aliases = {
+    websocket: "ws",
+    mkcp: "kcp",
+    raw: "tcp",
+    splithttp: "xhttp",
+    http: "h2",
+  };
+  return Object.prototype.hasOwnProperty.call(aliases, value)
+    ? aliases[value]
+    : value || "tcp";
 }
 
 function queryFlag(...values) {
-  return values.some(value => /^(1|true)$/i.test(value));
+  return values.some((value) => /^(1|true)$/i.test(value));
 }
 
 export default {
@@ -1214,6 +2701,16 @@ export default {
     checking: false,
     inspection: null,
   }),
+  watch: {
+    tabChoice(val) {
+      this.inspection = null;
+      if (val === 0) this.v2ray.protocol = "vmess";
+      if (val === 1) this.v2ray.protocol = "vless";
+    },
+    which() {
+      this.submitting = false;
+    },
+  },
   mounted() {
     this.submitting = false;
     if (this.which !== null) {
@@ -1224,92 +2721,88 @@ export default {
           touch: this.which,
           revision: this.which.checkRevision,
         },
-      }).then((res) => {
-        if (res.data.message === "preview_changed") return this.$emit("stale");
-        if (res.data.code !== "SUCCESS") this.loadFailed = true;
-        handleResponse(res, this, () => {
-          const lower = (res.data.data.sharingAddress || "").toLowerCase();
-          if (lower.startsWith("vmess://")) {
-            this.v2ray = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 0;
-          } else if (lower.startsWith("vless://")) {
-            this.v2ray = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 1;
-          } else if (lower.startsWith("wireguard://")) {
-            this.wireguard = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 2;
-          } else if (lower.startsWith("ss://")) {
-            this.ss = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 3;
-          } else if (lower.startsWith("ssr://")) {
-            this.ssr = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 4;
-          } else if (
-            lower.startsWith("trojan://") ||
-            lower.startsWith("trojan-go://")
-          ) {
-            this.trojan = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 5;
-          } else if (lower.startsWith("juicity://")) {
-            this.juicity = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 6;
-          } else if (lower.startsWith("tuic://")) {
-            this.tuic = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 7;
-          } else if (
-            lower.startsWith("hysteria2://") ||
-            lower.startsWith("hy2://")
-          ) {
-            this.hysteria2 = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 8;
-          } else if (
-            lower.startsWith("http://") ||
-            lower.startsWith("https://") ||
-            lower.startsWith("http-proxy://") ||
-            lower.startsWith("https-proxy://")
-          ) {
-            this.http = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 9;
-          } else if (lower.startsWith("socks5://")) {
-            this.socks5 = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 10;
-          } else if (lower.startsWith("anytls://")) {
-            this.anytls = this.resolveURL(res.data.data.sharingAddress);
-            this.tabChoice = 11;
-          } else if (/^(mieru|shadowtls):\/\//.test(lower)) {
-            this.nodeLink = res.data.data.sharingAddress;
-            this.tabChoice = 12;
-          } else {
-            this.loadFailed = true;
-            this.$buefy.toast.open({ message: this.$t("configureServer.unsupportedLink"), type: "is-warning" });
-            return;
-          }
-          this.loaded = true;
-          this.$nextTick(() => {
-            if (this.readonly && this.$refs.section) {
-              this.$refs.section
-                .querySelectorAll("input, textarea")
-                .forEach((x) => {
-                  x.readOnly = true;
-                });
+      })
+        .then((res) => {
+          if (res.data.message === "preview_changed")
+            return this.$emit("stale");
+          if (res.data.code !== "SUCCESS") this.loadFailed = true;
+          handleResponse(res, this, () => {
+            const lower = (res.data.data.sharingAddress || "").toLowerCase();
+            if (lower.startsWith("vmess://")) {
+              this.v2ray = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 0;
+            } else if (lower.startsWith("vless://")) {
+              this.v2ray = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 1;
+            } else if (lower.startsWith("wireguard://")) {
+              this.wireguard = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 2;
+            } else if (lower.startsWith("ss://")) {
+              this.ss = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 3;
+            } else if (lower.startsWith("ssr://")) {
+              this.ssr = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 4;
+            } else if (
+              lower.startsWith("trojan://") ||
+              lower.startsWith("trojan-go://")
+            ) {
+              this.trojan = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 5;
+            } else if (lower.startsWith("juicity://")) {
+              this.juicity = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 6;
+            } else if (lower.startsWith("tuic://")) {
+              this.tuic = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 7;
+            } else if (
+              lower.startsWith("hysteria2://") ||
+              lower.startsWith("hy2://")
+            ) {
+              this.hysteria2 = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 8;
+            } else if (
+              lower.startsWith("http://") ||
+              lower.startsWith("https://") ||
+              lower.startsWith("http-proxy://") ||
+              lower.startsWith("https-proxy://")
+            ) {
+              this.http = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 9;
+            } else if (lower.startsWith("socks5://")) {
+              this.socks5 = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 10;
+            } else if (lower.startsWith("anytls://")) {
+              this.anytls = this.resolveURL(res.data.data.sharingAddress);
+              this.tabChoice = 11;
+            } else if (/^(mieru|shadowtls):\/\//.test(lower)) {
+              this.nodeLink = res.data.data.sharingAddress;
+              this.tabChoice = 12;
+            } else {
+              this.loadFailed = true;
+              this.$buefy.toast.open({
+                message: this.$t("configureServer.unsupportedLink"),
+                type: "is-warning",
+              });
+              return;
             }
+            this.loaded = true;
+            this.$nextTick(() => {
+              if (this.readonly && this.$refs.section) {
+                this.$refs.section
+                  .querySelectorAll("input, textarea")
+                  .forEach((x) => {
+                    x.readOnly = true;
+                  });
+              }
+            });
           });
+        })
+        .catch(() => {
+          // The request interceptor also reports transport failures.
+          this.loadFailed = true;
         });
-      }).catch(() => {
-        // The request interceptor also reports transport failures.
-        this.loadFailed = true;
-      });
     }
-  },
-  watch: {
-    tabChoice(val) {
-      this.inspection = null;
-      if (val === 0) this.v2ray.protocol = "vmess";
-      if (val === 1) this.v2ray.protocol = "vless";
-    },
-    which() {
-      this.submitting = false;
-    },
   },
   methods: {
     safeDecode(val) {
@@ -1330,14 +2823,21 @@ export default {
     },
     resolveURL(url) {
       const model = this.decodeFormURL(url);
-      if (!model || model.protocol === "vmess" || model.protocol === "ssr") return model;
+      if (!model || model.protocol === "vmess" || model.protocol === "ssr")
+        return model;
       const original = new URL(url);
       if (!original.search) return model;
       const modeled = new URL(this.encodeFormURL(model)).searchParams;
       const aliases = queryAliases[model.protocol] || [];
-      const additional = Array.from(original.searchParams).filter(([key]) =>
-        !modeled.has(key) && !aliases.includes(key) &&
-        !(model.protocol === "vless" && model.net === "xhttp" && key === "mode")
+      const additional = Array.from(original.searchParams).filter(
+        ([key]) =>
+          !modeled.has(key) &&
+          !aliases.includes(key) &&
+          !(
+            model.protocol === "vless" &&
+            model.net === "xhttp" &&
+            key === "mode"
+          )
       );
       if (additional.length) model.additionalQuery = additional;
       return model;
@@ -1368,7 +2868,9 @@ export default {
         if (typeof obj.xhttpHeaders === "string") {
           try {
             const hdrsObj = JSON.parse(obj.xhttpHeaders);
-            obj.xhttpHeaders = Object.entries(hdrsObj || {}).map(([key, value]) => ({ key, value }));
+            obj.xhttpHeaders = Object.entries(hdrsObj || {}).map(
+              ([key, value]) => ({ key, value })
+            );
           } catch (_) {
             obj.xhttpHeaders = [];
           }
@@ -1376,8 +2878,12 @@ export default {
         if (!Array.isArray(obj.xhttpHeaders)) obj.xhttpHeaders = [];
         // multiMode/permitWithoutStream arrive as strings; restore the booleans
         // used by the GUI model.
-        if (typeof obj.multiMode === "string") obj.multiMode = obj.multiMode === "true" || obj.multiMode === "1";
-        if (typeof obj.permitWithoutStream === "string") obj.permitWithoutStream = obj.permitWithoutStream === "true" || obj.permitWithoutStream === "1";
+        if (typeof obj.multiMode === "string")
+          obj.multiMode = obj.multiMode === "true" || obj.multiMode === "1";
+        if (typeof obj.permitWithoutStream === "string")
+          obj.permitWithoutStream =
+            obj.permitWithoutStream === "true" ||
+            obj.permitWithoutStream === "1";
         return obj;
       } else if (lower.startsWith("vless://")) {
         let u = parseURL(url);
@@ -1394,7 +2900,8 @@ export default {
           path: u.params.path || u.params.serviceName || "",
           alpn: u.params.alpn || "",
           sni: u.params.sni || "",
-          tls: u.params.security === "xtls" ? "tls" : u.params.security || "none",
+          tls:
+            u.params.security === "xtls" ? "tls" : u.params.security || "none",
           quicSecurity: u.params.quicSecurity || "none",
           fp: u.params.fp || "",
           pbk: u.params.pbk || "",
@@ -1403,7 +2910,10 @@ export default {
           pinnedPeerCertSha256: u.params.pinnedPeerCertSha256 || "",
           verifyPeerCertByName: u.params.verifyPeerCertByName || "",
           key: u.params.key,
-          xhttpMode: u.params.xhttpMode || (network === "xhttp" && u.params.mode) || "auto",
+          xhttpMode:
+            u.params.xhttpMode ||
+            (network === "xhttp" && u.params.mode) ||
+            "auto",
           noGRPCHeader: u.params.noGRPCHeader === "true",
           noSSEHeader: u.params.noSSEHeader === "true",
           uplinkHTTPMethod: u.params.uplinkHTTPMethod || "",
@@ -1432,15 +2942,23 @@ export default {
               const raw = u.params.xhttpHeaders;
               if (!raw) return [];
               const obj = JSON.parse(raw);
-              return Object.entries(obj).map(([key, value]) => ({ key, value }));
-            } catch (_) { return []; }
+              return Object.entries(obj).map(([key, value]) => ({
+                key,
+                value,
+              }));
+            } catch (_) {
+              return [];
+            }
           })(),
           maxEarlyData: u.params.maxEarlyData || "",
           earlyDataHeaderName: u.params.earlyDataHeaderName || "",
-          multiMode: u.params.multiMode === "true" || u.params.multiMode === "1",
+          multiMode:
+            u.params.multiMode === "true" || u.params.multiMode === "1",
           idleTimeout: u.params.idleTimeout || "",
           healthCheckTimeout: u.params.healthCheckTimeout || "",
-          permitWithoutStream: u.params.permitWithoutStream === "true" || u.params.permitWithoutStream === "1",
+          permitWithoutStream:
+            u.params.permitWithoutStream === "true" ||
+            u.params.permitWithoutStream === "1",
           initialWindowsSize: u.params.initialWindowsSize || "",
           protocol: "vless",
         };
@@ -1559,7 +3077,9 @@ export default {
         let u = parseURL(url);
         const netType = transportName(u.params.type);
         const o = {
-          password: this.safeDecode(u.username) + (u.password ? ":" + this.safeDecode(u.password) : ""),
+          password:
+            this.safeDecode(u.username) +
+            (u.password ? ":" + this.safeDecode(u.password) : ""),
           server: u.host,
           port: u.port,
           name: this.safeDecode(u.hash),
@@ -1603,10 +3123,16 @@ export default {
           server: u.host,
           port: u.port,
           sni: u.params.sni || "",
-          pinnedCertchainSha256: u.params.pinned_certchain_sha256 || u.params.pinnedCertchainSha256 || "",
-          allowInsecure:
-            queryFlag(u.params.allow_insecure, u.params.allowInsecure),
-          cc: u.params.congestion_control || u.params.congestionControl || "bbr",
+          pinnedCertchainSha256:
+            u.params.pinned_certchain_sha256 ||
+            u.params.pinnedCertchainSha256 ||
+            "",
+          allowInsecure: queryFlag(
+            u.params.allow_insecure,
+            u.params.allowInsecure
+          ),
+          cc:
+            u.params.congestion_control || u.params.congestionControl || "bbr",
           protocol: "juicity",
         };
       } else if (lower.startsWith("tuic://")) {
@@ -1616,7 +3142,10 @@ export default {
         return {
           name: this.safeDecode(u.hash),
           uuid: separator < 0 ? user : user.slice(0, separator),
-          password: separator < 0 ? this.safeDecode(u.password) : user.slice(separator + 1),
+          password:
+            separator < 0
+              ? this.safeDecode(u.password)
+              : user.slice(separator + 1),
           server: u.host,
           port: u.port,
           sni: u.params.sni || "",
@@ -1630,9 +3159,14 @@ export default {
             "",
           disableSni:
             u.params.disable_sni === "true" || u.params.disable_sni === "1",
-          allowInsecure:
-            queryFlag(u.params.allow_insecure, u.params.insecure, u.params.allowInsecure),
-          alpn: Array.isArray(u.params.alpn) ? u.params.alpn.join(",") : u.params.alpn || "h3",
+          allowInsecure: queryFlag(
+            u.params.allow_insecure,
+            u.params.insecure,
+            u.params.allowInsecure
+          ),
+          alpn: Array.isArray(u.params.alpn)
+            ? u.params.alpn.join(",")
+            : u.params.alpn || "h3",
           cc: u.params.congestion_control || "bbr",
           udpRelayMode: u.params.udp_relay_mode || "native",
           protocol: "tuic",
@@ -1664,7 +3198,8 @@ export default {
             "",
           obfs: u.params.obfs || "none",
           obfsPassword: u.params["obfs-password"] || "",
-          mport: u.params.mport || u.params.ports || u.params["hop-ports"] || "",
+          mport:
+            u.params.mport || u.params.ports || u.params["hop-ports"] || "",
           hopInterval:
             u.params.hopInterval ||
             u.params["hop-interval"] ||
@@ -1701,7 +3236,9 @@ export default {
         };
       } else if (lower.startsWith("anytls://")) {
         let u = parseURL(url);
-        const auth = this.safeDecode(u.username) + (u.password ? ":" + this.safeDecode(u.password) : "");
+        const auth =
+          this.safeDecode(u.username) +
+          (u.password ? ":" + this.safeDecode(u.password) : "");
         let sni = u.params.sni || u.params.peer || "";
         return {
           name: this.safeDecode(u.hash),
@@ -1717,8 +3254,11 @@ export default {
             u.params.verifyPeerCertByName ||
             u.params.verify_peer_cert_by_name ||
             "",
-          allowInsecure:
-            queryFlag(u.params.allow_insecure, u.params.insecure, u.params.allowInsecure),
+          allowInsecure: queryFlag(
+            u.params.allow_insecure,
+            u.params.insecure,
+            u.params.allowInsecure
+          ),
           minIdleSession: u.params.minIdleSession || "",
           protocol: "anytls",
         };
@@ -1747,7 +3287,8 @@ export default {
     },
     generateURL(srcObj) {
       const encoded = this.encodeFormURL(srcObj);
-      if (!srcObj.additionalQuery?.length || srcObj.protocol === "vmess") return encoded;
+      if (!srcObj.additionalQuery?.length || srcObj.protocol === "vmess")
+        return encoded;
       const link = new URL(encoded);
       const modeled = new Set(link.searchParams.keys());
       for (const [key, value] of srcObj.additionalQuery) {
@@ -1814,31 +3355,55 @@ export default {
             query.xhttpMode = srcObj.xhttpMode;
             if (srcObj.noGRPCHeader) query.noGRPCHeader = "true";
             if (srcObj.noSSEHeader) query.noSSEHeader = "true";
-            if (srcObj.uplinkHTTPMethod) query.uplinkHTTPMethod = srcObj.uplinkHTTPMethod;
-            if (srcObj.scMaxEachPostBytesFrom) query.scMaxEachPostBytesFrom = srcObj.scMaxEachPostBytesFrom;
-            if (srcObj.scMaxEachPostBytesTo) query.scMaxEachPostBytesTo = srcObj.scMaxEachPostBytesTo;
-            if (srcObj.scMinPostsIntervalFrom) query.scMinPostsIntervalFrom = srcObj.scMinPostsIntervalFrom;
-            if (srcObj.scMinPostsIntervalTo) query.scMinPostsIntervalTo = srcObj.scMinPostsIntervalTo;
-            if (srcObj.scMaxBufferedPosts) query.scMaxBufferedPosts = srcObj.scMaxBufferedPosts;
-            if (srcObj.scStreamUpServerFrom) query.scStreamUpServerFrom = srcObj.scStreamUpServerFrom;
-            if (srcObj.scStreamUpServerTo) query.scStreamUpServerTo = srcObj.scStreamUpServerTo;
-            if (srcObj.xPaddingBytesFrom) query.xPaddingBytesFrom = srcObj.xPaddingBytesFrom;
-            if (srcObj.xPaddingBytesTo) query.xPaddingBytesTo = srcObj.xPaddingBytesTo;
-            if (srcObj.xmuxMaxConcurFrom) query.xmuxMaxConcurFrom = srcObj.xmuxMaxConcurFrom;
-            if (srcObj.xmuxMaxConcurTo) query.xmuxMaxConcurTo = srcObj.xmuxMaxConcurTo;
-            if (srcObj.xmuxMaxConnFrom) query.xmuxMaxConnFrom = srcObj.xmuxMaxConnFrom;
-            if (srcObj.xmuxMaxConnTo) query.xmuxMaxConnTo = srcObj.xmuxMaxConnTo;
-            if (srcObj.xmuxCMaxReuseFrom) query.xmuxCMaxReuseFrom = srcObj.xmuxCMaxReuseFrom;
-            if (srcObj.xmuxCMaxReuseTo) query.xmuxCMaxReuseTo = srcObj.xmuxCMaxReuseTo;
-            if (srcObj.xmuxHMaxReqFrom) query.xmuxHMaxReqFrom = srcObj.xmuxHMaxReqFrom;
-            if (srcObj.xmuxHMaxReqTo) query.xmuxHMaxReqTo = srcObj.xmuxHMaxReqTo;
-            if (srcObj.xmuxHMaxReusableFrom) query.xmuxHMaxReusableFrom = srcObj.xmuxHMaxReusableFrom;
-            if (srcObj.xmuxHMaxReusableTo) query.xmuxHMaxReusableTo = srcObj.xmuxHMaxReusableTo;
-            if (srcObj.xmuxHKeepAlive) query.xmuxHKeepAlive = srcObj.xmuxHKeepAlive;
+            if (srcObj.uplinkHTTPMethod)
+              query.uplinkHTTPMethod = srcObj.uplinkHTTPMethod;
+            if (srcObj.scMaxEachPostBytesFrom)
+              query.scMaxEachPostBytesFrom = srcObj.scMaxEachPostBytesFrom;
+            if (srcObj.scMaxEachPostBytesTo)
+              query.scMaxEachPostBytesTo = srcObj.scMaxEachPostBytesTo;
+            if (srcObj.scMinPostsIntervalFrom)
+              query.scMinPostsIntervalFrom = srcObj.scMinPostsIntervalFrom;
+            if (srcObj.scMinPostsIntervalTo)
+              query.scMinPostsIntervalTo = srcObj.scMinPostsIntervalTo;
+            if (srcObj.scMaxBufferedPosts)
+              query.scMaxBufferedPosts = srcObj.scMaxBufferedPosts;
+            if (srcObj.scStreamUpServerFrom)
+              query.scStreamUpServerFrom = srcObj.scStreamUpServerFrom;
+            if (srcObj.scStreamUpServerTo)
+              query.scStreamUpServerTo = srcObj.scStreamUpServerTo;
+            if (srcObj.xPaddingBytesFrom)
+              query.xPaddingBytesFrom = srcObj.xPaddingBytesFrom;
+            if (srcObj.xPaddingBytesTo)
+              query.xPaddingBytesTo = srcObj.xPaddingBytesTo;
+            if (srcObj.xmuxMaxConcurFrom)
+              query.xmuxMaxConcurFrom = srcObj.xmuxMaxConcurFrom;
+            if (srcObj.xmuxMaxConcurTo)
+              query.xmuxMaxConcurTo = srcObj.xmuxMaxConcurTo;
+            if (srcObj.xmuxMaxConnFrom)
+              query.xmuxMaxConnFrom = srcObj.xmuxMaxConnFrom;
+            if (srcObj.xmuxMaxConnTo)
+              query.xmuxMaxConnTo = srcObj.xmuxMaxConnTo;
+            if (srcObj.xmuxCMaxReuseFrom)
+              query.xmuxCMaxReuseFrom = srcObj.xmuxCMaxReuseFrom;
+            if (srcObj.xmuxCMaxReuseTo)
+              query.xmuxCMaxReuseTo = srcObj.xmuxCMaxReuseTo;
+            if (srcObj.xmuxHMaxReqFrom)
+              query.xmuxHMaxReqFrom = srcObj.xmuxHMaxReqFrom;
+            if (srcObj.xmuxHMaxReqTo)
+              query.xmuxHMaxReqTo = srcObj.xmuxHMaxReqTo;
+            if (srcObj.xmuxHMaxReusableFrom)
+              query.xmuxHMaxReusableFrom = srcObj.xmuxHMaxReusableFrom;
+            if (srcObj.xmuxHMaxReusableTo)
+              query.xmuxHMaxReusableTo = srcObj.xmuxHMaxReusableTo;
+            if (srcObj.xmuxHKeepAlive)
+              query.xmuxHKeepAlive = srcObj.xmuxHKeepAlive;
             if (srcObj.xhttpHeaders && srcObj.xhttpHeaders.length > 0) {
               const hdrsObj = {};
-              srcObj.xhttpHeaders.forEach(h => { if (h.key) hdrsObj[h.key] = h.value; });
-              if (Object.keys(hdrsObj).length > 0) query.xhttpHeaders = JSON.stringify(hdrsObj);
+              srcObj.xhttpHeaders.forEach((h) => {
+                if (h.key) hdrsObj[h.key] = h.value;
+              });
+              if (Object.keys(hdrsObj).length > 0)
+                query.xhttpHeaders = JSON.stringify(hdrsObj);
             }
           }
           if (query.security == "reality") {
@@ -1870,15 +3435,20 @@ export default {
           // vmess payload can round-trip through the backend parser.
           if (Array.isArray(obj.xhttpHeaders)) {
             const hdrsObj = {};
-            obj.xhttpHeaders.forEach(h => {
+            obj.xhttpHeaders.forEach((h) => {
               if (h && h.key) hdrsObj[h.key] = h.value;
             });
-            obj.xhttpHeaders = Object.keys(hdrsObj).length > 0 ? JSON.stringify(hdrsObj) : "";
+            obj.xhttpHeaders =
+              Object.keys(hdrsObj).length > 0 ? JSON.stringify(hdrsObj) : "";
           }
           // multiMode/permitWithoutStream are stored as strings on the backend
           // but modeled as booleans in the GUI; serialize them as strings.
-          if (typeof obj.multiMode === "boolean") obj.multiMode = obj.multiMode ? "true" : "false";
-          if (typeof obj.permitWithoutStream === "boolean") obj.permitWithoutStream = obj.permitWithoutStream ? "true" : "false";
+          if (typeof obj.multiMode === "boolean")
+            obj.multiMode = obj.multiMode ? "true" : "false";
+          if (typeof obj.permitWithoutStream === "boolean")
+            obj.permitWithoutStream = obj.permitWithoutStream
+              ? "true"
+              : "false";
           switch (obj.net) {
             case "kcp":
             case "tcp":
@@ -1953,7 +3523,9 @@ export default {
             ssParams.push(`plugin=${encodeURIComponent(plugin.join(";"))}`);
           }
           if (srcObj.backend) {
-            ssParams.push(`v2raya-backend=${encodeURIComponent(srcObj.backend)}`);
+            ssParams.push(
+              `v2raya-backend=${encodeURIComponent(srcObj.backend)}`
+            );
           }
           if (ssParams.length) {
             tmp += `/?${ssParams.join("&")}`;
@@ -1968,7 +3540,9 @@ export default {
           return `ssr://${Base64.encodeURI(
             `${srcObj.server}:${srcObj.port}:${srcObj.proto}:${srcObj.method}:${
               srcObj.obfs
-            }:${Base64.encodeURI(srcObj.password || "")}/?remarks=${Base64.encodeURI(
+            }:${Base64.encodeURI(
+              srcObj.password || ""
+            )}/?remarks=${Base64.encodeURI(
               srcObj.name || ""
             )}&protoparam=${Base64.encodeURI(
               srcObj.protoParam || ""
@@ -1994,7 +3568,8 @@ export default {
           tmp = "trojan";
           if (srcObj.method !== "origin" || srcObj.obfs !== "none") {
             tmp = "trojan-go";
-            query.type = srcObj.obfs === "websocket" ? "ws" : srcObj.net || "original";
+            query.type =
+              srcObj.obfs === "websocket" ? "ws" : srcObj.net || "original";
             if (srcObj.method === "shadowsocks") {
               query.encryption = `ss;${srcObj.ssCipher};${srcObj.ssPassword}`;
             }
@@ -2324,16 +3899,21 @@ export default {
         const tab = this.tabChoice;
         this.checking = true;
         try {
-          const { data } = await this.$axios.post(apiRoot + "/nodeChecks", { link: coded });
+          const { data } = await this.$axios.post(apiRoot + "/nodeChecks", {
+            link: coded,
+          });
           if (tab !== this.tabChoice) return;
-          this.inspection = data.code === "SUCCESS" ? data.data.items[0] : { code: "failed" };
+          this.inspection =
+            data.code === "SUCCESS" ? data.data.items[0] : { code: "failed" };
           this.$nextTick(() => {
             const body = this.$el.querySelector(".modal-card-body");
             if (body) body.scrollTop = body.scrollHeight;
           });
         } catch {
           if (tab === this.tabChoice) this.inspection = { code: "failed" };
-        } finally { this.checking = false; }
+        } finally {
+          this.checking = false;
+        }
         return;
       }
       this.submitting = true;

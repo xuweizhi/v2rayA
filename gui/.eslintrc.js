@@ -19,5 +19,4 @@ module.exports = {
   globals: {
     apiRoot: true,
   },
-
 };

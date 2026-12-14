@@ -16,13 +16,19 @@
       <p v-if="qrFailed" class="help">{{ $t("operations.qrTooLong") }}</p>
       <div class="sharing-desc">{{ shortDesc }}</div>
       <div class="sharing-link-row">
-        <code class="sharing-link-text" :title="sharingAddress">{{ sharingAddress }}</code>
+        <code class="sharing-link-text" :title="sharingAddress">{{
+          sharingAddress
+        }}</code>
         <button
           type="button"
           class="button is-primary is-small sharingAddressTag"
           :data-clipboard-text="sharingAddress"
         >
-          <i class="mdi mdi-content-copy" style="margin-right: 4px" aria-hidden="true"></i>
+          <i
+            class="mdi mdi-content-copy"
+            style="margin-right: 4px"
+            aria-hidden="true"
+          ></i>
           {{ $t("operations.copyLink") }}
         </button>
       </div>

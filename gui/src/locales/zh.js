@@ -85,7 +85,8 @@ export default {
     previewResult: "当前 {total} 个节点中保留 {matched} 个；刷新订阅后应用。",
     preferNodeDNS: "使用本订阅专属 DNS 解析节点地址",
     nodeDNS: "自定义节点 DNS",
-    nodeDNSHelp: "每行一个。留空使用订阅提供的 DNS，按顺序失败切换；仅影响本订阅的节点域名。 TinyTun 模式暂不支持；启用前请切换为 redirect/tproxy。",
+    nodeDNSHelp:
+      "每行一个。留空使用订阅提供的 DNS，按顺序失败切换；仅影响本订阅的节点域名。 TinyTun 模式暂不支持；启用前请切换为 redirect/tproxy。",
     providerDNS: "订阅提供的 DNS",
     announcement: "服务商公告",
     host: "域名",
@@ -143,7 +144,8 @@ export default {
     size: "大小",
     time: "时间",
     restore: "恢复",
-    restoreConfirm: "将用此备份替换数据库并重启服务，当前数据库会保留为安全副本。是否继续？",
+    restoreConfirm:
+      "将用此备份替换数据库并重启服务，当前数据库会保留为安全副本。是否继续？",
     restartRequired: "备份已准备好，请重启 v2rayA 服务以应用恢复。",
     restoring: "正在恢复…服务即将重启",
     webdavUrl: "WebDAV 地址",
@@ -186,7 +188,8 @@ export default {
     thisPort: "仅此端口",
     thisNetwork: "仅此网络",
     reload: "载入最新规则",
-    conflict: "另一页面已更新规则。重新载入会保留本连接的草稿，其他本页编辑将被最新规则替换。",
+    conflict:
+      "另一页面已更新规则。重新载入会保留本连接的草稿，其他本页编辑将被最新规则替换。",
     ips: "IP 地址和网段（每行一个）",
     title: "路由规则",
     note: "列表中的规则从上往下匹配。首条命中的规则决定此连接走哪个出站组、直连或拦截。",
@@ -372,9 +375,12 @@ export default {
         "设置不经过透明代理的网卡前缀。支持通配符 * (iptables模式下会自动转换为 +)。例如: docker*, veth*, wg*, ppp*, br-*。多个前缀用逗号隔开。",
       tunAutoRoute:
         "开启时，TinyTun 自动配置系统路由。关闭时，需要提供自定义的启动/停止脚本手动配置路由。",
-      tunBypassInterfaces: "勾选不走 TUN 代理的网卡，或在下方输入自定义通配符。",
-      tunProcessBackend: "Linux 下选择 TinyTun 的进程排除实现。TUN 模式使用 /proc 查找，兼容性强；eBPF 模式通过 cgroupv2 钉子实现更准确的进程级排除，需安装 tinytun-ebpf.o（/usr/lib/tinytun/）。",
-      tunExcludeProcesses: "配置额外需要直通的进程名。建议一行一个，例如：chrome.exe、firefox。",
+      tunBypassInterfaces:
+        "勾选不走 TUN 代理的网卡，或在下方输入自定义通配符。",
+      tunProcessBackend:
+        "Linux 下选择 TinyTun 的进程排除实现。TUN 模式使用 /proc 查找，兼容性强；eBPF 模式通过 cgroupv2 钉子实现更准确的进程级排除，需安装 tinytun-ebpf.o（/usr/lib/tinytun/）。",
+      tunExcludeProcesses:
+        "配置额外需要直通的进程名。建议一行一个，例如：chrome.exe、firefox。",
       pacMode:
         "该选项设置规则分流端口所使用的路由模式。默认情况下规则分流端口为20172，HTTP协议。",
       preventDnsSpoofing: "",
@@ -524,7 +530,8 @@ export default {
   import: {
     wireguardHostField: "已跳过主机设置 {field}。",
     wireguardDNS: "接口 DNS 已随节点保存，系统 DNS 保持原设置。",
-    wireguardPeers: "各 peer 已拆成独立节点。如需按目标网段选择 peer，请配置分流规则。",
+    wireguardPeers:
+      "各 peer 已拆成独立节点。如需按目标网段选择 peer，请配置分流规则。",
     emptyFile: "文件为空。",
     invalidSubscription: "请输入 HTTP 或 HTTPS 订阅地址。",
     source: "节点链接、订阅地址或配置内容",
@@ -583,12 +590,15 @@ export default {
   },
   routingA: {
     messages: ["点击“查看帮助”按钮以获取帮助"],
-    inboundDeprecated: "RoutingA 中定义入站(inbound)的功能已弃用，生成的 JSON 配置将不会包含对应的入站端口。请使用自定义入站设置中的 RoutingA 规则功能替代。",
-    inboundDeprecatedConfirm: "当前 RoutingA 配置包含已弃用的入站定义，生成的配置将不会包含这些入站端口。是否继续保存？",
+    inboundDeprecated:
+      "RoutingA 中定义入站(inbound)的功能已弃用，生成的 JSON 配置将不会包含对应的入站端口。请使用自定义入站设置中的 RoutingA 规则功能替代。",
+    inboundDeprecatedConfirm:
+      "当前 RoutingA 配置包含已弃用的入站定义，生成的配置将不会包含这些入站端口。是否继续保存？",
   },
   regions: {
     title: "按地区建组",
-    description: "已选 {count} 个订阅。按节点名称生成动态组，实际出口可能不同。每类最多显示 6 个示例。",
+    description:
+      "已选 {count} 个订阅。按节点名称生成动态组，实际出口可能不同。每类最多显示 6 个示例。",
     prefix: "组名前缀（可选）",
     preview: "预览",
     exists: "已存在",
@@ -623,7 +633,8 @@ export default {
     retrySource: "仅重试此订阅",
     changedProbes: "更新并复测变化节点",
     retry: "只重试复测",
-    progress: "复测 {completed}/{planned} · 成功 {succeeded} · 失败 {failed} · 写回 {saved} · 跳过 {skipped}",
+    progress:
+      "复测 {completed}/{planned} · 成功 {succeeded} · 失败 {failed} · 写回 {saved} · 跳过 {skipped}",
     probe_busy: "测速忙，订阅已更新，尚未复测。",
     probe_timeout: "节点超时",
     probe_dns: "节点 DNS 解析失败",
@@ -637,7 +648,8 @@ export default {
     start: "更新所选订阅",
     reloads: "核心重载 {count} 次",
     recent: "最近的更新任务",
-    delta: "新增 {added} · 变化 {changed} · 移除 {removed} · 本地保留 {retained} · 跳过 {skipped}",
+    delta:
+      "新增 {added} · 变化 {changed} · 移除 {removed} · 本地保留 {retained} · 跳过 {skipped}",
     dnsChanged: "节点 DNS 已变化",
     backendChanged: "{count} 个节点的后端已变化",
     queued: "排队中",
@@ -660,7 +672,8 @@ export default {
   },
   checks: {
     title: "检查配置",
-    scope: "只检查节点连接的加密和证书校验设置。不会连接节点，也不会自动修改配置。",
+    scope:
+      "只检查节点连接的加密和证书校验设置。不会连接节点，也不会自动修改配置。",
     filter: "按检查结果筛选",
     all: "全部节点",
     changed: "节点列表已变化，请刷新后重新检查。",
@@ -707,8 +720,10 @@ export default {
     all: "全选可导入项",
     none: "清空选择",
     json_mode: "此模式仅接受本地 JSON 文本或文件。",
-    json_invalid: "请输入包含非空 outbounds 数组的 JSON 对象，检查语法和重复键。",
-    json_limit: "输入过大或结构过于复杂。上限为 2 MiB、1024 条出站和 32 层嵌套。",
+    json_invalid:
+      "请输入包含非空 outbounds 数组的 JSON 对象，检查语法和重复键。",
+    json_limit:
+      "输入过大或结构过于复杂。上限为 2 MiB、1024 条出站和 32 层嵌套。",
     json_expired: "预览已过期或内容有变化，请再次预览。",
     json_selection: "请重新选择可导入的条目。",
     json_store: "写入失败，本批节点未保存。",
@@ -726,7 +741,8 @@ export default {
     strategy: "出站选择策略",
     roundRobin: "轮询",
     random: "随机",
-    perConnection: "每个新连接都会重新选择出口，可能选中不可用的节点。只有一个成员时始终使用该节点。",
+    perConnection:
+      "每个新连接都会重新选择出口，可能选中不可用的节点。只有一个成员时始终使用该节点。",
     probeURL: "探测网址",
     probeInterval: "探测间隔（例如 60s）",
     membersAfterSave: "保存后的成员",
@@ -744,7 +760,8 @@ export default {
     removeMembers: "移除",
     preProxy: "前置代理组",
     noPreProxy: "无（直接连接节点）",
-    preProxyHelp: "连接本组节点时经此前置组转发。前置组必须已连接；暂支持原生 VMess/VLESS/Trojan/SS/SOCKS/HTTP 节点，外部插件及其他协议会明确报错。",
+    preProxyHelp:
+      "连接本组节点时经此前置组转发。前置组必须已连接；暂支持原生 VMess/VLESS/Trojan/SS/SOCKS/HTTP 节点，外部插件及其他协议会明确报错。",
     addMessage: "请输入你想要添加的代理分组名称：",
     deleteMessage:
       '确定要<b>删除</b>出站 "{outboundName}" 吗？注意，该操作是不可逆的。',
@@ -789,29 +806,29 @@ export default {
       all: "全部",
     },
   },
-  
+
   tproxyWhiteIpGroups: {
     title: "直通白名单IP组",
     messages: [
       "选中的IP组将会不经过XRay/V2Ray核心直接出站（通过Nftables/Iptables直接转发），请确保你的DNS服务器足够可靠无污染能使客户端能解析到正确的IP",
-      "最好系统使用Nftables时使用此功能，Iptables可能在添加大量IP时存在性能问题"
+      "最好系统使用Nftables时使用此功能，Iptables可能在添加大量IP时存在性能问题",
     ],
     formName1: "按住Ctrl可以多选",
     formName2: "自定义IP（一行一个，标准CIDR格式）",
     formPlaceholder2: "172.30.0.0/16\nfd00:dead:beef::/48",
-    invalidCustomIps:"自定义IP格式错误",
-    cn: '中国大陆',
-    private: '私网网段',
-    us: '美国',
-    cloudflare: 'Cloudflare',
+    invalidCustomIps: "自定义IP格式错误",
+    cn: "中国大陆",
+    private: "私网网段",
+    us: "美国",
+    cloudflare: "Cloudflare",
   },
   domainsExcluded: {
     title: "排除域名",
     messages: [
-      "一个域名列表，如果流量探测结果在这个列表中时，将 不会 重置目标地址。"
+      "一个域名列表，如果流量探测结果在这个列表中时，将 不会 重置目标地址。",
     ],
     formName: "排除域名列表",
-    formPlaceholder: "courier.push.apple.com\nMijia Cloud\ndlg.io.mi.com"
+    formPlaceholder: "courier.push.apple.com\nMijia Cloud\ndlg.io.mi.com",
   },
   gfwList: {
     confirmRemoval: "确认删除本地 GFWList？",
@@ -819,27 +836,31 @@ export default {
     messages: [
       "如果当前环境访问Github困难，你可以从此处（https://github.com/v2rayA/dist-v2ray-rules-dat）手动下载最新GFWList（geosite.dat），上传到你的服务器，然后填写你的服务器链接进行下载",
       "如果不填写自定义下载链接输入框则自动从Github进行下载",
-      "系统会先校验规则。正在使用这份规则时，更新会重启核心并中断现有连接。启动失败时会尝试恢复旧版本。"
+      "系统会先校验规则。正在使用这份规则时，更新会重启核心并中断现有连接。启动失败时会尝试恢复旧版本。",
     ],
     formName: "自定义下载链接",
-    wrongCustomLink: "错误的自定义下载链接"
+    wrongCustomLink: "错误的自定义下载链接",
   },
   tinytun: {
     routeScript: {
       title: "TinyTun 自定义路由脚本",
-      warning: "警告：错误的脚本可能会破坏您的网络或系统路由。请确保您清楚自己正在做什么再保存。",
+      warning:
+        "警告：错误的脚本可能会破坏您的网络或系统路由。请确保您清楚自己正在做什么再保存。",
       shellType: "Shell 类型",
       customShell: "自定义（在下方指定路径）",
       shellPath: "Shell 路径",
       shellPathPlaceholder: "/usr/bin/bash",
       setupScript: "启动脚本（TinyTun 启动后执行）",
-      setupScriptPlaceholder: "# TinyTun 启动时配置路由的脚本\n# 例如: ip route add default dev tun0",
+      setupScriptPlaceholder:
+        "# TinyTun 启动时配置路由的脚本\n# 例如: ip route add default dev tun0",
       teardownScript: "停止脚本（TinyTun 停止前执行）",
-      teardownScriptPlaceholder: "# TinyTun 停止时移除路由的脚本\n# 例如: ip route del default dev tun0",
+      teardownScriptPlaceholder:
+        "# TinyTun 停止时移除路由的脚本\n# 例如: ip route del default dev tun0",
     },
     processExclude: {
       title: "TinyTun 自定义进程排除",
-      warning: "警告：错误的进程名可能导致流量被意外直通。请仅添加你确认需要排除的进程。",
+      warning:
+        "警告：错误的进程名可能导致流量被意外直通。请仅添加你确认需要排除的进程。",
       listLabel: "排除进程名称",
       placeholder: "v2raya\nv2ray\nchrome.exe",
       hint: "支持逗号或换行分隔。保存时会自动去重。",
@@ -970,7 +991,8 @@ export default {
     },
     customFontLabel: "自定义字体名称",
     customFontPlaceholder: '输入 CSS font-family，如 "PingFang SC", sans-serif',
-    customFontHelp: "填写本机已安装的字体名称（多个用英文逗号分隔），输入后立即生效。",
+    customFontHelp:
+      "填写本机已安装的字体名称（多个用英文逗号分隔），输入后立即生效。",
     saveAsPreset: "存为预设",
     resetFont: "重置字体",
     addPreset: "新增预设",
@@ -988,7 +1010,8 @@ export default {
     presetFamilyPlaceholder: '例如："LXGW WenKai", "PingFang SC", sans-serif',
     presetUrlLabel: "Web 字体 CSS 链接（可选）",
     presetUrlAria: "Web 字体样式表 URL（可选）",
-    presetUrlPlaceholder: "https://fonts.googleapis.com/css2?family=... 或 /fonts.css",
+    presetUrlPlaceholder:
+      "https://fonts.googleapis.com/css2?family=... 或 /fonts.css",
     presetPreviewSample: "Aa 你好世界 · v2rayA 节点预览 0123456789",
     presetSaveApply: "保存并应用",
     presetErrors: {

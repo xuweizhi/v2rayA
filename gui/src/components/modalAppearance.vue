@@ -2,7 +2,11 @@
   <div class="modal-card appearance-modal">
     <header class="modal-card-head">
       <p class="modal-card-title">
-        <i class="mdi mdi-palette-outline" style="margin-right: 0.4rem" aria-hidden="true"></i>
+        <i
+          class="mdi mdi-palette-outline"
+          style="margin-right: 0.4rem"
+          aria-hidden="true"
+        ></i>
         {{ $t("appearance.title") }}
       </p>
       <button

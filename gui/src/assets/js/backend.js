@@ -11,7 +11,8 @@ export function isBackendRequest(config) {
     return (
       (root.protocol === "http:" || root.protocol === "https:") &&
       target.origin === root.origin &&
-      (target.pathname === root.pathname || target.pathname.startsWith(root.pathname + "/"))
+      (target.pathname === root.pathname ||
+        target.pathname.startsWith(root.pathname + "/"))
     );
   } catch {
     return false;

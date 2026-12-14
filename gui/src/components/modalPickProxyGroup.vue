@@ -20,8 +20,12 @@
       <p class="help is-info">{{ $t("proxyGroup.pickMessage") }}</p>
     </section>
     <footer class="modal-card-foot flex-end">
-      <b-button @click="$parent.close()">{{ $t("operations.cancel") }}</b-button>
-      <b-button type="is-primary" @click="handleClickConfirm">{{ $t("operations.confirm") }}</b-button>
+      <b-button @click="$parent.close()">{{
+        $t("operations.cancel")
+      }}</b-button>
+      <b-button type="is-primary" @click="handleClickConfirm">{{
+        $t("operations.confirm")
+      }}</b-button>
     </footer>
   </div>
 </template>

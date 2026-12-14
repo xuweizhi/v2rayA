@@ -76,7 +76,16 @@ function parseURL(u) {
   const source = u.includes("://") || u.startsWith("/") ? u : "http://" + u;
   const a = new URL(source, window.location.origin);
   const protocol = a.protocol.slice(0, -1);
-  const defaultPort = ["https", "https-proxy", "wss", "hy2", "hysteria2", "anytls"].includes(protocol) ? 443 : 80;
+  const defaultPort = [
+    "https",
+    "https-proxy",
+    "wss",
+    "hy2",
+    "hysteria2",
+    "anytls",
+  ].includes(protocol)
+    ? 443
+    : 80;
   const params = Object.create(null);
   for (const [key, value] of a.searchParams) {
     if (params[key] === undefined) params[key] = value;
@@ -145,4 +154,11 @@ function sanitizeALPN(alpn) {
   return alpn; // Retain the original input
 }
 
-export { locateServer, handleResponse, parseURL, generateURL, toInt, sanitizeALPN };
+export {
+  locateServer,
+  handleResponse,
+  parseURL,
+  generateURL,
+  toInt,
+  sanitizeALPN,
+};

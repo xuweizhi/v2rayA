@@ -4,7 +4,10 @@
     :class="{ 'is-novice': noviceMode }"
     :aria-label="$t('dashboard.summary')"
   >
-    <div class="dashboard-card dashboard-card--status" :class="`state-${statusPillClass}`">
+    <div
+      class="dashboard-card dashboard-card--status"
+      :class="`state-${statusPillClass}`"
+    >
       <div class="dashboard-card-top">
         <span class="dashboard-label">{{ $t("dashboard.current") }}</span>
         <span class="dashboard-status-pill" :class="statusPillClass">
@@ -13,14 +16,18 @@
         </span>
       </div>
       <div class="dashboard-group-line">
-        <strong class="dashboard-group-name">{{ outbound.toUpperCase() }}</strong>
+        <strong class="dashboard-group-name">{{
+          outbound.toUpperCase()
+        }}</strong>
         <span v-if="transparentMode" class="dashboard-mode-chip">
           <i class="mdi mdi-shield-outline" aria-hidden="true"></i>
           {{ transparentMode }}
         </span>
       </div>
       <div class="dashboard-node-row">
-        <span class="dashboard-node" :title="currentNode">{{ currentNode }}</span>
+        <span class="dashboard-node" :title="currentNode">{{
+          currentNode
+        }}</span>
         <button
           v-if="connectedCount > 0"
           type="button"
@@ -48,11 +55,15 @@
       </div>
       <div class="dashboard-rates">
         <span class="dashboard-rate is-upload">
-          <span class="rate-badge"><i class="mdi mdi-arrow-up" aria-hidden="true"></i></span>
+          <span class="rate-badge"
+            ><i class="mdi mdi-arrow-up" aria-hidden="true"></i
+          ></span>
           {{ formatRate(traffic.up) }}
         </span>
         <span class="dashboard-rate is-download">
-          <span class="rate-badge"><i class="mdi mdi-arrow-down" aria-hidden="true"></i></span>
+          <span class="rate-badge"
+            ><i class="mdi mdi-arrow-down" aria-hidden="true"></i
+          ></span>
           {{ formatRate(traffic.down) }}
         </span>
       </div>
@@ -64,19 +75,47 @@
       >
         <defs>
           <linearGradient id="dash-down-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" style="stop-color: var(--va-spark-down, #3b6cf5)" stop-opacity="0.34" />
-            <stop offset="100%" style="stop-color: var(--va-spark-down, #3b6cf5)" stop-opacity="0.0" />
+            <stop
+              offset="0%"
+              style="stop-color: var(--va-spark-down, #3b6cf5)"
+              stop-opacity="0.34"
+            />
+            <stop
+              offset="100%"
+              style="stop-color: var(--va-spark-down, #3b6cf5)"
+              stop-opacity="0.0"
+            />
           </linearGradient>
           <linearGradient id="dash-up-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" style="stop-color: var(--va-spark-up, #10b981)" stop-opacity="0.3" />
-            <stop offset="100%" style="stop-color: var(--va-spark-up, #10b981)" stop-opacity="0.0" />
+            <stop
+              offset="0%"
+              style="stop-color: var(--va-spark-up, #10b981)"
+              stop-opacity="0.3"
+            />
+            <stop
+              offset="100%"
+              style="stop-color: var(--va-spark-up, #10b981)"
+              stop-opacity="0.0"
+            />
           </linearGradient>
         </defs>
         <line x1="0" y1="42" x2="240" y2="42" class="sparkline-baseline" />
-        <polygon v-if="downArea" :points="downArea" fill="url(#dash-down-grad)" />
+        <polygon
+          v-if="downArea"
+          :points="downArea"
+          fill="url(#dash-down-grad)"
+        />
         <polygon v-if="upArea" :points="upArea" fill="url(#dash-up-grad)" />
-        <polyline v-if="downLine" :points="downLine" class="sparkline-stroke is-download" />
-        <polyline v-if="upLine" :points="upLine" class="sparkline-stroke is-upload" />
+        <polyline
+          v-if="downLine"
+          :points="downLine"
+          class="sparkline-stroke is-download"
+        />
+        <polyline
+          v-if="upLine"
+          :points="upLine"
+          class="sparkline-stroke is-upload"
+        />
       </svg>
     </button>
 
@@ -139,19 +178,30 @@ export default {
     },
     statusPillClass() {
       const st = this.runningState.status;
-      if (st === "running" || this.runningState.running === this.$t("common.isRunning")) {
+      if (
+        st === "running" ||
+        this.runningState.running === this.$t("common.isRunning")
+      ) {
         return "is-running";
       }
-      if (st === "waiting" || this.runningState.running === this.$t("common.waitingNetwork")) {
+      if (
+        st === "waiting" ||
+        this.runningState.running === this.$t("common.waitingNetwork")
+      ) {
         return "is-waiting";
       }
-      if (st === "stopped" || this.runningState.running === this.$t("common.notRunning")) {
+      if (
+        st === "stopped" ||
+        this.runningState.running === this.$t("common.notRunning")
+      ) {
         return "is-idle";
       }
       return "is-checking";
     },
     recentSamples() {
-      const list = Array.isArray(this.traffic?.samples) ? this.traffic.samples : [];
+      const list = Array.isArray(this.traffic?.samples)
+        ? this.traffic.samples
+        : [];
       return list.slice(-36);
     },
     sparkMax() {
@@ -256,7 +306,8 @@ export default {
   color: var(--va-text);
   text-align: left;
   font: inherit;
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease;
+  transition: transform 0.16s ease, border-color 0.16s ease,
+    box-shadow 0.18s ease;
 }
 
 .dashboard-card--status.state-is-running {
@@ -405,7 +456,8 @@ export default {
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
-  transition: transform 0.14s ease, background-color 0.15s ease, color 0.15s ease;
+  transition: transform 0.14s ease, background-color 0.15s ease,
+    color 0.15s ease;
 
   &:hover {
     background: var(--va-primary);
@@ -514,7 +566,11 @@ export default {
   padding: 0.48rem 0.78rem;
   border-radius: var(--va-radius-sm);
   border: 1px solid var(--va-border);
-  background: linear-gradient(180deg, var(--va-btn-top) 0%, var(--va-btn-bottom) 100%);
+  background: linear-gradient(
+    180deg,
+    var(--va-btn-top) 0%,
+    var(--va-btn-bottom) 100%
+  );
   color: var(--va-text);
   font: inherit;
   font-size: 0.84rem;
@@ -522,7 +578,8 @@ export default {
   cursor: pointer;
   white-space: nowrap;
   box-shadow: var(--va-shadow-xs);
-  transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.16s ease, color 0.15s ease;
+  transition: transform 0.14s ease, border-color 0.15s ease,
+    box-shadow 0.16s ease, color 0.15s ease;
 
   &:hover {
     border-color: var(--va-primary);

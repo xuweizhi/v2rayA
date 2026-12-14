@@ -22,8 +22,10 @@ export default {
     darkTheme: "Tema Escuro",
     lightTheme: "Tema Claro",
     autoTheme: "Tema Automático",
-    languageLoadError: "Não foi possível carregar o idioma. Confira a conexão e recarregue a página.",
-    dialogLoadError: "Não foi possível abrir a janela. Confira a conexão e recarregue a página.",
+    languageLoadError:
+      "Não foi possível carregar o idioma. Confira a conexão e recarregue a página.",
+    dialogLoadError:
+      "Não foi possível abrir a janela. Confira a conexão e recarregue a página.",
     empty: "Nenhum nó adicionado",
     proxyGroups: "Grupos de proxy",
   },
@@ -71,17 +73,22 @@ export default {
     filterName: "Nome do nó",
     filterHost: "Nome do host do servidor",
     protocols: "Protocolos incluídos",
-    protocolsHelp: "Deixe em branco para incluir todos os protocolos. Os filtros de expressão regular também serão aplicados.",
+    protocolsHelp:
+      "Deixe em branco para incluir todos os protocolos. Os filtros de expressão regular também serão aplicados.",
     preview: "Prévia dos filtros",
-    previewHelp: "A prévia usa apenas os nós salvos. Após salvar, atualize a assinatura para aplicar os filtros.",
-    previewResult: "Ao atualizar a assinatura, serão mantidos {matched} dos {total} nós salvos.",
+    previewHelp:
+      "A prévia usa apenas os nós salvos. Após salvar, atualize a assinatura para aplicar os filtros.",
+    previewResult:
+      "Ao atualizar a assinatura, serão mantidos {matched} dos {total} nós salvos.",
     preferNodeDNS: "Resolver nomes dos nós pelo DNS da assinatura",
     nodeDNS: "DNS personalizado dos nós",
-    nodeDNSHelp: "Um endereço por linha. Deixe em branco para usar o DNS do provedor. Os servidores são consultados em ordem apenas para nomes de nós desta assinatura. Use redirect ou tproxy. O TinyTun não é compatível.",
+    nodeDNSHelp:
+      "Um endereço por linha. Deixe em branco para usar o DNS do provedor. Os servidores são consultados em ordem apenas para nomes de nós desta assinatura. Use redirect ou tproxy. O TinyTun não é compatível.",
     providerDNS: "DNS do provedor",
     announcement: "Aviso do provedor",
     subscription: "Assinatura",
-    autoSelect: "Conectar automaticamente aos novos servidores após a atualização automática da assinatura",
+    autoSelect:
+      "Conectar automaticamente aos novos servidores após a atualização automática da assinatura",
     decryptPassword: "Senha para decifrar com AES",
     credentialSaved: "Dados salvos. Deixe em branco para mantê-los.",
     clearAgeCredential: "Remover credencial AGE salva",
@@ -105,7 +112,8 @@ export default {
     strategyOnlyDirect: "Somente conexão direta",
     includeRegex: "Incluir por expressão regular",
     excludeRegex: "Excluir por expressão regular",
-    updateIntervalHour: "Intervalo de atualização em horas (0 usa o padrão global)",
+    updateIntervalHour:
+      "Intervalo de atualização em horas (0 usa o padrão global)",
   },
   traffic: {
     title: "Tráfego em tempo real",
@@ -130,9 +138,11 @@ export default {
     hour: "Selecionar hora",
     coverage: "{seconds} s de observação",
     noSample: "Sem amostras",
-    noHistory: "Nenhuma hora registrada. Ative o registro para coletar tráfego mesmo com a interface web fechada.",
+    noHistory:
+      "Nenhuma hora registrada. Ative o registro para coletar tráfego mesmo com a interface web fechada.",
     waitHistory: "Aguardando amostras do proxy em execução.",
-    historyNote: "Horário local. Inclui os bytes processados pelo núcleo do proxy durante os intervalos de amostragem.",
+    historyNote:
+      "Horário local. Inclui os bytes processados pelo núcleo do proxy durante os intervalos de amostragem.",
   },
   operations: {
     name: "Operações",
@@ -175,7 +185,8 @@ export default {
     enableNode: "Ativar",
     removeNodeWithMemory: "Excluir e manter removido após atualizar",
     removeNodeWithMemoryShort: "Excluir e lembrar",
-    removeNodeConfirm: "Este nó será excluído e não voltará a aparecer quando a assinatura for atualizada. Continuar?",
+    removeNodeConfirm:
+      "Este nó será excluído e não voltará a aparecer quando a assinatura for atualizada. Continuar?",
     detectRule: "Verificar regra",
     connections: "Conexões",
     export: "Exportar",
@@ -273,15 +284,22 @@ export default {
         "★default: 'transport' para simple-obfs, 'chained' para v2ray-plugin." +
         "★chained: o tráfego shadowsocks será redirecionado para o plugin standalone." +
         "★transport: processado pela camada de transporte do v2ray/xray core diretamente.",
-      inboundSniffing: "Inspecionar o tráfego de entrada. Se a opção estiver desativada, parte do tráfego poderá seguir a rota errada.",
-      tproxyExcludedInterfaces: "Separe por vírgulas os prefixos das interfaces que devem ignorar o proxy transparente, como docker*, veth*, wg*, ppp*, br-*. No modo iptables, o curinga * é convertido automaticamente em +.",
-      tunAutoRoute: "Quando ativado, o TinyTun configura as rotas do sistema automaticamente. Se desativado, forneça scripts próprios para criar e remover as rotas.",
-      tunBypassInterfaces: "Escolha as interfaces que devem ignorar o TUN ou insira padrões de nome abaixo.",
-      tunProcessBackend: "Escolha como o TinyTun exclui processos no Linux. O modo TUN consulta /proc para maior compatibilidade. O modo eBPF usa mecanismos do cgroupv2 para excluir processos com mais precisão e requer o arquivo /usr/lib/tinytun/tinytun-ebpf.o.",
-      tunExcludeProcesses: "Adicione os nomes dos processos que devem ignorar o TinyTun. Use um nome por linha, como chrome.exe ou firefox.",
+      inboundSniffing:
+        "Inspecionar o tráfego de entrada. Se a opção estiver desativada, parte do tráfego poderá seguir a rota errada.",
+      tproxyExcludedInterfaces:
+        "Separe por vírgulas os prefixos das interfaces que devem ignorar o proxy transparente, como docker*, veth*, wg*, ppp*, br-*. No modo iptables, o curinga * é convertido automaticamente em +.",
+      tunAutoRoute:
+        "Quando ativado, o TinyTun configura as rotas do sistema automaticamente. Se desativado, forneça scripts próprios para criar e remover as rotas.",
+      tunBypassInterfaces:
+        "Escolha as interfaces que devem ignorar o TUN ou insira padrões de nome abaixo.",
+      tunProcessBackend:
+        "Escolha como o TinyTun exclui processos no Linux. O modo TUN consulta /proc para maior compatibilidade. O modo eBPF usa mecanismos do cgroupv2 para excluir processos com mais precisão e requer o arquivo /usr/lib/tinytun/tinytun-ebpf.o.",
+      tunExcludeProcesses:
+        "Adicione os nomes dos processos que devem ignorar o TinyTun. Use um nome por linha, como chrome.exe ou firefox.",
     },
     noviceMode: "Modo iniciante",
-    noviceModeDesc: "Ocultar configurações avançadas para simplificar a interface",
+    noviceModeDesc:
+      "Ocultar configurações avançadas para simplificar a interface",
     tproxyExcludedInterfaces: "Prefixos das interfaces excluídas",
     tunAutoRoute: "Roteamento automático",
     tunBypassInterfaces: "Interfaces que ignoram o TUN",
@@ -351,15 +369,18 @@ export default {
     colDomains: "Lista de Domínios",
     colOutbound: "Saída",
     serverPlaceholder: "ex. 8.8.8.8 ou https://dns.google/dns-query",
-    domainsPlaceholder: "Um por linha, ex. geosite:cn\nDeixe vazio para DNS de fallback",
+    domainsPlaceholder:
+      "Um por linha, ex. geosite:cn\nDeixe vazio para DNS de fallback",
     addRule: "Adicionar Regra",
     resetDefault: "Restaurar Padrões",
     errNoRules: "Pelo menos uma regra DNS é necessária",
     missingServer: "Informe um servidor DNS para cada regra.",
-    autoSetupPreview: "Os servidores mais rápidos foram selecionados. Salve para aplicar as regras.",
+    autoSetupPreview:
+      "Os servidores mais rápidos foram selecionados. Salve para aplicar as regras.",
     autoSetup: "Testar e configurar automaticamente",
     autoSetupResult: "Configuração automática concluída",
-    autoSetupApplied: "Regras de DNS atualizadas com os servidores mais rápidos",
+    autoSetupApplied:
+      "Regras de DNS atualizadas com os servidores mais rápidos",
     kind: "Tipo",
     direct: "Direto",
     proxy: "Proxy",
@@ -428,13 +449,16 @@ export default {
     qrcodeError:
       "Não foi possível encontrar um código QR válido, tente novamente",
     wireguardHostField: "A configuração {field} do host foi ignorada.",
-    wireguardDNS: "O DNS da interface foi salvo com o nó. O DNS do sistema permanece inalterado.",
-    wireguardPeers: "Cada par é um nó separado. Use regras de roteamento para escolher um par por destino.",
+    wireguardDNS:
+      "O DNS da interface foi salvo com o nó. O DNS do sistema permanece inalterado.",
+    wireguardPeers:
+      "Cada par é um nó separado. Use regras de roteamento para escolher um par por destino.",
     emptyFile: "O arquivo está vazio.",
     invalidSubscription: "Insira um URL de assinatura HTTP ou HTTPS.",
     source: "Links de nós, URL de assinatura ou configuração",
     file: "Escolha um arquivo de configuração ou uma imagem de código QR",
-    formats: "Aceita TXT com nós, Clash YAML, SIP008 JSON e .conf do WireGuard.",
+    formats:
+      "Aceita TXT com nós, Clash YAML, SIP008 JSON e .conf do WireGuard.",
     review: "Revisar assinatura",
     fileError: "Não foi possível ler o arquivo",
     credentials: "Credenciais da assinatura (opcional)",
@@ -462,7 +486,8 @@ export default {
       "O arquivo geosite.dat, geoip.dat ou o v2ray-core podem não estar instalados corretamente",
     v2rayNotV5:
       "A versão do v2ray-core não é a versão 5. Use a versão 5 ou faça o downgrade do v2rayA para a versão 1.5",
-    coreVersionMismatch: "Versões incompatíveis. A versão do v2raya_core deve ser idêntica à do v2rayA. {err}",
+    coreVersionMismatch:
+      "Versões incompatíveis. A versão do v2raya_core deve ser idêntica à do v2rayA. {err}",
   },
   about: `<p>O v2rayA é um cliente GUI da V2Ray.</p>
           <p class="about-small">Portas padrão:</p>
@@ -489,8 +514,10 @@ export default {
   },
   routingA: {
     messages: ["clique no botão 'Help&Manual' para obter ajuda"],
-    inboundDeprecated: "As definições de entrada no RoutingA estão obsoletas. O JSON gerado não incluirá essas portas. Configure entradas personalizadas e use as regras do RoutingA.",
-    inboundDeprecatedConfirm: "A configuração do RoutingA contém definições de entrada obsoletas. As portas delas não serão incluídas na configuração gerada. Salvar mesmo assim?",
+    inboundDeprecated:
+      "As definições de entrada no RoutingA estão obsoletas. O JSON gerado não incluirá essas portas. Configure entradas personalizadas e use as regras do RoutingA.",
+    inboundDeprecatedConfirm:
+      "A configuração do RoutingA contém definições de entrada obsoletas. As portas delas não serão incluídas na configuração gerada. Salvar mesmo assim?",
   },
   outbound: {
     addMessage: "Digite o nome do destino de saída que deseja adicionar:",
@@ -499,7 +526,8 @@ export default {
     strategy: "Estratégia de seleção",
     roundRobin: "Rodízio",
     random: "Aleatória",
-    perConnection: "Cada nova conexão escolhe uma saída e pode usar um nó indisponível. Grupos com um único membro sempre usam esse nó.",
+    perConnection:
+      "Cada nova conexão escolhe uma saída e pode usar um nó indisponível. Grupos com um único membro sempre usam esse nó.",
     probeURL: "URL de teste",
     probeInterval: "Intervalo de teste (ex. 60s)",
     membersAfterSave: "Membros após salvar",
@@ -512,12 +540,14 @@ export default {
     regex: "Expressão regular",
     previewMembers: "Pré-visualizar alterações de membros",
     matched: "{count} nós correspondentes",
-    keepPrevious: "Nenhuma correspondência. Membros atuais que ainda estiverem habilitados serão mantidos.",
+    keepPrevious:
+      "Nenhuma correspondência. Membros atuais que ainda estiverem habilitados serão mantidos.",
     addMembers: "Adicionar",
     removeMembers: "Remover",
     preProxy: "Grupo de proxy anterior",
     noPreProxy: "Nenhum (conectar diretamente aos nós)",
-    preProxyHelp: "Conecte-se a este grupo por meio do grupo selecionado, que deve estar ativo. Nós nativos VMess/VLESS/Trojan/SS/SOCKS/HTTP são aceitos. Plugins externos e outros protocolos geram um erro explícito.",
+    preProxyHelp:
+      "Conecte-se a este grupo por meio do grupo selecionado, que deve estar ativo. Nós nativos VMess/VLESS/Trojan/SS/SOCKS/HTTP são aceitos. Plugins externos e outros protocolos geram um erro explícito.",
   },
   proxyGroup: {
     pickTitle: "Adicionar ao grupo de proxy",
@@ -575,7 +605,8 @@ export default {
   },
   detectRule: {
     sourceIP: "IP de origem",
-    uncertain: "Uma condição anterior também pode corresponder. Confira a saída em uma nova conexão.",
+    uncertain:
+      "Uma condição anterior também pode corresponder. Confira a saída em uma nova conexão.",
     startCore: "Inicie o proxy para verificar esta rota.",
     domain: "Domínio ou IP de destino",
     port: "Porta",
@@ -597,8 +628,10 @@ export default {
     size: "Tamanho",
     time: "Hora",
     restore: "Restaurar",
-    restoreConfirm: "Este backup substituirá o banco de dados e o serviço será reiniciado. Uma cópia do banco atual será preservada. Continuar?",
-    restartRequired: "Backup preparado. Reinicie o serviço v2rayA para aplicá-lo.",
+    restoreConfirm:
+      "Este backup substituirá o banco de dados e o serviço será reiniciado. Uma cópia do banco atual será preservada. Continuar?",
+    restartRequired:
+      "Backup preparado. Reinicie o serviço v2rayA para aplicá-lo.",
     restoring: "Restaurando… O serviço será reiniciado em breve.",
     webdavUrl: "URL do WebDAV",
     webdavUsername: "Nome de usuário",
@@ -634,13 +667,15 @@ export default {
     sources: "IPs ou blocos CIDR de origem (um por linha)",
     selectOutbound: "Escolha uma saída",
     any: "Qualquer",
-    legacyNetwork: "Esta regra baseada apenas na rede estava inativa nas versões anteriores. Ative-a para aplicá-la.",
+    legacyNetwork:
+      "Esta regra baseada apenas na rede estava inativa nas versões anteriores. Ative-a para aplicá-la.",
     thisSource: "Este dispositivo",
     thisInbound: "Esta entrada",
     thisPort: "Esta porta",
     thisNetwork: "Esta rede",
     reload: "Recarregar regras atuais",
-    conflict: "As regras mudaram em outra sessão. Ao recarregar, o rascunho da conexão será mantido e as demais alterações locais serão substituídas pelas regras atuais.",
+    conflict:
+      "As regras mudaram em outra sessão. Ao recarregar, o rascunho da conexão será mantido e as demais alterações locais serão substituídas pelas regras atuais.",
     ips: "Endereços e intervalos de IP (um por linha)",
     title: "Regras de roteamento",
     note: "As regras são verificadas de cima para baixo. A primeira correspondência envia a conexão ao grupo escolhido, usa a conexão direta ou bloqueia o acesso.",
@@ -666,19 +701,25 @@ export default {
   },
   regions: {
     title: "Agrupar por região",
-    description: "Os nomes dos nós em {count} assinaturas serão usados. As saídas reais podem variar. Até 6 exemplos por categoria.",
+    description:
+      "Os nomes dos nós em {count} assinaturas serão usados. As saídas reais podem variar. Até 6 exemplos por categoria.",
     prefix: "Prefixo do nome do grupo (opcional)",
     preview: "Pré-visualizar",
     exists: "Já existe",
-    multiple: "Nós com várias correspondências entrarão em cada grupo correspondente",
+    multiple:
+      "Nós com várias correspondências entrarão em cada grupo correspondente",
     unmatched: "Sem correspondência",
     excluded: "Excluídos",
     none: "Nenhuma região selecionada",
     create: "Criar {count} grupos",
-    created: "Foram criados {count} grupos dinâmicos. A saída atual permanece inalterada.",
-    changed: "As assinaturas ou os nomes dos grupos mudaram. Gere outra prévia.",
-    failed: "Não foi possível ler o resultado. Atualize a página e tente novamente.",
-    excludePattern: "Excluir nomes que correspondam a esta expressão regular (opcional)",
+    created:
+      "Foram criados {count} grupos dinâmicos. A saída atual permanece inalterada.",
+    changed:
+      "As assinaturas ou os nomes dos grupos mudaram. Gere outra prévia.",
+    failed:
+      "Não foi possível ler o resultado. Atualize a página e tente novamente.",
+    excludePattern:
+      "Excluir nomes que correspondam a esta expressão regular (opcional)",
     JP: "Japão",
     US: "Estados Unidos",
     HK: "Hong Kong",
@@ -701,8 +742,10 @@ export default {
     retrySource: "Tentar novamente esta assinatura",
     changedProbes: "Atualizar e testar nós alterados",
     retry: "Repetir apenas os testes",
-    progress: "Testes {completed}/{planned} · aprovados {succeeded} · falhas {failed} · salvos {saved} · ignorados {skipped}",
-    probe_busy: "Já há um teste em andamento. Alterações na assinatura salvas. Testes pendentes.",
+    progress:
+      "Testes {completed}/{planned} · aprovados {succeeded} · falhas {failed} · salvos {saved} · ignorados {skipped}",
+    probe_busy:
+      "Já há um teste em andamento. Alterações na assinatura salvas. Testes pendentes.",
     probe_timeout: "Tempo limite do nó excedido",
     probe_dns: "Falha na consulta DNS do nó",
     node_failed: "Falha no teste do nó",
@@ -715,7 +758,8 @@ export default {
     start: "Atualizar assinaturas selecionadas",
     reloads: "Recargas do núcleo — {count}",
     recent: "Atualizações recentes",
-    delta: "Adicionados {added} · alterados {changed} · removidos {removed} · mantidos localmente {retained} · ignorados {skipped}",
+    delta:
+      "Adicionados {added} · alterados {changed} · removidos {removed} · mantidos localmente {retained} · ignorados {skipped}",
     dnsChanged: "DNS do nó alterado",
     backendChanged: "Backend alterado em {count} nós",
     queued: "Na fila",
@@ -728,17 +772,20 @@ export default {
     partial: "Parcialmente concluído",
     busy: "Já há uma atualização em andamento",
     changed: "A origem mudou. Atualize a página e tente novamente.",
-    preview_changed: "As assinaturas mudaram. Atualize a página e tente novamente.",
+    preview_changed:
+      "As assinaturas mudaram. Atualize a página e tente novamente.",
     timeout: "Tempo limite de download excedido",
     download_failed: "Falha no download ou na análise",
     publish_failed: "Falha ao salvar ou recarregar",
     expired: "A tarefa expirou. A lista de nós foi atualizada.",
     reconnecting: "Não foi possível obter o progresso. Tentando novamente.",
-    unknown: "O resultado é desconhecido. Repita a mesma seleção para recuperar a tarefa original.",
+    unknown:
+      "O resultado é desconhecido. Repita a mesma seleção para recuperar a tarefa original.",
   },
   checks: {
     title: "Verificar configurações",
-    scope: "Verifica localmente a criptografia da conexão dos nós e a validação de certificados. Nenhuma conexão será feita ou configuração alterada.",
+    scope:
+      "Verifica localmente a criptografia da conexão dos nós e a validação de certificados. Nenhuma conexão será feita ou configuração alterada.",
     filter: "Filtrar por resultado",
     all: "Todos os nós",
     changed: "A lista de nós mudou. Atualize a lista e verifique novamente.",
@@ -746,8 +793,10 @@ export default {
     noFinding: "Nenhum problema encontrado nestas verificações",
     unchecked: "Não foi possível verificar esta configuração offline",
     localPlaintext: "Conexão sem criptografia com um nó local ou privado",
-    plainTransport: "A conexão com este nó não é criptografada. Use apenas em redes confiáveis.",
-    skipVerify: "A verificação de certificado está desativada. Confira se isso foi intencional.",
+    plainTransport:
+      "A conexão com este nó não é criptografada. Use apenas em redes confiáveis.",
+    skipVerify:
+      "A verificação de certificado está desativada. Confira se isso foi intencional.",
   },
   udpTest: {
     title: "Conectividade UDP",
@@ -770,35 +819,44 @@ export default {
     once: "O caminho usa um grupo com seleção aleatória ou em rodízio. O resultado só vale para esta conexão.",
     exit_config: "O serviço de IP de saída está desativado ou é inválido.",
     exit_choice: "Selecione um nó válido ou um grupo de saída.",
-    exit_unavailable: "Caminho indisponível. Confira as configurações dos nós, as conexões dos grupos e o núcleo em execução.",
-    exit_changed: "O proxy mudou ou parou durante a verificação. Tente novamente.",
-    exit_timeout: "O tempo da verificação se esgotou. Tente de novo mais tarde.",
+    exit_unavailable:
+      "Caminho indisponível. Confira as configurações dos nós, as conexões dos grupos e o núcleo em execução.",
+    exit_changed:
+      "O proxy mudou ou parou durante a verificação. Tente novamente.",
+    exit_timeout:
+      "O tempo da verificação se esgotou. Tente de novo mais tarde.",
     exit_response: "O serviço não retornou um endereço IP válido.",
-    exit_connection: "Não foi possível acessar o serviço pelo caminho selecionado.",
+    exit_connection:
+      "Não foi possível acessar o serviço pelo caminho selecionado.",
   },
   jsonImport: {
     title: "Extrair saídas do JSON",
     hint: "Cole o conteúdo ou selecione um arquivo do Xray ou sing-box. Apenas nós editáveis de SOCKS5 e Shadowsocks serão extraídos. Portas de escuta, rotas, DNS e scripts serão ignorados.",
     preview: "Pré-visualizar saídas",
     apply: "Importar selecionados ({n})",
-    summary: "É possível importar {valid} de {total} itens. A prévia vale por 15 minutos.",
+    summary:
+      "É possível importar {valid} de {total} itens. A prévia vale por 15 minutos.",
     all: "Selecionar todos os compatíveis",
     none: "Limpar seleção",
     json_mode: "Somente texto JSON local ou arquivo é aceito.",
-    json_invalid: "Insira um objeto JSON com um array outbounds não vazio. Verifique a sintaxe e se há chaves duplicadas.",
-    json_limit: "Entrada muito grande ou complexa. Os limites são 2 MiB, 1.024 saídas e 32 níveis.",
+    json_invalid:
+      "Insira um objeto JSON com um array outbounds não vazio. Verifique a sintaxe e se há chaves duplicadas.",
+    json_limit:
+      "Entrada muito grande ou complexa. Os limites são 2 MiB, 1.024 saídas e 32 níveis.",
     json_expired: "A prévia expirou ou mudou. Gere outra prévia.",
     json_selection: "Selecione novamente os itens válidos.",
     json_store: "Falha na gravação. Nenhum nó deste lote foi salvo.",
     invalid: "Item inválido",
-    options: "Não é possível preservar as opções, o transporte, o plugin ou o encadeamento",
+    options:
+      "Não é possível preservar as opções, o transporte, o plugin ou o encadeamento",
     unsupported: "Tipo de saída incompatível",
     auth: "Credenciais incompletas ou vários usuários",
     multiple: "É necessário exatamente um servidor",
     cipher: "Cifra incompatível",
     endpoint: "Servidor ou porta inválida",
     version: "Apenas SOCKS5 é compatível",
-    roundtrip: "O link de compartilhamento não preserva todas as configurações do nó",
+    roundtrip:
+      "O link de compartilhamento não preserva todas as configurações do nó",
   },
   tproxyWhiteIpGroups: {
     title: "Grupos de IPs permitidos",
@@ -837,19 +895,23 @@ export default {
   tinytun: {
     routeScript: {
       title: "Script de rotas personalizado do TinyTun",
-      warning: "Atenção! Scripts incorretos podem interromper a rede ou o roteamento do sistema. Confira o script antes de salvar.",
+      warning:
+        "Atenção! Scripts incorretos podem interromper a rede ou o roteamento do sistema. Confira o script antes de salvar.",
       shellType: "Tipo de shell",
       customShell: "Personalizado (informe o caminho abaixo)",
       shellPath: "Caminho do shell",
       shellPathPlaceholder: "/usr/bin/bash",
       setupScript: "Script de configuração (executado após iniciar o TinyTun)",
-      setupScriptPlaceholder: "# Configurar rotas ao iniciar o TinyTun\n# Exemplo: ip route add default dev tun0",
+      setupScriptPlaceholder:
+        "# Configurar rotas ao iniciar o TinyTun\n# Exemplo: ip route add default dev tun0",
       teardownScript: "Script de limpeza (executado antes de parar o TinyTun)",
-      teardownScriptPlaceholder: "# Remover rotas ao parar o TinyTun\n# Exemplo: ip route del default dev tun0",
+      teardownScriptPlaceholder:
+        "# Remover rotas ao parar o TinyTun\n# Exemplo: ip route del default dev tun0",
     },
     processExclude: {
       title: "Exclusão de processos do TinyTun",
-      warning: "Atenção! Nomes de processos incorretos podem desviar tráfego sem intenção. Adicione apenas processos confiáveis.",
+      warning:
+        "Atenção! Nomes de processos incorretos podem desviar tráfego sem intenção. Adicione apenas processos confiáveis.",
       listLabel: "Nomes dos processos excluídos",
       placeholder: "v2raya\nv2ray\nchrome.exe",
       hint: "Separe por vírgulas ou quebras de linha. Duplicatas são removidas ao salvar.",
@@ -891,7 +953,8 @@ export default {
     moreActions: "Mais ações",
     disabledTag: "Desativado",
     retainedTag: "Mantido localmente",
-    retainedHint: "O provedor removeu ou renomeou este nó. Esta cópia mantém a conexão de um grupo existente.",
+    retainedHint:
+      "O provedor removeu ou renomeou este nó. Esta cópia mantém a conexão de um grupo existente.",
     connectedNodesTitle: "Nós conectados",
     locateHint: "Clique em um cartão para localizar o nó na lista",
     batchConnectTitle: "Conectar os nós selecionados a {group}",
@@ -902,11 +965,14 @@ export default {
   },
   onboarding: {
     step1Title: "1. Importar ou criar",
-    step1Desc: "Cole um URL de assinatura ou links de nós, ou escolha um arquivo de configuração ou código QR.",
+    step1Desc:
+      "Cole um URL de assinatura ou links de nós, ou escolha um arquivo de configuração ou código QR.",
     step2Title: "2. Selecionar e testar a latência",
-    step2Desc: "Adicione nós ao grupo de proxy e execute testes de ping ou HTTP em lote.",
+    step2Desc:
+      "Adicione nós ao grupo de proxy e execute testes de ping ou HTTP em lote.",
     step3Title: "3. Iniciar o proxy",
-    step3Desc: "Clique no controle de status na barra superior para iniciar o núcleo e configurar o roteamento.",
+    step3Desc:
+      "Clique no controle de status na barra superior para iniciar o núcleo e configurar o roteamento.",
   },
   settingTabs: {
     general: "Geral e proxy",
@@ -914,7 +980,8 @@ export default {
     updates: "Atualizações automáticas",
     tools: "Ferramentas e portas",
     appearance: "Aparência",
-    toolsDesc: "Gerencie portas locais, entradas personalizadas, regras de DNS, regras de roteamento e backups.",
+    toolsDesc:
+      "Gerencie portas locais, entradas personalizadas, regras de DNS, regras de roteamento e backups.",
   },
   logTools: {
     searchPlaceholder: "Filtrar registros por palavra-chave…",
@@ -927,15 +994,18 @@ export default {
   ruleOrder: {
     moveUp: "Mover para cima",
     moveDown: "Mover para baixo",
-    empty: "Ainda não há regras de roteamento personalizadas. Clique abaixo para adicionar uma.",
-    skippedEmpty: "Foram ignoradas {count} regras vazias sem condições de correspondência",
+    empty:
+      "Ainda não há regras de roteamento personalizadas. Clique abaixo para adicionar uma.",
+    skippedEmpty:
+      "Foram ignoradas {count} regras vazias sem condições de correspondência",
   },
   loginValidation: {
     emptyCredentials: "Digite o nome de usuário e a senha",
   },
   proxyGroupExtra: {
     saveAndReconnect: "Salvar e reconectar",
-    reconnectHint: "O núcleo está ativo. Salvar alterações nos membros causará uma breve reconexão.",
+    reconnectHint:
+      "O núcleo está ativo. Salvar alterações nos membros causará uma breve reconexão.",
     selectedSummary: "{count} nós selecionados",
   },
   serverForm: {
@@ -946,7 +1016,8 @@ export default {
     title: "Aparência e exibição",
     uiStyle: "Estilo visual",
     colorMode: "Modo de cor",
-    instantHint: "As alterações são aplicadas na hora e salvas automaticamente neste navegador",
+    instantHint:
+      "As alterações são aplicadas na hora e salvas automaticamente neste navegador",
     styles: {
       precision: {
         name: "Painel de precisão",
@@ -977,38 +1048,46 @@ export default {
       custom: "Personalizada",
     },
     customFontLabel: "Família de fontes personalizada",
-    customFontPlaceholder: "Digite a propriedade CSS font-family, por exemplo \"Inter\", sans-serif",
-    customFontHelp: "Digite os nomes das fontes instaladas no sistema, separados por vírgula. A aplicação é imediata.",
+    customFontPlaceholder:
+      'Digite a propriedade CSS font-family, por exemplo "Inter", sans-serif',
+    customFontHelp:
+      "Digite os nomes das fontes instaladas no sistema, separados por vírgula. A aplicação é imediata.",
     saveAsPreset: "Salvar como predefinição",
     resetFont: "Redefinir fonte",
     addPreset: "Adicionar predefinição",
-    addPresetTitle: "Adicionar uma predefinição de fonte personalizada e reutilizável",
+    addPresetTitle:
+      "Adicionar uma predefinição de fonte personalizada e reutilizável",
     addPresetLimitTitle: "Limite atingido ({max} predefinições)",
     deletePresetAria: "Excluir predefinição de fonte {name}",
     webFontTag: "Fonte da Web",
     presetCreatorTitle: "Nova predefinição de fonte",
-    presetCreatorHint: "Aceita fontes instaladas localmente e, se desejar, um URL de CSS para a fonte da Web.",
+    presetCreatorHint:
+      "Aceita fontes instaladas localmente e, se desejar, um URL de CSS para a fonte da Web.",
     presetNameLabel: "Nome da predefinição",
     presetNameAria: "Nome da fonte predefinida",
     presetNamePlaceholder: "Ex. LXGW WenKai",
     presetFamilyLabel: "CSS font-family",
     presetFamilyAria: "Propriedade font-family da predefinição",
-    presetFamilyPlaceholder: "Ex. \"LXGW WenKai\", \"PingFang SC\", sans-serif",
+    presetFamilyPlaceholder: 'Ex. "LXGW WenKai", "PingFang SC", sans-serif',
     presetUrlLabel: "URL do CSS da fonte da Web (opcional)",
     presetUrlAria: "URL da folha de estilos da fonte da Web (opcional)",
-    presetUrlPlaceholder: "https://fonts.googleapis.com/css2?family=... ou /fonts.css",
+    presetUrlPlaceholder:
+      "https://fonts.googleapis.com/css2?family=... ou /fonts.css",
     presetPreviewSample: "Aa Olá, mundo · Prévia do nó v2rayA 0123456789",
     presetSaveApply: "Salvar e aplicar",
     presetErrors: {
       emptyName: "Digite um nome para a predefinição",
       emptyFamily: "Digite um valor CSS para font-family",
-      limitReached: "É possível ter até {max} predefinições de fonte personalizadas",
+      limitReached:
+        "É possível ter até {max} predefinições de fonte personalizadas",
       duplicate: "Essa família de fontes já existe nas predefinições",
-      invalidUrl: "O URL da folha de estilos deve começar com https://, http:// ou /",
+      invalidUrl:
+        "O URL da folha de estilos deve começar com https://, http:// ou /",
     },
     previewTitle: "Prévia em tempo real",
     previewSampleTitle: "Hong Kong rápido 01 · Em execução",
-    previewSampleDesc: "As alterações de fonte e tamanho são aplicadas na hora e salvas neste navegador.",
+    previewSampleDesc:
+      "As alterações de fonte e tamanho são aplicadas na hora e salvas neste navegador.",
     reset: "Restaurar padrão",
     resetSuccess: "Configurações de exibição restauradas para os padrões",
     layoutWidth: "Largura do conteúdo",

@@ -12,8 +12,10 @@ export default {
     language: "Language",
   },
   common: {
-    languageLoadError: "Could not load the language. Check your connection and reload the page.",
-    dialogLoadError: "Could not load the dialog. Check your connection and reload the page.",
+    languageLoadError:
+      "Could not load the language. Check your connection and reload the page.",
+    dialogLoadError:
+      "Could not load the dialog. Check your connection and reload the page.",
     outboundSetting: "Proxy Group Setting",
     setting: "Setting",
     about: "About",
@@ -79,13 +81,17 @@ export default {
     filterName: "Node name",
     filterHost: "Server hostname",
     protocols: "Included protocols",
-    protocolsHelp: "Select none for all protocols. Combined with the regex filters.",
+    protocolsHelp:
+      "Select none for all protocols. Combined with the regex filters.",
     preview: "Preview filters",
-    previewHelp: "Preview saved nodes only. Refresh the subscription after saving to apply filters.",
-    previewResult: "Keep {matched} of {total} saved nodes. Applied on subscription refresh.",
+    previewHelp:
+      "Preview saved nodes only. Refresh the subscription after saving to apply filters.",
+    previewResult:
+      "Keep {matched} of {total} saved nodes. Applied on subscription refresh.",
     preferNodeDNS: "Use subscription DNS for node hostnames",
     nodeDNS: "Custom node DNS",
-    nodeDNSHelp: "One per line. Leave empty for provider DNS. Resolvers are tried in order and only match this subscription’s node hostnames. TinyTun mode is not supported; use redirect/tproxy.",
+    nodeDNSHelp:
+      "One per line. Leave empty for provider DNS. Resolvers are tried in order and only match this subscription’s node hostnames. TinyTun mode is not supported; use redirect/tproxy.",
     providerDNS: "Provider DNS",
     announcement: "Provider announcement",
     host: "Host",
@@ -93,7 +99,8 @@ export default {
     timeLastUpdate: "Datetime of Last Update",
     numberServers: "Number of Servers",
     subscription: "Subscription",
-    autoSelect: "Automatically connect to new servers from the subscription after an automatic update of the subscription",
+    autoSelect:
+      "Automatically connect to new servers from the subscription after an automatic update of the subscription",
     decryptPassword: "AES decryption password",
     credentialSaved: "Saved. Leave blank to keep it.",
     clearAgeCredential: "Remove saved AGE credential",
@@ -121,7 +128,8 @@ export default {
   },
   detectRule: {
     sourceIP: "Source IP",
-    uncertain: "An earlier condition could also match. Verify the outbound with a new connection.",
+    uncertain:
+      "An earlier condition could also match. Verify the outbound with a new connection.",
     startCore: "Start the proxy to verify this route.",
     domain: "Destination domain or IP",
     port: "Port",
@@ -143,7 +151,8 @@ export default {
     size: "Size",
     time: "Time",
     restore: "Restore",
-    restoreConfirm: "The database will be replaced with this backup and the service will restart. The current database is preserved as a safety copy. Continue?",
+    restoreConfirm:
+      "The database will be replaced with this backup and the service will restart. The current database is preserved as a safety copy. Continue?",
     restartRequired: "Backup prepared. Restart the v2rayA service to apply it.",
     restoring: "Restoring... the service will restart shortly",
     webdavUrl: "WebDAV URL",
@@ -180,13 +189,15 @@ export default {
     sources: "Source IPs or CIDRs (one per line)",
     selectOutbound: "Choose an outbound",
     any: "Any",
-    legacyNetwork: "This network-only rule was inactive in earlier versions. Enable it to apply it.",
+    legacyNetwork:
+      "This network-only rule was inactive in earlier versions. Enable it to apply it.",
     thisSource: "This device",
     thisInbound: "This inbound",
     thisPort: "This port",
     thisNetwork: "This network",
     reload: "Reload latest rules",
-    conflict: "Rules changed in another session. Reload to keep the connection draft and replace other local edits with the latest rules.",
+    conflict:
+      "Rules changed in another session. Reload to keep the connection draft and replace other local edits with the latest rules.",
     ips: "IP addresses and ranges (one per line)",
     title: "Routing Rules",
     note: "Rules in this list are checked from top to bottom. The first match sends the connection to the selected outbound group, direct, or block.",
@@ -223,9 +234,11 @@ export default {
     hour: "Select hour",
     coverage: "{seconds}s observed",
     noSample: "No samples",
-    noHistory: "No recorded hours. Turn on recording to collect traffic while the web interface is closed.",
+    noHistory:
+      "No recorded hours. Turn on recording to collect traffic while the web interface is closed.",
     waitHistory: "Waiting for samples from the running proxy.",
-    historyNote: "Local time. Includes bytes handled by the proxy core during sampled intervals.",
+    historyNote:
+      "Local time. Includes bytes handled by the proxy core during sampled intervals.",
     title: "Traffic",
     upload: "Upload",
     download: "Download",
@@ -264,7 +277,8 @@ export default {
     enableNode: "Enable",
     removeNodeWithMemory: "Delete and keep removed after refresh",
     removeNodeWithMemoryShort: "Delete and remember",
-    removeNodeConfirm: "This node will be deleted and will not reappear after the subscription refreshes. Continue?",
+    removeNodeConfirm:
+      "This node will be deleted and will not reappear after the subscription refreshes. Continue?",
     detectRule: "Detect Rule",
     connections: "Connections",
     traffic: "Traffic",
@@ -362,7 +376,8 @@ export default {
       backendSystemDefault: "System Default",
     },
     messages: {
-      inboundSniffing: "Sniff inbound traffic. If it is not turned on, some traffic may not be diverted correctly.",
+      inboundSniffing:
+        "Sniff inbound traffic. If it is not turned on, some traffic may not be diverted correctly.",
       gfwlist:
         "Based on modified time of file which sometimes is after latest version online.",
       transparentProxy:
@@ -373,9 +388,12 @@ export default {
         "Set the network interface prefixes that should not pass through the transparent proxy. Wildcard * is supported (automatically converted to + in iptables mode). For example: docker*, veth*, wg*, ppp*, br-*. Use commas to separate multiple prefixes.",
       tunAutoRoute:
         "When enabled, TinyTun automatically configures system routes. When disabled, you must provide custom setup/teardown scripts to configure routing yourself.",
-      tunBypassInterfaces: "Select interfaces to exclude from TUN proxying, or enter custom glob patterns below.",
-      tunProcessBackend: "Choose TinyTun's process exclusion method on Linux. TUN mode uses /proc scanning for broad compatibility; eBPF mode uses cgroupv2 hooks for more accurate process-level exclusion, requiring tinytun-ebpf.o at /usr/lib/tinytun/.",
-      tunExcludeProcesses: "Configure additional process names to bypass TinyTun. One name per line is recommended, e.g. chrome.exe or firefox.",
+      tunBypassInterfaces:
+        "Select interfaces to exclude from TUN proxying, or enter custom glob patterns below.",
+      tunProcessBackend:
+        "Choose TinyTun's process exclusion method on Linux. TUN mode uses /proc scanning for broad compatibility; eBPF mode uses cgroupv2 hooks for more accurate process-level exclusion, requiring tinytun-ebpf.o at /usr/lib/tinytun/.",
+      tunExcludeProcesses:
+        "Configure additional process names to bypass TinyTun. One name per line is recommended, e.g. chrome.exe or firefox.",
       pacMode: `Here you can set the splitting traffic rule of the rule port. By default, "Rule of Splitting Traffic" port is 20172 and HTTP protocol.`,
       preventDnsSpoofing: "",
       tcpFastOpen:
@@ -452,7 +470,8 @@ export default {
     colDomains: "Domain List",
     colOutbound: "Outbound",
     serverPlaceholder: "e.g. 8.8.8.8 or https://dns.google/dns-query",
-    domainsPlaceholder: "One per line, e.g. geosite:cn\nLeave empty for fallback DNS",
+    domainsPlaceholder:
+      "One per line, e.g. geosite:cn\nLeave empty for fallback DNS",
     addRule: "Add Rule",
     resetDefault: "Reset to Defaults",
     missingServer: "Enter a DNS server for every rule.",
@@ -525,8 +544,10 @@ export default {
   },
   import: {
     wireguardHostField: "The host setting {field} was skipped.",
-    wireguardDNS: "Interface DNS was saved with the node. System DNS settings are unchanged.",
-    wireguardPeers: "Each peer is a separate node. Use routing rules to select a peer by destination.",
+    wireguardDNS:
+      "Interface DNS was saved with the node. System DNS settings are unchanged.",
+    wireguardPeers:
+      "Each peer is a separate node. Use routing rules to select a peer by destination.",
     emptyFile: "The file is empty.",
     invalidSubscription: "Enter an HTTP or HTTPS subscription URL.",
     source: "Node links, subscription URL or configuration",
@@ -552,8 +573,7 @@ export default {
     history: "Historical result (test conditions unavailable)",
     custom: "HTTP custom target",
     skipped: "Skipped {count} changed or ambiguous nodes.",
-    message:
-      "Latency tests can take several minutes. Wait patiently please.",
+    message: "Latency tests can take several minutes. Wait patiently please.",
   },
   version: {
     higherVersionNeeded:
@@ -590,12 +610,15 @@ export default {
   },
   routingA: {
     messages: ["click the button 'Help&Manual' for help"],
-    inboundDeprecated: "Defining inbounds in RoutingA is deprecated. The generated JSON config will NOT include those inbound ports. Please use the custom inbound settings with RoutingA rules instead.",
-    inboundDeprecatedConfirm: "This RoutingA configuration contains deprecated inbound definitions. The generated config will not include those inbound ports. Continue saving?",
+    inboundDeprecated:
+      "Defining inbounds in RoutingA is deprecated. The generated JSON config will NOT include those inbound ports. Please use the custom inbound settings with RoutingA rules instead.",
+    inboundDeprecatedConfirm:
+      "This RoutingA configuration contains deprecated inbound definitions. The generated config will not include those inbound ports. Continue saving?",
   },
   regions: {
     title: "Group by region",
-    description: "Using node names in {count} subscriptions. Actual exits may differ. Up to 6 examples per category.",
+    description:
+      "Using node names in {count} subscriptions. Actual exits may differ. Up to 6 examples per category.",
     prefix: "Group name prefix (optional)",
     preview: "Preview",
     exists: "Exists",
@@ -604,7 +627,8 @@ export default {
     excluded: "Excluded",
     none: "No regions selected",
     create: "Create {count} groups",
-    created: "Created {count} dynamic groups. The current outbound is unchanged.",
+    created:
+      "Created {count} dynamic groups. The current outbound is unchanged.",
     changed: "Subscriptions or group names changed. Preview again.",
     failed: "Unable to read the result. Refresh and try again.",
     excludePattern: "Exclude names matching this regex (optional)",
@@ -630,7 +654,8 @@ export default {
     retrySource: "Retry this subscription",
     changedProbes: "Update and test changed nodes",
     retry: "Retry tests only",
-    progress: "Tests {completed}/{planned} · passed {succeeded} · failed {failed} · saved {saved} · skipped {skipped}",
+    progress:
+      "Tests {completed}/{planned} · passed {succeeded} · failed {failed} · saved {saved} · skipped {skipped}",
     probe_busy: "Test busy. Subscription changes saved. Tests pending.",
     probe_timeout: "Node timed out",
     probe_dns: "Node DNS lookup failed",
@@ -644,7 +669,8 @@ export default {
     start: "Update selected subscriptions",
     reloads: "Core reloads {count}",
     recent: "Recent updates",
-    delta: "Added {added} · changed {changed} · removed {removed} · kept locally {retained} · skipped {skipped}",
+    delta:
+      "Added {added} · changed {changed} · removed {removed} · kept locally {retained} · skipped {skipped}",
     dnsChanged: "Node DNS changed",
     backendChanged: "Backend changed for {count} nodes",
     queued: "Queued",
@@ -663,11 +689,13 @@ export default {
     publish_failed: "Save or reload failed",
     expired: "Job expired. The node list was refreshed.",
     reconnecting: "Unable to load progress. Retrying.",
-    unknown: "The outcome is unknown. Repeat the same selection to retrieve the original job.",
+    unknown:
+      "The outcome is unknown. Repeat the same selection to retrieve the original job.",
   },
   checks: {
     title: "Check settings",
-    scope: "Checks node connection encryption and certificate verification locally. No connections or configuration changes are made.",
+    scope:
+      "Checks node connection encryption and certificate verification locally. No connections or configuration changes are made.",
     filter: "Filter by result",
     all: "All nodes",
     changed: "The node list changed. Refresh and check it again.",
@@ -675,8 +703,10 @@ export default {
     noFinding: "No issues found by these checks",
     unchecked: "Unable to check this configuration offline",
     localPlaintext: "Unencrypted connection to a local or private node",
-    plainTransport: "The connection to this node is unencrypted. Use only on a trusted network.",
-    skipVerify: "Certificate verification is disabled. Check that this is intentional.",
+    plainTransport:
+      "The connection to this node is unencrypted. Use only on a trusted network.",
+    skipVerify:
+      "Certificate verification is disabled. Check that this is intentional.",
   },
   udpTest: {
     title: "UDP connectivity",
@@ -699,7 +729,8 @@ export default {
     once: "This path uses a random or round-robin group. The result applies to this connection only.",
     exit_config: "The exit IP service is disabled or invalid.",
     exit_choice: "Select one valid node or one outbound group.",
-    exit_unavailable: "Path unavailable. Check node settings, group connections and the running core.",
+    exit_unavailable:
+      "Path unavailable. Check node settings, group connections and the running core.",
     exit_changed: "The proxy changed or stopped during the check. Try again.",
     exit_timeout: "The check timed out. Try again later.",
     exit_response: "The service did not return a valid IP address.",
@@ -710,12 +741,15 @@ export default {
     hint: "Paste or select an Xray or sing-box file. Only editable SOCKS5 and Shadowsocks nodes are extracted. Listeners, routes, DNS and scripts are ignored.",
     preview: "Preview outbounds",
     apply: "Import selected ({n})",
-    summary: "{valid} of {total} entries can be imported. Preview valid for 15 minutes.",
+    summary:
+      "{valid} of {total} entries can be imported. Preview valid for 15 minutes.",
     all: "Select all supported",
     none: "Clear selection",
     json_mode: "Only local JSON text or a file is accepted.",
-    json_invalid: "Enter a JSON object with a nonempty outbounds array. Check for syntax errors or duplicate keys.",
-    json_limit: "Input too large or complex. Limits are 2 MiB, 1,024 outbounds and 32 levels.",
+    json_invalid:
+      "Enter a JSON object with a nonempty outbounds array. Check for syntax errors or duplicate keys.",
+    json_limit:
+      "Input too large or complex. Limits are 2 MiB, 1,024 outbounds and 32 levels.",
     json_expired: "The preview expired or changed. Preview again.",
     json_selection: "Select valid entries again.",
     json_store: "Write failed. No nodes in this batch were saved.",
@@ -733,7 +767,8 @@ export default {
     strategy: "Selection strategy",
     roundRobin: "Round robin",
     random: "Random",
-    perConnection: "Each new connection selects an exit and may pick an unavailable node. Groups with one member always use that node.",
+    perConnection:
+      "Each new connection selects an exit and may pick an unavailable node. Groups with one member always use that node.",
     probeURL: "Probe URL",
     probeInterval: "Probe interval (e.g. 60s)",
     membersAfterSave: "Members after saving",
@@ -746,12 +781,14 @@ export default {
     regex: "Regular expression",
     previewMembers: "Preview member changes",
     matched: "{count} matching nodes",
-    keepPrevious: "No matches. Existing members that are still enabled will be kept.",
+    keepPrevious:
+      "No matches. Existing members that are still enabled will be kept.",
     addMembers: "Add",
     removeMembers: "Remove",
     preProxy: "Upstream proxy group",
     noPreProxy: "None (connect to nodes directly)",
-    preProxyHelp: "Connect to this group through the selected group, which must be active. Native VMess/VLESS/Trojan/SS/SOCKS/HTTP nodes are supported; external plugins and other protocols return an explicit error.",
+    preProxyHelp:
+      "Connect to this group through the selected group, which must be active. Native VMess/VLESS/Trojan/SS/SOCKS/HTTP nodes are supported; external plugins and other protocols return an explicit error.",
     addMessage: "Please input the proxy group name you want to add:",
     deleteMessage:
       'Be sure to <b>DELETE</b> the outbound "{outboundName}"? It is not reversible.',
@@ -800,24 +837,24 @@ export default {
     title: "White IP Groups",
     messages: [
       "The selected IP group will bypass the XRay/V2Ray core and go directly outbound (through Nftables/Iptables). Please ensure your DNS server is reliable and free of contamination so that clients can resolve the correct IPs.",
-      "It's best to use this feature when your system is using Nftables, as iptables may experience performance issues when adding a large number of IPs."
+      "It's best to use this feature when your system is using Nftables, as iptables may experience performance issues when adding a large number of IPs.",
     ],
     formName1: "Hold down Ctrl to select multiple items.",
     formName2: "Custom IPs (one per line, standard CIDR format)",
     formPlaceholder2: "172.30.0.0/16\nfd00:aaaa:bbbb::/48",
-    invalidCustomIps:"Invalid Custom IPs",
-    cn: 'China Mainland',
-    private: 'Private',
-    us: 'United States',
-    cloudflare: 'Cloudflare',
+    invalidCustomIps: "Invalid Custom IPs",
+    cn: "China Mainland",
+    private: "Private",
+    us: "United States",
+    cloudflare: "Cloudflare",
   },
   domainsExcluded: {
     title: "Domains Excluded",
     messages: [
-      "A list of domain names. If the traffic sniffing result matches a domain name in this list, the target address will not be reset."
+      "A list of domain names. If the traffic sniffing result matches a domain name in this list, the target address will not be reset.",
     ],
     formName: "Domains Excluded List",
-    formPlaceholder: "courier.push.apple.com\nMijia Cloud\ndlg.io.mi.com"
+    formPlaceholder: "courier.push.apple.com\nMijia Cloud\ndlg.io.mi.com",
   },
   gfwList: {
     confirmRemoval: "Delete the local GFWList?",
@@ -825,27 +862,31 @@ export default {
     messages: [
       "If accessing GitHub is difficult in your current environment, you can download the latest GFWList（geosite.dat）from GitHub（https://github.com/v2rayA/dist-v2ray-rules-dat）, upload it to your server, and then enter your server address here to download it.",
       "If the input form is empty it will automatically download from Github, otherwise it will download using the custom link",
-      "Rules are checked before installation. Updating rules in use restarts the core and interrupts connections. If startup fails, v2rayA will try to restore the previous version."
+      "Rules are checked before installation. Updating rules in use restarts the core and interrupts connections. If startup fails, v2rayA will try to restore the previous version.",
     ],
     formName: "Custom Download Link",
-    wrongCustomLink: "wrong custom download link"
+    wrongCustomLink: "wrong custom download link",
   },
   tinytun: {
     routeScript: {
       title: "TinyTun Custom Route Script",
-      warning: "Warning: Incorrect scripts may break your network or system routing. Make sure you know what you are doing before saving.",
+      warning:
+        "Warning: Incorrect scripts may break your network or system routing. Make sure you know what you are doing before saving.",
       shellType: "Shell Type",
       customShell: "Custom (specify path below)",
       shellPath: "Shell Path",
       shellPathPlaceholder: "/usr/bin/bash",
       setupScript: "Setup Script (runs after TinyTun starts)",
-      setupScriptPlaceholder: "# Script to configure routes when TinyTun starts\n# e.g. ip route add default dev tun0",
+      setupScriptPlaceholder:
+        "# Script to configure routes when TinyTun starts\n# e.g. ip route add default dev tun0",
       teardownScript: "Teardown Script (runs before TinyTun stops)",
-      teardownScriptPlaceholder: "# Script to remove routes when TinyTun stops\n# e.g. ip route del default dev tun0",
+      teardownScriptPlaceholder:
+        "# Script to remove routes when TinyTun stops\n# e.g. ip route del default dev tun0",
     },
     processExclude: {
       title: "TinyTun Custom Process Exclusion",
-      warning: "Warning: incorrect process names may bypass traffic unexpectedly. Add only trusted process names.",
+      warning:
+        "Warning: incorrect process names may bypass traffic unexpectedly. Add only trusted process names.",
       listLabel: "Excluded Process Names",
       placeholder: "v2raya\nv2ray\nchrome.exe",
       hint: "Supports comma or newline separators. Values are deduplicated when saved.",
@@ -889,7 +930,8 @@ export default {
     moreActions: "More actions",
     disabledTag: "Disabled",
     retainedTag: "Kept locally",
-    retainedHint: "The provider removed or renamed this node. This copy keeps an existing group connected.",
+    retainedHint:
+      "The provider removed or renamed this node. This copy keeps an existing group connected.",
     connectedNodesTitle: "Connected Nodes",
     locateHint: "Click a card to locate in list",
     batchConnectTitle: "Connect selected nodes to {group}",
@@ -900,11 +942,13 @@ export default {
   },
   onboarding: {
     step1Title: "1. Import or Create",
-    step1Desc: "Paste a subscription URL, node links, or pick a config file / QR code.",
+    step1Desc:
+      "Paste a subscription URL, node links, or pick a config file / QR code.",
     step2Title: "2. Select & Test Latency",
     step2Desc: "Add nodes to your proxy group and run batch ping/HTTP checks.",
     step3Title: "3. Start Proxy",
-    step3Desc: "Click the status toggle in the top bar to start core and configure routing.",
+    step3Desc:
+      "Click the status toggle in the top bar to start core and configure routing.",
   },
   settingTabs: {
     general: "General & Proxy",
@@ -912,7 +956,8 @@ export default {
     updates: "Auto Updates",
     tools: "Tools & Ports",
     appearance: "Appearance",
-    toolsDesc: "Manage local ports, custom inbounds, DNS rules, routing rules, and backups.",
+    toolsDesc:
+      "Manage local ports, custom inbounds, DNS rules, routing rules, and backups.",
   },
   logTools: {
     searchPlaceholder: "Filter logs by keyword…",
@@ -933,7 +978,8 @@ export default {
   },
   proxyGroupExtra: {
     saveAndReconnect: "Save & Reconnect",
-    reconnectHint: "Core is running; saving member changes will briefly reconnect.",
+    reconnectHint:
+      "Core is running; saving member changes will briefly reconnect.",
     selectedSummary: "{count} node(s) selected",
   },
   serverForm: {
@@ -976,7 +1022,8 @@ export default {
     },
     customFontLabel: "Custom Font Family",
     customFontPlaceholder: 'Enter CSS font-family, e.g. "Inter", sans-serif',
-    customFontHelp: "Enter font names installed on your system (comma-separated). Applied live.",
+    customFontHelp:
+      "Enter font names installed on your system (comma-separated). Applied live.",
     saveAsPreset: "Save as Preset",
     resetFont: "Reset Font",
     addPreset: "Add Preset",
@@ -985,7 +1032,8 @@ export default {
     deletePresetAria: "Delete font preset {name}",
     webFontTag: "Web Font",
     presetCreatorTitle: "New Font Preset",
-    presetCreatorHint: "Supports locally installed fonts, plus an optional Web font CSS URL.",
+    presetCreatorHint:
+      "Supports locally installed fonts, plus an optional Web font CSS URL.",
     presetNameLabel: "Preset Name",
     presetNameAria: "Preset Font Name",
     presetNamePlaceholder: "e.g. LXGW WenKai",
@@ -994,7 +1042,8 @@ export default {
     presetFamilyPlaceholder: 'e.g. "LXGW WenKai", "PingFang SC", sans-serif',
     presetUrlLabel: "Web Font CSS URL (Optional)",
     presetUrlAria: "Web Font Stylesheet URL (Optional)",
-    presetUrlPlaceholder: "https://fonts.googleapis.com/css2?family=... or /fonts.css",
+    presetUrlPlaceholder:
+      "https://fonts.googleapis.com/css2?family=... or /fonts.css",
     presetPreviewSample: "Aa Hello World · v2rayA Node Preview 0123456789",
     presetSaveApply: "Save & Apply",
     presetErrors: {
@@ -1006,7 +1055,8 @@ export default {
     },
     previewTitle: "Live Preview",
     previewSampleTitle: "Hong Kong Fast 01 · Running",
-    previewSampleDesc: "Font and size changes apply immediately and are saved in this browser.",
+    previewSampleDesc:
+      "Font and size changes apply immediately and are saved in this browser.",
     reset: "Reset Default",
     resetSuccess: "Display settings restored to defaults",
     layoutWidth: "Content Width",

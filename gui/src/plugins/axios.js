@@ -17,7 +17,11 @@ axios.defaults.timeout = 60 * 1000; // timeout: 60秒
 
 axios.interceptors.request.use(
   (config) => {
-    if (localStorage.getItem("token") && !config.skipBackendAuth && isBackendRequest(config)) {
+    if (
+      localStorage.getItem("token") &&
+      !config.skipBackendAuth &&
+      isBackendRequest(config)
+    ) {
       config.headers.Authorization = `${localStorage["token"]}`;
       config.headers["X-V2raya-Request-Id"] = config.requestId || nanoid();
     }
@@ -100,14 +104,19 @@ axios.interceptors.response.use(
     }
     if (err.response && err.response.status === 401) {
       const reqUrl = (err.config && err.config.url) || "";
-      const isAuthAction = reqUrl.includes("/api/login") || reqUrl.includes("/api/account");
+      const isAuthAction =
+        reqUrl.includes("/api/login") || reqUrl.includes("/api/account");
       if (isAuthAction) {
         // Let login/register request callers handle their own UI state.
         return Promise.reject(err);
       }
 
       const token = localStorage.getItem("token");
-      if (token && isBackendRequest(err.config) && err.config.headers?.Authorization === token) {
+      if (
+        token &&
+        isBackendRequest(err.config) &&
+        err.config.headers?.Authorization === token
+      ) {
         // Centralize auth recovery in App.vue's mounted() flow to avoid
         // programmatic modal stacking and overlay conflicts.
         localStorage.removeItem("token");
@@ -121,7 +130,7 @@ axios.interceptors.response.use(
       // https frontend communicating with http backend
       if (host === "localhost" || host === "local" || host === "127.0.0.1") {
         if (browser.versions.webKit) {
-          // Chrome and other WebKit browsers allow access to http://localhost, 
+          // Chrome and other WebKit browsers allow access to http://localhost,
           // failures are likely due to backend service not being started.
           informNotRunning(u.source.replace(u.relative, ""));
           return Promise.reject(err);

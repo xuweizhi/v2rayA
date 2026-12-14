@@ -4,7 +4,11 @@
     <b-navbar ref="navs" fixed-top shadow type="is-light" class="app-navbar">
       <template slot="brand">
         <b-navbar-item href="/">
-          <img src="@/assets/img/logo2.png" alt="v2rayA" class="logo no-select" />
+          <img
+            src="@/assets/img/logo2.png"
+            alt="v2rayA"
+            class="logo no-select"
+          />
         </b-navbar-item>
         <b-navbar-item tag="div">
           <button
@@ -52,8 +56,16 @@
       <template slot="start"></template>
 
       <template slot="end">
-        <b-dropdown position="is-bottom-left" aria-role="menu" class="toolsdropdown">
-          <button slot="trigger" class="navbar-item navbar-dropdown-trigger" type="button">
+        <b-dropdown
+          position="is-bottom-left"
+          aria-role="menu"
+          class="toolsdropdown"
+        >
+          <button
+            slot="trigger"
+            class="navbar-item navbar-dropdown-trigger"
+            type="button"
+          >
             <i class="mdi mdi-tools app-nav-icon" aria-hidden="true"></i>
             <span class="no-select">{{ $t("dashboard.tools") }}</span>
             <i class="mdi mdi-menu-down" aria-hidden="true"></i>
@@ -64,7 +76,10 @@
             class="no-select"
             @click="openNodeAction('handleClickConnections')"
           >
-            <i class="mdi mdi-cloud-outline app-menu-icon" aria-hidden="true"></i>
+            <i
+              class="mdi mdi-cloud-outline app-menu-icon"
+              aria-hidden="true"
+            ></i>
             {{ $t("operations.connections") }}
           </b-dropdown-item>
           <b-dropdown-item
@@ -73,7 +88,10 @@
             class="no-select"
             @click="handleClickTraffic"
           >
-            <i class="mdi mdi-chart-areaspline app-menu-icon" aria-hidden="true"></i>
+            <i
+              class="mdi mdi-chart-areaspline app-menu-icon"
+              aria-hidden="true"
+            ></i>
             {{ $t("operations.traffic") }}
           </b-dropdown-item>
           <b-dropdown-item
@@ -98,12 +116,20 @@
             class="no-select"
             @click="handleClickLogs"
           >
-            <i class="mdi mdi-text-box-outline app-menu-icon" aria-hidden="true"></i>
+            <i
+              class="mdi mdi-text-box-outline app-menu-icon"
+              aria-hidden="true"
+            ></i>
             {{ $t("common.log") }}
           </b-dropdown-item>
         </b-dropdown>
 
-        <b-navbar-item tag="button" type="button" class="navbar-action" @click.native="handleClickSetting">
+        <b-navbar-item
+          tag="button"
+          type="button"
+          class="navbar-action"
+          @click.native="handleClickSetting"
+        >
           <i class="mdi mdi-cog-outline app-nav-icon" aria-hidden="true"></i>
           {{ $t("common.setting") }}
         </b-navbar-item>
@@ -134,24 +160,50 @@
           @click.native="toggleTheme"
         >
           <i
-            :class="themePreference === 'auto' ? 'mdi mdi-theme-light-dark' : (isDarkTheme ? 'mdi mdi-weather-sunny' : 'mdi mdi-weather-night')"
+            :class="
+              themePreference === 'auto'
+                ? 'mdi mdi-theme-light-dark'
+                : isDarkTheme
+                ? 'mdi mdi-weather-sunny'
+                : 'mdi mdi-weather-night'
+            "
             class="app-nav-icon"
             aria-hidden="true"
           ></i>
           <span class="theme-nav-label">{{ themeSwitchLabel }}</span>
         </b-navbar-item>
 
-        <b-dropdown position="is-bottom-left" aria-role="menu" style="margin-right: 10px" class="menudropdown">
-          <button slot="trigger" class="navbar-item navbar-dropdown-trigger" type="button">
-            <i class="mdi mdi-account-circle-outline app-nav-icon" aria-hidden="true"></i>
+        <b-dropdown
+          position="is-bottom-left"
+          aria-role="menu"
+          style="margin-right: 10px"
+          class="menudropdown"
+        >
+          <button
+            slot="trigger"
+            class="navbar-item navbar-dropdown-trigger"
+            type="button"
+          >
+            <i
+              class="mdi mdi-account-circle-outline app-nav-icon"
+              aria-hidden="true"
+            ></i>
             <span class="no-select">{{ username }}</span>
             <i class="mdi mdi-menu-down" aria-hidden="true"></i>
           </button>
-          <b-dropdown-item custom aria-role="menuitem" class="menu-section-header">
+          <b-dropdown-item
+            custom
+            aria-role="menuitem"
+            class="menu-section-header"
+          >
             {{ $t("common.loggedAs", { username }) }}
           </b-dropdown-item>
           <hr class="dropdown-divider" />
-          <b-dropdown-item custom aria-role="menuitem" class="menu-section-title">
+          <b-dropdown-item
+            custom
+            aria-role="menuitem"
+            class="menu-section-title"
+          >
             <i class="mdi mdi-earth" aria-hidden="true"></i>
             {{ $t("dashboard.language") }}
           </b-dropdown-item>
@@ -171,15 +223,34 @@
             ></i>
           </b-dropdown-item>
           <hr class="dropdown-divider" />
-          <b-dropdown-item aria-role="menuitem" class="no-select" @click="handleClickAppearance">
-            <i class="mdi mdi-palette-outline app-menu-icon" aria-hidden="true"></i>
+          <b-dropdown-item
+            aria-role="menuitem"
+            class="no-select"
+            @click="handleClickAppearance"
+          >
+            <i
+              class="mdi mdi-palette-outline app-menu-icon"
+              aria-hidden="true"
+            ></i>
             {{ $t("appearance.title") }}
           </b-dropdown-item>
-          <b-dropdown-item aria-role="menuitem" class="no-select" @click="handleClickAbout">
-            <i class="mdi mdi-information-outline app-menu-icon" aria-hidden="true"></i>
+          <b-dropdown-item
+            aria-role="menuitem"
+            class="no-select"
+            @click="handleClickAbout"
+          >
+            <i
+              class="mdi mdi-information-outline app-menu-icon"
+              aria-hidden="true"
+            ></i>
             {{ $t("common.about") }}
           </b-dropdown-item>
-          <b-dropdown-item value="logout" aria-role="menuitem" class="no-select" @click="handleClickLogout">
+          <b-dropdown-item
+            value="logout"
+            aria-role="menuitem"
+            class="no-select"
+            @click="handleClickLogout"
+          >
             <i class="mdi mdi-logout app-menu-icon" aria-hidden="true"></i>
             {{ $t("operations.logout") }}
           </b-dropdown-item>
@@ -211,7 +282,15 @@
         @active-nodes="openNodeAction('toggleSidebar')"
       />
     </node>
-    <b-modal :active.sync="loginModalActive" :can-cancel="false" has-modal-card trap-focus aria-role="dialog" aria-modal class="modal-login modal-login-app">
+    <b-modal
+      :active.sync="loginModalActive"
+      :can-cancel="false"
+      has-modal-card
+      trap-focus
+      aria-role="dialog"
+      aria-modal
+      class="modal-login modal-login-app"
+    >
       <ModalLogin :first="loginModalFirst" @close="loginModalActive = false" />
     </b-modal>
     <div id="login"></div>
@@ -304,9 +383,12 @@ export default {
       if (this.runningState.status) {
         return this.runningState.status;
       }
-      if (this.runningState.running === this.$t("common.isRunning")) return "running";
-      if (this.runningState.running === this.$t("common.waitingNetwork")) return "waiting";
-      if (this.runningState.running === this.$t("common.notRunning")) return "stopped";
+      if (this.runningState.running === this.$t("common.isRunning"))
+        return "running";
+      if (this.runningState.running === this.$t("common.waitingNetwork"))
+        return "waiting";
+      if (this.runningState.running === this.$t("common.notRunning"))
+        return "stopped";
       return "checking";
     },
     statusActionTitle() {
@@ -321,7 +403,8 @@ export default {
     connectedNodeCount() {
       const list = this.runningState.connectedServer;
       if (!Array.isArray(list)) return 0;
-      return list.filter((s) => (s.outbound || "proxy") === this.activeOutbound).length;
+      return list.filter((s) => (s.outbound || "proxy") === this.activeOutbound)
+        .length;
     },
     currentLangLabel() {
       const lang = this.langs.find((l) => l.flag === this.currentLocale);
@@ -360,19 +443,23 @@ export default {
         this.$axios({
           url: apiRoot + "/account",
           method: "get",
-        }).then((res) => {
-          if (this.appDestroyed) return;
-          if (res.data.code === "SUCCESS") {
-            const hasAnyAccounts = !!(res.data.data && res.data.data.hasAnyAccounts);
-            // first=true -> register flow, first=false -> login flow
-            this.showLoginModal(!hasAnyAccounts);
-          }
-        }).catch(() => {
-          if (retries > 0 && !this.appDestroyed) {
-            // 网络错误时延迟重试，避免因后端尚未就绪而错过注册页面
-            setTimeout(() => checkAccount(retries - 1), 2000);
-          }
-        });
+        })
+          .then((res) => {
+            if (this.appDestroyed) return;
+            if (res.data.code === "SUCCESS") {
+              const hasAnyAccounts = !!(
+                res.data.data && res.data.data.hasAnyAccounts
+              );
+              // first=true -> register flow, first=false -> login flow
+              this.showLoginModal(!hasAnyAccounts);
+            }
+          })
+          .catch(() => {
+            if (retries > 0 && !this.appDestroyed) {
+              // 网络错误时延迟重试，避免因后端尚未就绪而错过注册页面
+              setTimeout(() => checkAccount(retries - 1), 2000);
+            }
+          });
       };
       checkAccount();
       // 无 token 时跳过需要认证的请求，注册/登录后会自动 remount
@@ -406,7 +493,9 @@ export default {
         localStorage["version"] = res.data.data.version;
         if (res.data.data.coreVersionValid === false) {
           this.$buefy.toast.open({
-            message: this.$t("version.coreVersionMismatch", { err: res.data.data.coreVersionErr || "" }),
+            message: this.$t("version.coreVersionMismatch", {
+              err: res.data.data.coreVersionErr || "",
+            }),
             type: "is-danger",
             position: "is-top",
             queue: false,
@@ -448,10 +537,13 @@ export default {
       this.ws = null;
     }
     if (this._darkMediaQuery && this._onSystemThemeChange) {
-      this._darkMediaQuery.removeEventListener('change', this._onSystemThemeChange);
+      this._darkMediaQuery.removeEventListener(
+        "change",
+        this._onSystemThemeChange
+      );
     }
     if (this._onThemeChangeRequest) {
-      window.removeEventListener('va-theme-change', this._onThemeChangeRequest);
+      window.removeEventListener("va-theme-change", this._onThemeChangeRequest);
     }
   },
   methods: {
@@ -488,7 +580,9 @@ export default {
       if (basePath.endsWith("/api")) {
         basePath = basePath.slice(0, -4);
       }
-      url = `${protocol}://${u.host}:${u.port}${basePath}/api/message?Authorization=${encodeURIComponent(token)}`;
+      url = `${protocol}://${u.host}:${
+        u.port
+      }${basePath}/api/message?Authorization=${encodeURIComponent(token)}`;
       if (this.ws) {
         this.ws.onclose = null;
         this.ws.close();
@@ -529,7 +623,11 @@ export default {
         if (that.wsReconnectTimer) clearTimeout(that.wsReconnectTimer);
         that.wsReconnectTimer = setTimeout(() => {
           that.wsReconnectTimer = null;
-          if (!that.appDestroyed && that.ws === null && localStorage.getItem("token")) {
+          if (
+            !that.appDestroyed &&
+            that.ws === null &&
+            localStorage.getItem("token")
+          ) {
             that.connectWsMessage();
           }
         }, delay);
@@ -540,17 +638,20 @@ export default {
       if (
         msg.type === "observatory" &&
         msg.body.outboundName === this.outboundName &&
-        (this.outboundStrategies[this.outboundName] || "leastping") === "leastping"
+        (this.outboundStrategies[this.outboundName] || "leastping") ===
+          "leastping"
       ) {
         this.observatory = msg;
       }
       if (msg.type === "running_state" && msg.body) {
         if (msg.body.running === false) {
           this.recordTraffic({ up: 0, down: 0 });
-          this.$refs.nodeRef && this.$refs.nodeRef.notifyStopped(!!msg.body.networkPaused);
+          this.$refs.nodeRef &&
+            this.$refs.nodeRef.notifyStopped(!!msg.body.networkPaused);
         } else {
           this.refreshOutboundGroups();
-          this.$refs.nodeRef && this.$refs.nodeRef.notifyRunning(!!msg.body.networkPaused);
+          this.$refs.nodeRef &&
+            this.$refs.nodeRef.notifyRunning(!!msg.body.networkPaused);
         }
       }
       if (msg.type === "traffic" && msg.body) {
@@ -565,7 +666,10 @@ export default {
       this.traffic.up = safeNumber(body.up);
       this.traffic.down = safeNumber(body.down);
       this.traffic.upTotal = safeNumber(body.upTotal, this.traffic.upTotal);
-      this.traffic.downTotal = safeNumber(body.downTotal, this.traffic.downTotal);
+      this.traffic.downTotal = safeNumber(
+        body.downTotal,
+        this.traffic.downTotal
+      );
       this.traffic.samples.push({
         up: this.traffic.up,
         down: this.traffic.down,
@@ -576,7 +680,12 @@ export default {
       }
     },
     handleClickDiagnose() {
-      this.$buefy.modal.open({ parent: this, component: ModalDiagnose, hasModalCard: true, props: { initialOutbound: this.activeOutbound } });
+      this.$buefy.modal.open({
+        parent: this,
+        component: ModalDiagnose,
+        hasModalCard: true,
+        props: { initialOutbound: this.activeOutbound },
+      });
     },
     handleClickTraffic() {
       this.$buefy.modal.open({
@@ -648,8 +757,9 @@ export default {
         if (
           typeof this.runningState.outboundToServerName[outbound] === "number"
         ) {
-          return `${outbound} - ${this.$t("common.loadBalance")} (${this.runningState.outboundToServerName[outbound]
-            })`;
+          return `${outbound} - ${this.$t("common.loadBalance")} (${
+            this.runningState.outboundToServerName[outbound]
+          })`;
         } else {
           return `${outbound} - ${this.runningState.outboundToServerName[outbound]}`;
         }
@@ -743,10 +853,15 @@ export default {
                   );
               }
               if (this.$refs.nodeRef) {
-                if (typeof this.$refs.nodeRef.updateConnectView === "function") {
+                if (
+                  typeof this.$refs.nodeRef.updateConnectView === "function"
+                ) {
                   this.$refs.nodeRef.updateConnectView();
                 }
-                if (typeof this.$refs.nodeRef.syncLatestNodeOverview === "function") {
+                if (
+                  typeof this.$refs.nodeRef.syncLatestNodeOverview ===
+                  "function"
+                ) {
                   this.$refs.nodeRef.syncLatestNodeOverview();
                 }
               }
@@ -813,8 +928,12 @@ export default {
         waiting: this.$t("common.waitingNetwork"),
         checking: this.$t("common.checkRunning"),
       };
-      this.runningState.running = labelMap[this.statusState] || this.$t("common.checkRunning");
-      if (this.$refs.nodeRef && typeof this.$refs.nodeRef.refreshStatusLabel === "function") {
+      this.runningState.running =
+        labelMap[this.statusState] || this.$t("common.checkRunning");
+      if (
+        this.$refs.nodeRef &&
+        typeof this.$refs.nodeRef.refreshStatusLabel === "function"
+      ) {
         this.$refs.nodeRef.refreshStatusLabel();
       }
     },
@@ -867,7 +986,8 @@ export default {
             that.handleNoviceModeChange(novice);
           },
           "settings-updated"() {
-            if (that.$refs.dashboardSummary) that.$refs.dashboardSummary.refreshSetting();
+            if (that.$refs.dashboardSummary)
+              that.$refs.dashboardSummary.refreshSetting();
           },
         },
       });
@@ -891,14 +1011,20 @@ export default {
     handleClickStatus() {
       if (this.statusBusy) return;
       const applyStatusPayload = (data, defaultRunning) => {
-        const running = data && data.running !== undefined ? !!data.running : defaultRunning;
+        const running =
+          data && data.running !== undefined ? !!data.running : defaultRunning;
         const node = this.$refs.nodeRef;
         if (data?.touch && node?.ready) {
-          if (!node.applyConnectionState({ ...data, running })) node.syncLatestNodeOverview(true);
+          if (!node.applyConnectionState({ ...data, running }))
+            node.syncLatestNodeOverview(true);
           return;
         }
         const networkPaused = !!(data && data.networkPaused);
-        const status = running ? "running" : networkPaused ? "waiting" : "stopped";
+        const status = running
+          ? "running"
+          : networkPaused
+          ? "waiting"
+          : "stopped";
         const label = running
           ? this.$t("common.isRunning")
           : networkPaused
@@ -909,7 +1035,9 @@ export default {
           running: label,
           networkPaused,
           connectedServer:
-            data && data.touch ? data.touch.connectedServer : this.runningState.connectedServer,
+            data && data.touch
+              ? data.touch.connectedServer
+              : this.runningState.connectedServer,
         });
       };
       if (this.statusState === "stopped" || this.statusState === "waiting") {
@@ -939,7 +1067,10 @@ export default {
             .catch((err) => {
               if (!axios.isCancel(err)) {
                 this.$buefy.toast.open({
-                  message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
+                  message:
+                    err?.response?.data?.message ||
+                    err?.message ||
+                    this.$t("common.fail"),
                   type: "is-warning",
                   duration: 5000,
                   position: "is-top",
@@ -974,7 +1105,10 @@ export default {
           })
           .catch((err) => {
             this.$buefy.toast.open({
-              message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
+              message:
+                err?.response?.data?.message ||
+                err?.message ||
+                this.$t("common.fail"),
               type: "is-warning",
               duration: 5000,
               position: "is-top",
@@ -991,35 +1125,39 @@ export default {
       this.$remount();
     },
     initTheme() {
-      const stored = localStorage.getItem('theme');
-      this.themePreference = (stored === 'dark' || stored === 'light') ? stored : 'auto';
-      this._darkMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      const stored = localStorage.getItem("theme");
+      this.themePreference =
+        stored === "dark" || stored === "light" ? stored : "auto";
+      this._darkMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
       this._onSystemThemeChange = (e) => {
         this.systemDark = e.matches;
         this.applyThemeClass();
       };
-      this._darkMediaQuery.addEventListener('change', this._onSystemThemeChange);
+      this._darkMediaQuery.addEventListener(
+        "change",
+        this._onSystemThemeChange
+      );
       this._onThemeChangeRequest = (e) => {
         const pref = e && e.detail;
-        if (pref === 'auto' || pref === 'light' || pref === 'dark') {
+        if (pref === "auto" || pref === "light" || pref === "dark") {
           this.setThemePreference(pref);
         }
       };
-      window.addEventListener('va-theme-change', this._onThemeChangeRequest);
+      window.addEventListener("va-theme-change", this._onThemeChangeRequest);
       this.applyThemeClass();
     },
     applyThemeClass() {
-      document.body.classList.toggle('theme-dark', this.isDarkTheme);
-      document.documentElement.classList.toggle('theme-dark', this.isDarkTheme);
+      document.body.classList.toggle("theme-dark", this.isDarkTheme);
+      document.documentElement.classList.toggle("theme-dark", this.isDarkTheme);
     },
     setThemePreference(pref) {
       this.themePreference = pref;
-      localStorage.setItem('theme', pref);
+      localStorage.setItem("theme", pref);
       this.applyThemeClass();
-      window.dispatchEvent(new CustomEvent('va-theme-sync', { detail: pref }));
+      window.dispatchEvent(new CustomEvent("va-theme-sync", { detail: pref }));
     },
     toggleTheme() {
-      const order = ['auto', 'light', 'dark'];
+      const order = ["auto", "light", "dark"];
       const idx = order.indexOf(this.themePreference);
       this.setThemePreference(order[(idx + 1) % order.length]);
     },
@@ -1107,7 +1245,8 @@ export default {
   letter-spacing: 0.01em;
   white-space: nowrap;
   cursor: pointer;
-  transition: transform 0.14s ease, box-shadow 0.18s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  transition: transform 0.14s ease, box-shadow 0.18s ease,
+    background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 
   &:disabled {
     cursor: default;
@@ -1139,13 +1278,21 @@ export default {
   }
 
   &.is-stopped {
-    background: linear-gradient(180deg, var(--va-btn-top) 0%, var(--va-btn-bottom) 100%);
+    background: linear-gradient(
+      180deg,
+      var(--va-btn-top) 0%,
+      var(--va-btn-bottom) 100%
+    );
     border-color: var(--va-border-strong);
     color: var(--va-text);
     box-shadow: var(--va-shadow-xs);
 
     &:hover:not(:disabled) {
-      background: linear-gradient(180deg, var(--va-primary-grad-top) 0%, var(--va-primary-grad-bottom) 100%);
+      background: linear-gradient(
+        180deg,
+        var(--va-primary-grad-top) 0%,
+        var(--va-primary-grad-bottom) 100%
+      );
       border-color: var(--va-primary-grad-bottom);
       color: #ffffff;
       transform: translateY(-1px);

@@ -1,5 +1,8 @@
 <template>
-  <div class="modal-card" style="max-width: 860px; width: calc(100vw - 2rem); margin: auto">
+  <div
+    class="modal-card"
+    style="max-width: 860px; width: calc(100vw - 2rem); margin: auto"
+  >
     <header class="modal-card-head">
       <p class="modal-card-title">
         {{ $t("connections.title") }}
@@ -37,13 +40,23 @@
         hoverable
         style="max-height: 380px"
       >
-        <b-table-column field="time" :label="$t('connections.time')" width="90" v-slot="p">
+        <b-table-column
+          v-slot="p"
+          field="time"
+          :label="$t('connections.time')"
+          width="90"
+        >
           {{ formatTime(p.row.time) }}
         </b-table-column>
-        <b-table-column field="source" :label="$t('connections.source')" width="190" v-slot="p">
+        <b-table-column
+          v-slot="p"
+          field="source"
+          :label="$t('connections.source')"
+          width="190"
+        >
           <span class="code-font">{{ p.row.source }}</span>
         </b-table-column>
-        <b-table-column field="dest" :label="$t('connections.dest')" v-slot="p">
+        <b-table-column v-slot="p" field="dest" :label="$t('connections.dest')">
           <span
             class="code-font dest-cell"
             :title="$t('connections.copyDest')"
@@ -56,26 +69,36 @@
             {{ p.row.dest }}
           </span>
         </b-table-column>
-        <b-table-column field="outbound" :label="$t('connections.outbound')" width="150" v-slot="p">
+        <b-table-column
+          v-slot="p"
+          field="outbound"
+          :label="$t('connections.outbound')"
+          width="150"
+        >
           {{ p.row.outbound }}
         </b-table-column>
-        <b-table-column :label="$t('operations.name')" v-slot="p">
+        <b-table-column v-slot="p" :label="$t('operations.name')">
           <div class="conn-actions">
-          <b-button size="is-small" type="is-primary" outlined @click="openRouting(p.row)">
-            {{ $t("connections.route") }}
-          </b-button>
-          <b-button size="is-small" @click="openDetector(p.row)">
-            {{ $t("operations.detectRule") }}
-          </b-button>
-          <b-button
-            size="is-small"
-            type="is-info"
-            outlined
-            :disabled="!destHost(p.row)"
-            @click="openCreateRule(p.row)"
-          >
-            {{ $t("connections.createRule") }}
-          </b-button>
+            <b-button
+              size="is-small"
+              type="is-primary"
+              outlined
+              @click="openRouting(p.row)"
+            >
+              {{ $t("connections.route") }}
+            </b-button>
+            <b-button size="is-small" @click="openDetector(p.row)">
+              {{ $t("operations.detectRule") }}
+            </b-button>
+            <b-button
+              size="is-small"
+              type="is-info"
+              outlined
+              :disabled="!destHost(p.row)"
+              @click="openCreateRule(p.row)"
+            >
+              {{ $t("connections.createRule") }}
+            </b-button>
           </div>
         </b-table-column>
       </b-table>
@@ -90,7 +113,10 @@
       aria-role="dialog"
       aria-modal
     >
-      <div class="modal-card" style="max-width: 460px; width: calc(100vw - 2rem); margin: auto">
+      <div
+        class="modal-card"
+        style="max-width: 460px; width: calc(100vw - 2rem); margin: auto"
+      >
         <header class="modal-card-head">
           <p class="modal-card-title">{{ $t("connections.createRule") }}</p>
           <button
@@ -110,18 +136,20 @@
               <option value="223.5.5.5">223.5.5.5</option>
               <option value="119.29.29.29">119.29.29.29</option>
               <option value="1.0.0.1">1.0.0.1</option>
-              <option value="https://dns.google/dns-query">https://dns.google/dns-query</option>
-              <option value="https://1.1.1.1/dns-query">https://1.1.1.1/dns-query</option>
+              <option value="https://dns.google/dns-query">
+                https://dns.google/dns-query
+              </option>
+              <option value="https://1.1.1.1/dns-query">
+                https://1.1.1.1/dns-query
+              </option>
             </b-select>
           </b-field>
           <b-field :label="$t('dns.colOutbound')">
             <b-select v-model="newRule.outbound" expanded>
               <option value="direct">direct</option>
-              <option
-                v-for="out in outboundOptions"
-                :key="out"
-                :value="out"
-              >{{ out }}</option>
+              <option v-for="out in outboundOptions" :key="out" :value="out">
+                {{ out }}
+              </option>
             </b-select>
           </b-field>
         </section>
@@ -233,7 +261,9 @@ export default {
     formatTime(t) {
       const d = new Date(t);
       const pad = (n) => String(n).padStart(2, "0");
-      return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(
+        d.getSeconds()
+      )}`;
     },
     async copyText(text) {
       if (!text) return;
@@ -270,12 +300,20 @@ export default {
       }
     },
     openRouting(row) {
-      this.$buefy.modal.open({ parent: this, component: ModalRoutingRules, hasModalCard: true,
-        props: { connection: connectionQuery(row) } });
+      this.$buefy.modal.open({
+        parent: this,
+        component: ModalRoutingRules,
+        hasModalCard: true,
+        props: { connection: connectionQuery(row) },
+      });
     },
     openDetector(row) {
-      this.$buefy.modal.open({ parent: this, component: ModalDetectRule, hasModalCard: true,
-        props: { connection: connectionQuery(row) } });
+      this.$buefy.modal.open({
+        parent: this,
+        component: ModalDetectRule,
+        hasModalCard: true,
+        props: { connection: connectionQuery(row) },
+      });
     },
     destHost(row) {
       const q = connectionQuery(row);
@@ -304,7 +342,11 @@ export default {
       this.creatingRule = true;
       this.$axios({ url: apiRoot + "/dnsRules", method: "get" })
         .then((res) => {
-          if (!res.data || res.data.code !== "SUCCESS" || !Array.isArray(res.data.data?.rules)) {
+          if (
+            !res.data ||
+            res.data.code !== "SUCCESS" ||
+            !Array.isArray(res.data.data?.rules)
+          ) {
             this.$buefy.toast.open({
               message: res.data?.message || this.$t("common.fail"),
               type: "is-warning",
@@ -339,7 +381,10 @@ export default {
         })
         .catch((err) => {
           this.$buefy.toast.open({
-            message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
+            message:
+              err?.response?.data?.message ||
+              err?.message ||
+              this.$t("common.fail"),
             type: "is-warning",
             position: "is-top",
             duration: 5000,
@@ -398,5 +443,9 @@ export default {
     flex-basis: 100%;
   }
 }
-.conn-actions { display: flex; gap: .3rem; flex-wrap: wrap; }
+.conn-actions {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
 </style>

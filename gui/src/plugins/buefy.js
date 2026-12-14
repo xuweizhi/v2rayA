@@ -1,5 +1,9 @@
 import Vue from "vue";
-import Buefy, { ConfigProgrammatic, SnackbarProgrammatic, ToastProgrammatic } from "buefy";
+import Buefy, {
+  ConfigProgrammatic,
+  SnackbarProgrammatic,
+  ToastProgrammatic,
+} from "buefy";
 import "@/assets/scss/buefy.scss";
 import "@mdi/font/css/materialdesignicons.css";
 

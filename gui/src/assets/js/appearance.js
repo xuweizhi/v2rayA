@@ -86,7 +86,9 @@ export function customFontPresetKey(id) {
 
 export function suggestFontPresetLabel(fontFamily) {
   if (typeof fontFamily !== "string") return "";
-  const first = (fontFamily.split(",")[0] || "").trim().replace(/^['"]|['"]$/g, "");
+  const first = (fontFamily.split(",")[0] || "")
+    .trim()
+    .replace(/^['"]|['"]$/g, "");
   return first.slice(0, 32);
 }
 
@@ -113,9 +115,12 @@ export function normalizeCustomFontPresets(raw) {
   const result = [];
   for (const entry of raw) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-    const label = typeof entry.label === "string" ? entry.label.trim().slice(0, 32) : "";
+    const label =
+      typeof entry.label === "string" ? entry.label.trim().slice(0, 32) : "";
     const fontFamily =
-      typeof entry.fontFamily === "string" ? entry.fontFamily.trim().slice(0, 240) : "";
+      typeof entry.fontFamily === "string"
+        ? entry.fontFamily.trim().slice(0, 240)
+        : "";
     if (!label || !fontFamily || seenFamilies.has(fontFamily)) continue;
     let id =
       typeof entry.id === "string" && entry.id.trim()
@@ -128,7 +133,9 @@ export function normalizeCustomFontPresets(raw) {
     seenFamilies.add(fontFamily);
     const stylesheetUrl = normalizeFontStylesheetUrl(entry.stylesheetUrl);
     result.push(
-      stylesheetUrl ? { id, label, fontFamily, stylesheetUrl } : { id, label, fontFamily }
+      stylesheetUrl
+        ? { id, label, fontFamily, stylesheetUrl }
+        : { id, label, fontFamily }
     );
     if (result.length >= MAX_CUSTOM_FONT_PRESETS) break;
   }
@@ -166,8 +173,13 @@ function normalizeFontPreset(preset, customFontPresets = []) {
   if (FONT_PRESETS.some((p) => p.id === mapped)) {
     return mapped;
   }
-  if (typeof mapped === "string" && mapped.startsWith(CUSTOM_FONT_PRESET_PREFIX)) {
-    const exists = customFontPresets.some((item) => customFontPresetKey(item.id) === mapped);
+  if (
+    typeof mapped === "string" &&
+    mapped.startsWith(CUSTOM_FONT_PRESET_PREFIX)
+  ) {
+    const exists = customFontPresets.some(
+      (item) => customFontPresetKey(item.id) === mapped
+    );
     if (exists) return mapped;
   }
   return "system";
@@ -190,9 +202,13 @@ export function getAppearanceSettings() {
   }
   const validPreset = normalizeFontPreset(preset, customFontPresets);
   const rawWidth = localStorage.getItem(STORAGE_LAYOUT_WIDTH) || "wide";
-  const layoutWidth = LAYOUT_WIDTH_PRESETS.some((w) => w.id === rawWidth) ? rawWidth : "wide";
+  const layoutWidth = LAYOUT_WIDTH_PRESETS.some((w) => w.id === rawWidth)
+    ? rawWidth
+    : "wide";
   const rawStyle = localStorage.getItem(STORAGE_UI_STYLE) || "precision";
-  const uiStyle = UI_STYLE_PRESETS.some((s) => s.id === rawStyle) ? rawStyle : "precision";
+  const uiStyle = UI_STYLE_PRESETS.some((s) => s.id === rawStyle)
+    ? rawStyle
+    : "precision";
   return {
     uiStyle,
     fontPreset: validPreset,
@@ -212,7 +228,9 @@ export function resolveFontFamily(fontPreset, customFont, customFontPresets) {
     return formatFontFamilyWithFallback(customFont);
   }
   if (normalized.startsWith(CUSTOM_FONT_PRESET_PREFIX)) {
-    const customPreset = presets.find((p) => customFontPresetKey(p.id) === normalized);
+    const customPreset = presets.find(
+      (p) => customFontPresetKey(p.id) === normalized
+    );
     return customPreset
       ? formatFontFamilyWithFallback(customPreset.fontFamily)
       : DEFAULT_FONT_FAMILY;
@@ -262,7 +280,11 @@ export function applyAppearanceSettings(settings = getAppearanceSettings()) {
     : "precision";
   root.setAttribute("data-ui-style", uiStyle);
 
-  const stack = resolveFontFamily(settings.fontPreset, settings.customFont, customFontPresets);
+  const stack = resolveFontFamily(
+    settings.fontPreset,
+    settings.customFont,
+    customFontPresets
+  );
   root.style.setProperty("--va-font-family", stack);
   syncCustomFontStylesheets(customFontPresets);
 
@@ -316,7 +338,9 @@ export function saveAppearanceSettings(settings) {
   }
   applyAppearanceSettings(normalized);
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("va-appearance-change", { detail: normalized }));
+    window.dispatchEvent(
+      new CustomEvent("va-appearance-change", { detail: normalized })
+    );
   }
 }
 
@@ -341,7 +365,9 @@ export function resetAppearanceSettings() {
   };
   applyAppearanceSettings(defaults);
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("va-appearance-change", { detail: defaults }));
+    window.dispatchEvent(
+      new CustomEvent("va-appearance-change", { detail: defaults })
+    );
   }
   return defaults;
 }

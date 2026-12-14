@@ -60,11 +60,9 @@
             <span class="dns-mobile-label">{{ $t("dns.colOutbound") }}</span>
             <b-select v-model="rule.outbound" size="is-small" expanded>
               <option value="direct">direct</option>
-              <option
-                v-for="out in outbounds"
-                :key="out"
-                :value="out"
-              >{{ out }}</option>
+              <option v-for="out in outbounds" :key="out" :value="out">
+                {{ out }}
+              </option>
             </b-select>
           </div>
           <div class="col-actions">
@@ -99,20 +97,21 @@
 
       <b-field :label="$t('diagnose.outbound')">
         <b-select v-model="probeOutbound" expanded>
-          <option v-for="group in outbounds" :key="group" :value="group">{{ group }}</option>
+          <option v-for="group in outbounds" :key="group" :value="group">
+            {{ group }}
+          </option>
         </b-select>
       </b-field>
       <div class="dns-add-row">
+        <b-button size="is-small" type="is-primary" @click="addRule"
+          >+ {{ $t("dns.addRule") }}</b-button
+        >
         <b-button
           size="is-small"
-          type="is-primary"
-          @click="addRule"
-        >+ {{ $t("dns.addRule") }}</b-button>
-        <b-button
-          size="is-small"
-          @click="resetDefault"
           style="margin-left: 8px"
-        >{{ $t("dns.resetDefault") }}</b-button>
+          @click="resetDefault"
+          >{{ $t("dns.resetDefault") }}</b-button
+        >
         <b-button
           size="is-small"
           type="is-warning"
@@ -120,16 +119,21 @@
           :disabled="!loaded || saving"
           style="margin-left: 8px"
           @click="handleAutoSetup"
-        >{{ $t("dns.autoSetup") }}</b-button>
+          >{{ $t("dns.autoSetup") }}</b-button
+        >
       </div>
       <div v-if="autoSetupResult" class="dns-auto-result">
         <p class="dns-auto-title">
           {{ $t("dns.autoSetupResult") }}: {{ $t("dns.colServer") }}
-          <strong v-if="autoSetupResult.rules && autoSetupResult.rules.length > 1">
+          <strong
+            v-if="autoSetupResult.rules && autoSetupResult.rules.length > 1"
+          >
             {{ autoSetupResult.rules[1].server }}
           </strong>
           ({{ $t("dns.direct") }}) /
-          <strong v-if="autoSetupResult.rules && autoSetupResult.rules.length > 2">
+          <strong
+            v-if="autoSetupResult.rules && autoSetupResult.rules.length > 2"
+          >
             {{ autoSetupResult.rules[2].server }}
           </strong>
           ({{ $t("dns.proxy") }})
@@ -141,14 +145,32 @@
           hoverable
           style="max-height: 240px"
         >
-          <b-table-column field="kind" :label="$t('dns.kind')" width="80" v-slot="p">
+          <b-table-column
+            v-slot="p"
+            field="kind"
+            :label="$t('dns.kind')"
+            width="80"
+          >
             {{ p.row.path || p.row.outbound }}
           </b-table-column>
-          <b-table-column field="server" :label="$t('dns.colServer')" v-slot="p">
-            {{ p.row.server }} <small v-if="p.row.transport">({{ p.row.transport }})</small>
+          <b-table-column
+            v-slot="p"
+            field="server"
+            :label="$t('dns.colServer')"
+          >
+            {{ p.row.server }}
+            <small v-if="p.row.transport">({{ p.row.transport }})</small>
           </b-table-column>
-          <b-table-column field="latency" :label="$t('dns.latency')" width="100" v-slot="p">
-            <span v-if="p.row.ok" :class="p.row.ok ? 'has-text-success' : 'has-text-danger'">
+          <b-table-column
+            v-slot="p"
+            field="latency"
+            :label="$t('dns.latency')"
+            width="100"
+          >
+            <span
+              v-if="p.row.ok"
+              :class="p.row.ok ? 'has-text-success' : 'has-text-danger'"
+            >
               {{ p.row.latencyMs }}ms
             </span>
             <span v-else class="has-text-danger" :title="p.row.error || ''">
@@ -162,7 +184,11 @@
       <button class="button" @click="$emit('close')">
         {{ $t("operations.cancel") }}
       </button>
-      <button class="button is-primary" :disabled="!loaded || autoSetupLoading || saving" @click="handleClickSubmit">
+      <button
+        class="button is-primary"
+        :disabled="!loaded || autoSetupLoading || saving"
+        @click="handleClickSubmit"
+      >
         {{ $t("operations.save") }}
       </button>
     </footer>
@@ -278,10 +304,15 @@ export default {
     },
     handleClickSubmit() {
       if (!this.loaded || this.autoSetupLoading || this.saving) return;
-      const missingServer = this.rules.some(r => r.action !== "reject" && r.outbound !== "block" && !r.server.trim());
+      const missingServer = this.rules.some(
+        (r) =>
+          r.action !== "reject" && r.outbound !== "block" && !r.server.trim()
+      );
       if (!this.rules.length || missingServer) {
         this.$buefy.toast.open({
-          message: this.$t(missingServer ? "dns.missingServer" : "dns.errNoRules"),
+          message: this.$t(
+            missingServer ? "dns.missingServer" : "dns.errNoRules"
+          ),
           type: "is-danger",
           position: "is-top",
         });
@@ -291,14 +322,22 @@ export default {
       this.$axios({
         url: apiRoot + "/dnsRules",
         method: "put",
-        data: this.rules.map(r => ({
-          ...r, upstream: r.server.trim(), server: r.server.trim(), domain: r.domains, domains: r.domains,
+        data: this.rules.map((r) => ({
+          ...r,
+          upstream: r.server.trim(),
+          server: r.server.trim(),
+          domain: r.domains,
+          domains: r.domains,
         })),
-      }).then((res) => {
-        handleResponse(res, this, () => {
-          this.$emit("close");
+      })
+        .then((res) => {
+          handleResponse(res, this, () => {
+            this.$emit("close");
+          });
+        })
+        .finally(() => {
+          this.saving = false;
         });
-      }).finally(() => { this.saving = false; });
     },
   },
 };

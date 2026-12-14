@@ -11,7 +11,9 @@
     >
       <div class="sidebar-drawer-head">
         <div>
-          <p class="sidebar-drawer-title">{{ $t("nodeFilter.connectedNodesTitle") }}</p>
+          <p class="sidebar-drawer-title">
+            {{ $t("nodeFilter.connectedNodesTitle") }}
+          </p>
           <p class="sidebar-drawer-hint">{{ $t("nodeFilter.locateHint") }}</p>
         </div>
         <button
@@ -89,8 +91,12 @@
     </b-message>
     <div v-if="ready" class="hero-body">
       <slot />
-      <SubscriptionUpdates ref="subscriptionJobs" :subscriptions="tableData.subscriptions"
-        @busy="updatingBatch = $event" @refresh="syncLatestNodeOverview(true)" />
+      <SubscriptionUpdates
+        ref="subscriptionJobs"
+        :subscriptions="tableData.subscriptions"
+        @busy="updatingBatch = $event"
+        @refresh="syncLatestNodeOverview(true)"
+      />
       <div
         v-if="checkedRows.length > 0 || latencyCancel"
         id="toolbar"
@@ -101,20 +107,47 @@
           {{ $t("nodeFilter.selectedCount", { count: checkedRows.length }) }}
         </span>
         <div class="batch-toolbar__actions">
-          <b-button v-if="isCheckedRowsPingable()" size="is-small" icon-left="clipboard-check-outline"
-            @click="reviewNodes">{{ $t("checks.title") }}</b-button>
-          <b-button v-if="selectedSourceIDs.length" size="is-small" type="is-info"
-            icon-left="update" :disabled="updatingBatch" @click="$refs.subscriptionJobs.start(selectedSourceIDs)">
+          <b-button
+            v-if="isCheckedRowsPingable()"
+            size="is-small"
+            icon-left="clipboard-check-outline"
+            @click="reviewNodes"
+            >{{ $t("checks.title") }}</b-button
+          >
+          <b-button
+            v-if="selectedSourceIDs.length"
+            size="is-small"
+            type="is-info"
+            icon-left="update"
+            :disabled="updatingBatch"
+            @click="$refs.subscriptionJobs.start(selectedSourceIDs)"
+          >
             {{ $t("updates.start") }}
           </b-button>
-          <b-button v-if="selectedSourceIDs.length" size="is-small" type="is-info" outlined
-            icon-left="speedometer" :disabled="updatingBatch" @click="$refs.subscriptionJobs.start(selectedSourceIDs, 'changed')">
+          <b-button
+            v-if="selectedSourceIDs.length"
+            size="is-small"
+            type="is-info"
+            outlined
+            icon-left="speedometer"
+            :disabled="updatingBatch"
+            @click="$refs.subscriptionJobs.start(selectedSourceIDs, 'changed')"
+          >
             {{ $t("updates.changedProbes") }}
           </b-button>
-          <b-button v-if="selectedSourceIDs.length" size="is-small" type="is-primary"
-            icon-left="earth" @click="openRegionGroups">{{ $t("regions.title") }}</b-button>
+          <b-button
+            v-if="selectedSourceIDs.length"
+            size="is-small"
+            type="is-primary"
+            icon-left="earth"
+            @click="openRegionGroups"
+            >{{ $t("regions.title") }}</b-button
+          >
           <div
-            v-if="isCheckedRowsConnectable() && (hasUnconnectedCheckedRows || showGroupSplitDropdown)"
+            v-if="
+              isCheckedRowsConnectable() &&
+              (hasUnconnectedCheckedRows || showGroupSplitDropdown)
+            "
             class="node-connect-split"
             :class="{ 'is-split': showGroupSplitDropdown }"
           >
@@ -123,7 +156,11 @@
               type="is-primary"
               class="node-connect-split__main"
               icon-left="link-variant"
-              :title="$t('nodeFilter.batchConnectTitle', { group: (outbound || 'proxy').toUpperCase() })"
+              :title="
+                $t('nodeFilter.batchConnectTitle', {
+                  group: (outbound || 'proxy').toUpperCase(),
+                })
+              "
               @click="handleBatchConnect(outbound || 'proxy')"
             >
               {{ $t("operations.connect") }}
@@ -149,7 +186,9 @@
               >
                 <span
                   class="node-group-option"
-                  :class="{ 'node-group-option--active': areAllCheckedInOutbound(group) }"
+                  :class="{
+                    'node-group-option--active': areAllCheckedInOutbound(group),
+                  }"
                 >
                   <i
                     v-if="areAllCheckedInOutbound(group)"
@@ -167,7 +206,11 @@
             type="is-warning"
             outlined
             icon-left="link-variant-off"
-            :title="$t('nodeFilter.batchDisconnectTitle', { group: (outbound || 'proxy').toUpperCase() })"
+            :title="
+              $t('nodeFilter.batchDisconnectTitle', {
+                group: (outbound || 'proxy').toUpperCase(),
+              })
+            "
             @click="handleBatchDisconnect(outbound || 'proxy')"
           >
             {{ $t("operations.disconnect") }}
@@ -216,7 +259,11 @@
           >
             {{ $t("exitIP.title") }}
           </b-button>
-          <b-button v-if="latencyCancel" size="is-small" @click="latencyCancel.cancel()">
+          <b-button
+            v-if="latencyCancel"
+            size="is-small"
+            @click="latencyCancel.cancel()"
+          >
             {{ $t("operations.cancel") }}
           </b-button>
           <b-dropdown
@@ -225,14 +272,24 @@
             position="is-bottom-left"
           >
             <template #trigger>
-              <b-button size="is-small" icon-left="export-variant" icon-right="menu-down">
+              <b-button
+                size="is-small"
+                icon-left="export-variant"
+                icon-right="menu-down"
+              >
                 {{ $t("operations.export") }}
               </b-button>
             </template>
-            <b-dropdown-item aria-role="listitem" @click="handleClickExportSelected('copy')">
+            <b-dropdown-item
+              aria-role="listitem"
+              @click="handleClickExportSelected('copy')"
+            >
               {{ $t("operations.copySelected") }}
             </b-dropdown-item>
-            <b-dropdown-item aria-role="listitem" @click="handleClickExportSelected('download')">
+            <b-dropdown-item
+              aria-role="listitem"
+              @click="handleClickExportSelected('download')"
+            >
               {{ $t("operations.downloadTxt") }}
             </b-dropdown-item>
           </b-dropdown>
@@ -248,11 +305,7 @@
           >
             {{ $t("operations.delete") }}
           </b-button>
-          <b-button
-            size="is-small"
-            type="is-text"
-            @click="checkedRows = []"
-          >
+          <b-button size="is-small" type="is-text" @click="checkedRows = []">
             {{ $t("nodeFilter.clearSelection") }}
           </b-button>
         </div>
@@ -263,10 +316,15 @@
         class="onboarding-card"
       >
         <div class="onboarding-card__header">
-          <i class="mdi mdi-rocket-launch-outline onboarding-card__icon" aria-hidden="true"></i>
+          <i
+            class="mdi mdi-rocket-launch-outline onboarding-card__icon"
+            aria-hidden="true"
+          ></i>
           <div>
             <h2 class="onboarding-card__title">{{ $t("welcome.title") }}</h2>
-            <p class="onboarding-card__subtitle">{{ $t("welcome.messages.0") }}</p>
+            <p class="onboarding-card__subtitle">
+              {{ $t("welcome.messages.0") }}
+            </p>
           </div>
         </div>
         <div class="onboarding-steps">
@@ -284,7 +342,11 @@
           </div>
         </div>
         <div class="onboarding-card__actions">
-          <b-button type="is-primary" icon-left="import" @click="handleClickImport">
+          <b-button
+            type="is-primary"
+            icon-left="import"
+            @click="handleClickImport"
+          >
             {{ $t("operations.import") }}
           </b-button>
           <b-button icon-left="file-plus-outline" @click="handleClickCreate">
@@ -314,8 +376,13 @@
             >
               {{ $t("operations.create") }}
             </b-button>
-            <b-button v-if="tab > 0 && !checkedRows.length" size="is-small" icon-left="clipboard-check-outline"
-              @click="reviewNodes">{{ $t("checks.title") }}</b-button>
+            <b-button
+              v-if="tab > 0 && !checkedRows.length"
+              size="is-small"
+              icon-left="clipboard-check-outline"
+              @click="reviewNodes"
+              >{{ $t("checks.title") }}</b-button
+            >
           </div>
           <div class="node-action-bar__right">
             <b-input
@@ -375,7 +442,11 @@
                 class="node-protocol-select"
               >
                 <option value="">{{ $t("nodeFilter.allProtocols") }}</option>
-                <option v-for="proto in currentTabProtocols" :key="proto" :value="proto">
+                <option
+                  v-for="proto in currentTabProtocols"
+                  :key="proto"
+                  :value="proto"
+                >
                   {{ proto }}
                 </option>
               </b-select>
@@ -391,598 +462,744 @@
           </div>
         </div>
 
-      <b-tabs
-        v-model="tab"
-        position="is-centered"
-        class="main-tabs"
-        @input="handleTabsChange"
-      >
-        <b-tab-item>
-          <template #header>
-            <span>SUBSCRIPTION</span>
-            <span class="tab-count">{{ tableData.subscriptions.length }}</span>
-          </template>
-          <b-field :label="`SUBSCRIPTION (${filteredSubscriptions.length}/${tableData.subscriptions.length})`">
-            <b-table
-              :data="filteredSubscriptions"
-              custom-row-key="rowKey"
-              :checked-rows.sync="checkedRows"
-              default-sort="id"
-              checkable
-              hoverable
-            >
-              <b-table-column
-                v-slot="props"
-                field="id"
-                label="ID"
-                numeric
-                sortable
-              >
-                {{ props.row.id }}
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                field="host"
-                :label="$t('subscription.host')"
-                sortable
-              >
-                {{ props.row.host }}
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                field="remarks"
-                :label="$t('subscription.remarks')"
-                sortable
-              >
-                {{ props.row.remarks }}
-                <details v-if="props.row.extra && props.row.extra.announce"
-                  :key="props.row.address" class="subscription-announcement" @click.stop>
-                  <summary>{{ $t("subscription.announcement") }}</summary>
-                  <p>{{ props.row.extra.announce }}</p>
-                </details>
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                field="status"
-                :label="$t('subscription.timeLastUpdate')"
-                width="260"
-                sortable
-              >
-                {{ props.row.status }}
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                :label="$t('subscription.numberServers')"
-                centered
-                numeric
-                sortable
-                :custom-sort="sortNumberServers"
-              >
-                {{ props.row.servers.length }}
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                :label="$t('subscription.traffic')"
-                width="200"
-              >
-                <div
-                  v-if="
-                    props.row.extra &&
-                    (props.row.extra.total > 0 || props.row.extra.expire > 0)
-                  "
-                  class="traffic-column"
-                >
-                  <div v-if="props.row.extra.total > 0" class="traffic-meter">
-                    <p class="traffic-line">
-                      <span>
-                        {{ formatBytes(props.row.extra.upload + props.row.extra.download) }}
-                        /
-                        {{ formatBytes(props.row.extra.total) }}
-                      </span>
-                      <span class="traffic-pct">{{ trafficPercent(props.row.extra) }}%</span>
-                    </p>
-                    <div class="traffic-bar">
-                      <div
-                        class="traffic-bar__fill"
-                        :class="trafficBarClass(props.row.extra)"
-                        :style="{ width: trafficPercent(props.row.extra) + '%' }"
-                      ></div>
-                    </div>
-                  </div>
-                  <p
-                    v-if="props.row.extra.expire > 0"
-                    :class="expireClass(props.row.extra.expire)"
-                    :title="$t('subscription.expire')"
-                  >
-                    {{ formatDate(props.row.extra.expire) }}
-                  </p>
-                </div>
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                :label="$t('operations.name')"
-                width="300"
-              >
-                <div class="operate-box">
-                  <b-button
-                    size="is-small"
-                    icon-left="sync"
-                    outlined
-                    type="is-warning"
-                    :loading="!!updatingSubscriptions[props.row.id]"
-                    :disabled="!!updatingSubscriptions[props.row.id]"
-                    @click="handleClickUpdateSubscription(props.row)"
-                  >
-                    {{ $t("operations.update") }}
-                  </b-button>
-                  <b-button
-                    size="is-small"
-                    icon-left="pencil"
-                    outlined
-                    type="is-info"
-                    @click="handleClickModifySubscription(props.row)"
-                  >
-                    {{ $t("operations.modify") }}
-                  </b-button>
-                  <b-button
-                    size="is-small"
-                    icon-left="share-variant"
-                    outlined
-                    type="is-success"
-                    @click="handleClickShare(props.row)"
-                  >
-                    {{ $t("operations.share") }}
-                  </b-button>
-                </div>
-              </b-table-column>
-            </b-table>
-          </b-field>
-        </b-tab-item>
-        <b-tab-item>
-          <template #header>
-            <span
-              v-if="connectedServerInTab['server']"
-              class="tab-connected-dot"
-              aria-hidden="true"
-            ></span>
-            <span>SERVER</span>
-            <span class="tab-count">{{ tableData.servers.length }}</span>
-          </template>
-          <b-field :label="`SERVER (${filteredServers.length}/${tableData.servers.length})`">
-            <b-table
-              :paginated="filteredServers.length > 100"
-              per-page="100"
-              :current-page.sync="currentPage.servers"
-              :data="filteredServers"
-              custom-row-key="rowKey"
-              :checked-rows.sync="checkedRows"
-              :row-class="(row) => (isConnectedInCurrent(row, undefined) ? 'is-connected-node-row' : '')"
-              checkable
-              hoverable
-              default-sort="id"
-            >
-              <template #empty>
-                <div class="va-empty-state">
-                  <p>{{ $t("nodeFilter.noMatches") }}</p>
-                  <b-button
-                    v-if="hasActiveFilters"
-                    size="is-small"
-                    style="margin-top: 0.5rem"
-                    @click="resetFilters"
-                  >
-                    {{ $t("nodeFilter.resetFilters") }}
-                  </b-button>
-                </div>
-              </template>
-              <b-table-column
-                v-slot="props"
-                field="id"
-                label="ID"
-                numeric
-                sortable
-                width="64"
-              >
-                {{ props.row.id }}
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                field="name"
-                :label="$t('server.name')"
-                sortable
-              >
-                <div class="node-name-cell">
-                  <span class="node-name-text">{{ props.row.name }}</span>
-                  <span
-                    v-for="group in nodeOutboundGroups(props.row, undefined)"
-                    :key="group"
-                    class="node-group-badge"
-                  >
-                    {{ group.toUpperCase() }}
-                  </span>
-                </div>
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                field="address"
-                :label="$t('server.address')"
-                sortable
-              >
-                <p class="address-column code-font" :title="props.row.address">
-                  {{ props.row.address }}
-                </p>
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                field="net"
-                :label="$t('server.protocol')"
-                sortable
-              >
-                <span class="protocol-pill" :class="protocolBadgeClass(props.row.net)">
-                  {{ props.row.net }}
-                </span>
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                field="pingLatency"
-                :label="$t('server.latency')"
-                class="ping-latency"
-                sortable
-                :custom-sort="sortping"
-              >
-                <span
-                  class="latency-column latency-pill"
-                  :class="latencyClass(props.row.pingLatency)"
-                  :title="latencyDescription(props.row)"
-                >
-                  <span
-                    v-if="props.row.pingLatency && props.row.pingLatency !== 'testing...'"
-                    class="latency-dot"
-                    aria-hidden="true"
-                  ></span>
-                  <i
-                    v-else-if="props.row.pingLatency === 'testing...'"
-                    class="mdi mdi-loading mdi-spin"
-                    aria-hidden="true"
-                  ></i>
-                  <span>{{ props.row.pingLatency || "—" }}</span>
-                  <i v-if="props.row.pingLatency && !props.row.latencyMeta && props.row.pingLatency !== 'testing...'" class="mdi mdi-history" :aria-label="$t('latency.history')"></i>
-                </span>
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                :label="$t('operations.name')"
-                sortable
-                :custom-sort="sortConnections"
-                width="225"
-              >
-                <div class="operate-box">
-                  <div
-                    class="node-connect-split"
-                    :class="{ 'is-split': showGroupSplitDropdown }"
-                  >
-                    <b-button
-                      size="is-small"
-                      class="node-connect-split__main"
-                      :icon-left="isConnectedInCurrent(props.row, undefined) ? 'link-variant-off' : 'link-variant'"
-                      :outlined="!isConnectedInCurrent(props.row, undefined)"
-                      :type="isConnectedInCurrent(props.row, undefined) ? 'is-warning' : 'is-primary'"
-                      @click="handleClickAboutConnection(props.row)"
-                    >
-                      {{
-                        isConnectedInCurrent(props.row, undefined)
-                          ? $t("operations.disconnect")
-                          : $t("operations.connect")
-                      }}
-                    </b-button>
-                    <b-dropdown
-                      v-if="showGroupSplitDropdown"
-                      position="is-bottom-left"
-                      append-to-body
-                    >
-                      <b-button
-                        slot="trigger"
-                        size="is-small"
-                        class="node-connect-split__caret"
-                        :type="isConnectedInCurrent(props.row, undefined) ? 'is-warning' : 'is-primary'"
-                        :outlined="!isConnectedInCurrent(props.row, undefined)"
-                        icon-left="menu-down"
-                        :title="$t('operations.addTo')"
-                        :aria-label="$t('operations.addTo')"
-                      />
-                      <b-dropdown-item
-                        v-for="group in outbounds"
-                        :key="group"
-                        @click="toggleNodeInGroup(props.row, undefined, group)"
-                      >
-                        <span
-                          class="node-group-option"
-                          :class="{ 'node-group-option--active': isNodeInOutbound(props.row, undefined, group) }"
-                        >
-                          <i
-                            v-if="isNodeInOutbound(props.row, undefined, group)"
-                            class="mdi mdi-check"
-                            aria-hidden="true"
-                          ></i>
-                          {{ group.toUpperCase() }}
-                        </span>
-                      </b-dropdown-item>
-                    </b-dropdown>
-                  </div>
-                  <b-button
-                    size="is-small"
-                    icon-left="pencil-outline"
-                    type="is-light"
-                    :title="$t('operations.modify')"
-                    :aria-label="$t('operations.modify')"
-                    @click="handleClickModifyServer(props.row)"
-                  />
-                  <b-button
-                    size="is-small"
-                    icon-left="share-variant-outline"
-                    type="is-light"
-                    :title="$t('operations.share')"
-                    :aria-label="$t('operations.share')"
-                    @click="handleClickShare(props.row)"
-                  />
-                </div>
-              </b-table-column>
-            </b-table>
-          </b-field>
-        </b-tab-item>
-        <b-tab-item
-          v-for="(sub, subi) of tableData.subscriptions"
-          :key="sub.id"
+        <b-tabs
+          v-model="tab"
+          position="is-centered"
+          class="main-tabs"
+          @input="handleTabsChange"
         >
-          <template #header>
-            <span
-              v-if="connectedServerInTab['subscriptionServer'][subi]"
-              class="tab-connected-dot"
-              aria-hidden="true"
-            ></span>
-            <span>{{ (sub.remarks && sub.remarks.toUpperCase()) || sub.host.toUpperCase() }}</span>
-            <span class="tab-count">{{ sub.servers.length }}</span>
-          </template>
-          <b-field
-            v-if="tab === subi + 2"
-            :label="`${sub.host.toUpperCase()} (${getFilteredSubServers(sub, subi).length}/${sub.servers.length}${
-              sub.info ? ') (' : ''
-            }${sub.info})`"
-          >
-            <b-table
-              :paginated="getFilteredSubServers(sub, subi).length > 100"
-              :current-page.sync="currentPage[sub.id]"
-              per-page="100"
-              :data="getFilteredSubServers(sub, subi)"
-              custom-row-key="rowKey"
-              :checked-rows.sync="checkedRows"
-              :row-class="(row) => [row.disabled ? 'is-disabled-node-row' : '', isConnectedInCurrent(row, subi) ? 'is-connected-node-row' : ''].filter(Boolean).join(' ')"
-              checkable
-              hoverable
-              default-sort="id"
+          <b-tab-item>
+            <template #header>
+              <span>SUBSCRIPTION</span>
+              <span class="tab-count">{{
+                tableData.subscriptions.length
+              }}</span>
+            </template>
+            <b-field
+              :label="`SUBSCRIPTION (${filteredSubscriptions.length}/${tableData.subscriptions.length})`"
             >
-              <template #empty>
-                <div class="va-empty-state">
-                  <p>{{ $t("nodeFilter.noMatches") }}</p>
-                  <b-button
-                    v-if="hasActiveFilters"
-                    size="is-small"
-                    style="margin-top: 0.5rem"
-                    @click="resetFilters"
-                  >
-                    {{ $t("nodeFilter.resetFilters") }}
-                  </b-button>
-                </div>
-              </template>
-              <b-table-column
-                v-slot="props"
-                field="id"
-                label="ID"
-                numeric
-                sortable
-                width="64"
+              <b-table
+                :data="filteredSubscriptions"
+                custom-row-key="rowKey"
+                :checked-rows.sync="checkedRows"
+                default-sort="id"
+                checkable
+                hoverable
               >
-                {{ props.row.id }}
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                field="name"
-                :label="$t('server.name')"
-                sortable
-              >
-                <div class="node-name-cell">
-                  <span class="node-name-text">{{ props.row.name }}</span>
-                  <span v-if="props.row.retained" class="node-retained-badge" :title="$t('nodeFilter.retainedHint')">
-                    {{ $t("nodeFilter.retainedTag") }}
-                  </span>
-                  <span
-                    v-if="props.row.disabled"
-                    class="node-disabled-badge"
-                  >
-                    {{ $t("nodeFilter.disabledTag") }}
-                  </span>
-                  <span
-                    v-for="group in nodeOutboundGroups(props.row, subi)"
-                    :key="group"
-                    class="node-group-badge"
-                  >
-                    {{ group.toUpperCase() }}
-                  </span>
-                </div>
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                field="address"
-                :label="$t('server.address')"
-                sortable
-              >
-                <p class="address-column code-font" :title="props.row.address">
-                  {{ props.row.address }}
-                </p>
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                field="net"
-                :label="$t('server.protocol')"
-                sortable
-              >
-                <span class="protocol-pill" :class="protocolBadgeClass(props.row.net)">
-                  {{ props.row.net }}
-                </span>
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                field="pingLatency"
-                :label="$t('server.latency')"
-                class="ping-latency"
-                sortable
-                :custom-sort="sortping"
-              >
-                <span
-                  class="latency-column latency-pill"
-                  :class="latencyClass(props.row.pingLatency)"
-                  :title="latencyDescription(props.row)"
+                <b-table-column
+                  v-slot="props"
+                  field="id"
+                  label="ID"
+                  numeric
+                  sortable
                 >
-                  <span
-                    v-if="props.row.pingLatency && props.row.pingLatency !== 'testing...'"
-                    class="latency-dot"
-                    aria-hidden="true"
-                  ></span>
-                  <i
-                    v-else-if="props.row.pingLatency === 'testing...'"
-                    class="mdi mdi-loading mdi-spin"
-                    aria-hidden="true"
-                  ></i>
-                  <span>{{ props.row.pingLatency || "—" }}</span>
-                  <i v-if="props.row.pingLatency && !props.row.latencyMeta && props.row.pingLatency !== 'testing...'" class="mdi mdi-history" :aria-label="$t('latency.history')"></i>
-                </span>
-              </b-table-column>
-              <b-table-column
-                v-slot="props"
-                :label="$t('operations.name')"
-                sortable
-                :custom-sort="sortConnections"
-                width="220"
-              >
-                <div class="operate-box">
-                  <div
-                    class="node-connect-split"
-                    :class="{ 'is-split': showGroupSplitDropdown }"
+                  {{ props.row.id }}
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  field="host"
+                  :label="$t('subscription.host')"
+                  sortable
+                >
+                  {{ props.row.host }}
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  field="remarks"
+                  :label="$t('subscription.remarks')"
+                  sortable
+                >
+                  {{ props.row.remarks }}
+                  <details
+                    v-if="props.row.extra && props.row.extra.announce"
+                    :key="props.row.address"
+                    class="subscription-announcement"
+                    @click.stop
                   >
+                    <summary>{{ $t("subscription.announcement") }}</summary>
+                    <p>{{ props.row.extra.announce }}</p>
+                  </details>
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  field="status"
+                  :label="$t('subscription.timeLastUpdate')"
+                  width="260"
+                  sortable
+                >
+                  {{ props.row.status }}
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  :label="$t('subscription.numberServers')"
+                  centered
+                  numeric
+                  sortable
+                  :custom-sort="sortNumberServers"
+                >
+                  {{ props.row.servers.length }}
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  :label="$t('subscription.traffic')"
+                  width="200"
+                >
+                  <div
+                    v-if="
+                      props.row.extra &&
+                      (props.row.extra.total > 0 || props.row.extra.expire > 0)
+                    "
+                    class="traffic-column"
+                  >
+                    <div v-if="props.row.extra.total > 0" class="traffic-meter">
+                      <p class="traffic-line">
+                        <span>
+                          {{
+                            formatBytes(
+                              props.row.extra.upload + props.row.extra.download
+                            )
+                          }}
+                          /
+                          {{ formatBytes(props.row.extra.total) }}
+                        </span>
+                        <span class="traffic-pct"
+                          >{{ trafficPercent(props.row.extra) }}%</span
+                        >
+                      </p>
+                      <div class="traffic-bar">
+                        <div
+                          class="traffic-bar__fill"
+                          :class="trafficBarClass(props.row.extra)"
+                          :style="{
+                            width: trafficPercent(props.row.extra) + '%',
+                          }"
+                        ></div>
+                      </div>
+                    </div>
+                    <p
+                      v-if="props.row.extra.expire > 0"
+                      :class="expireClass(props.row.extra.expire)"
+                      :title="$t('subscription.expire')"
+                    >
+                      {{ formatDate(props.row.extra.expire) }}
+                    </p>
+                  </div>
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  :label="$t('operations.name')"
+                  width="300"
+                >
+                  <div class="operate-box">
                     <b-button
                       size="is-small"
-                      class="node-connect-split__main"
-                      :icon-left="isConnectedInCurrent(props.row, subi) ? 'link-variant-off' : 'link-variant'"
-                      :outlined="!isConnectedInCurrent(props.row, subi)"
-                      :type="isConnectedInCurrent(props.row, subi) ? 'is-warning' : 'is-primary'"
-                      @click="handleClickAboutConnection(props.row, subi)"
+                      icon-left="sync"
+                      outlined
+                      type="is-warning"
+                      :loading="!!updatingSubscriptions[props.row.id]"
+                      :disabled="!!updatingSubscriptions[props.row.id]"
+                      @click="handleClickUpdateSubscription(props.row)"
                     >
-                      {{
-                        isConnectedInCurrent(props.row, subi)
-                          ? $t("operations.disconnect")
-                          : $t("operations.connect")
-                      }}
+                      {{ $t("operations.update") }}
                     </b-button>
-                    <b-dropdown
-                      v-if="showGroupSplitDropdown"
-                      position="is-bottom-left"
-                      append-to-body
+                    <b-button
+                      size="is-small"
+                      icon-left="pencil"
+                      outlined
+                      type="is-info"
+                      @click="handleClickModifySubscription(props.row)"
                     >
-                      <b-button
-                        slot="trigger"
-                        size="is-small"
-                        class="node-connect-split__caret"
-                        :type="isConnectedInCurrent(props.row, subi) ? 'is-warning' : 'is-primary'"
-                        :outlined="!isConnectedInCurrent(props.row, subi)"
-                        icon-left="menu-down"
-                        :title="$t('operations.addTo')"
-                        :aria-label="$t('operations.addTo')"
-                      />
-                      <b-dropdown-item
-                        v-for="group in outbounds"
-                        :key="group"
-                        @click="toggleNodeInGroup(props.row, subi, group)"
-                      >
-                        <span
-                          class="node-group-option"
-                          :class="{ 'node-group-option--active': isNodeInOutbound(props.row, subi, group) }"
-                        >
-                          <i
-                            v-if="isNodeInOutbound(props.row, subi, group)"
-                            class="mdi mdi-check"
-                            aria-hidden="true"
-                          ></i>
-                          {{ group.toUpperCase() }}
-                        </span>
-                      </b-dropdown-item>
-                    </b-dropdown>
+                      {{ $t("operations.modify") }}
+                    </b-button>
+                    <b-button
+                      size="is-small"
+                      icon-left="share-variant"
+                      outlined
+                      type="is-success"
+                      @click="handleClickShare(props.row)"
+                    >
+                      {{ $t("operations.share") }}
+                    </b-button>
                   </div>
-
-                  <b-button
-                    size="is-small"
-                    :type="props.row.fav ? 'is-warning' : 'is-light'"
-                    :outlined="props.row.fav"
-                    :title="props.row.fav ? $t('operations.unfavNode') : $t('operations.favNode')"
-                    :aria-label="props.row.fav ? $t('operations.unfavNode') : $t('operations.favNode')"
-                    :aria-pressed="props.row.fav ? 'true' : 'false'"
-                    @click="toggleNodeFav(props.row, subi)"
+                </b-table-column>
+              </b-table>
+            </b-field>
+          </b-tab-item>
+          <b-tab-item>
+            <template #header>
+              <span
+                v-if="connectedServerInTab['server']"
+                class="tab-connected-dot"
+                aria-hidden="true"
+              ></span>
+              <span>SERVER</span>
+              <span class="tab-count">{{ tableData.servers.length }}</span>
+            </template>
+            <b-field
+              :label="`SERVER (${filteredServers.length}/${tableData.servers.length})`"
+            >
+              <b-table
+                :paginated="filteredServers.length > 100"
+                per-page="100"
+                :current-page.sync="currentPage.servers"
+                :data="filteredServers"
+                custom-row-key="rowKey"
+                :checked-rows.sync="checkedRows"
+                :row-class="
+                  (row) =>
+                    isConnectedInCurrent(row, undefined)
+                      ? 'is-connected-node-row'
+                      : ''
+                "
+                checkable
+                hoverable
+                default-sort="id"
+              >
+                <template #empty>
+                  <div class="va-empty-state">
+                    <p>{{ $t("nodeFilter.noMatches") }}</p>
+                    <b-button
+                      v-if="hasActiveFilters"
+                      size="is-small"
+                      style="margin-top: 0.5rem"
+                      @click="resetFilters"
+                    >
+                      {{ $t("nodeFilter.resetFilters") }}
+                    </b-button>
+                  </div>
+                </template>
+                <b-table-column
+                  v-slot="props"
+                  field="id"
+                  label="ID"
+                  numeric
+                  sortable
+                  width="64"
+                >
+                  {{ props.row.id }}
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  field="name"
+                  :label="$t('server.name')"
+                  sortable
+                >
+                  <div class="node-name-cell">
+                    <span class="node-name-text">{{ props.row.name }}</span>
+                    <span
+                      v-for="group in nodeOutboundGroups(props.row, undefined)"
+                      :key="group"
+                      class="node-group-badge"
+                    >
+                      {{ group.toUpperCase() }}
+                    </span>
+                  </div>
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  field="address"
+                  :label="$t('server.address')"
+                  sortable
+                >
+                  <p
+                    class="address-column code-font"
+                    :title="props.row.address"
                   >
+                    {{ props.row.address }}
+                  </p>
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  field="net"
+                  :label="$t('server.protocol')"
+                  sortable
+                >
+                  <span
+                    class="protocol-pill"
+                    :class="protocolBadgeClass(props.row.net)"
+                  >
+                    {{ props.row.net }}
+                  </span>
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  field="pingLatency"
+                  :label="$t('server.latency')"
+                  class="ping-latency"
+                  sortable
+                  :custom-sort="sortping"
+                >
+                  <span
+                    class="latency-column latency-pill"
+                    :class="latencyClass(props.row.pingLatency)"
+                    :title="latencyDescription(props.row)"
+                  >
+                    <span
+                      v-if="
+                        props.row.pingLatency &&
+                        props.row.pingLatency !== 'testing...'
+                      "
+                      class="latency-dot"
+                      aria-hidden="true"
+                    ></span>
                     <i
-                      :class="props.row.fav ? 'mdi mdi-heart' : 'mdi mdi-heart-outline'"
+                      v-else-if="props.row.pingLatency === 'testing...'"
+                      class="mdi mdi-loading mdi-spin"
                       aria-hidden="true"
                     ></i>
-                  </b-button>
-
-                  <b-dropdown position="is-bottom-left" append-to-body aria-role="menu">
-                    <template #trigger>
+                    <span>{{ props.row.pingLatency || "—" }}</span>
+                    <i
+                      v-if="
+                        props.row.pingLatency &&
+                        !props.row.latencyMeta &&
+                        props.row.pingLatency !== 'testing...'
+                      "
+                      class="mdi mdi-history"
+                      :aria-label="$t('latency.history')"
+                    ></i>
+                  </span>
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  :label="$t('operations.name')"
+                  sortable
+                  :custom-sort="sortConnections"
+                  width="225"
+                >
+                  <div class="operate-box">
+                    <div
+                      class="node-connect-split"
+                      :class="{ 'is-split': showGroupSplitDropdown }"
+                    >
                       <b-button
                         size="is-small"
-                        type="is-light"
-                        icon-left="dots-horizontal"
-                        :title="$t('nodeFilter.moreActions')"
-                        :aria-label="$t('nodeFilter.moreActions')"
-                      />
-                    </template>
-                    <b-dropdown-item
-                      aria-role="menuitem"
-                      @click="handleClickViewServer(props.row, subi)"
+                        class="node-connect-split__main"
+                        :icon-left="
+                          isConnectedInCurrent(props.row, undefined)
+                            ? 'link-variant-off'
+                            : 'link-variant'
+                        "
+                        :outlined="!isConnectedInCurrent(props.row, undefined)"
+                        :type="
+                          isConnectedInCurrent(props.row, undefined)
+                            ? 'is-warning'
+                            : 'is-primary'
+                        "
+                        @click="handleClickAboutConnection(props.row)"
+                      >
+                        {{
+                          isConnectedInCurrent(props.row, undefined)
+                            ? $t("operations.disconnect")
+                            : $t("operations.connect")
+                        }}
+                      </b-button>
+                      <b-dropdown
+                        v-if="showGroupSplitDropdown"
+                        position="is-bottom-left"
+                        append-to-body
+                      >
+                        <b-button
+                          slot="trigger"
+                          size="is-small"
+                          class="node-connect-split__caret"
+                          :type="
+                            isConnectedInCurrent(props.row, undefined)
+                              ? 'is-warning'
+                              : 'is-primary'
+                          "
+                          :outlined="
+                            !isConnectedInCurrent(props.row, undefined)
+                          "
+                          icon-left="menu-down"
+                          :title="$t('operations.addTo')"
+                          :aria-label="$t('operations.addTo')"
+                        />
+                        <b-dropdown-item
+                          v-for="group in outbounds"
+                          :key="group"
+                          @click="
+                            toggleNodeInGroup(props.row, undefined, group)
+                          "
+                        >
+                          <span
+                            class="node-group-option"
+                            :class="{
+                              'node-group-option--active': isNodeInOutbound(
+                                props.row,
+                                undefined,
+                                group
+                              ),
+                            }"
+                          >
+                            <i
+                              v-if="
+                                isNodeInOutbound(props.row, undefined, group)
+                              "
+                              class="mdi mdi-check"
+                              aria-hidden="true"
+                            ></i>
+                            {{ group.toUpperCase() }}
+                          </span>
+                        </b-dropdown-item>
+                      </b-dropdown>
+                    </div>
+                    <b-button
+                      size="is-small"
+                      icon-left="pencil-outline"
+                      type="is-light"
+                      :title="$t('operations.modify')"
+                      :aria-label="$t('operations.modify')"
+                      @click="handleClickModifyServer(props.row)"
+                    />
+                    <b-button
+                      size="is-small"
+                      icon-left="share-variant-outline"
+                      type="is-light"
+                      :title="$t('operations.share')"
+                      :aria-label="$t('operations.share')"
+                      @click="handleClickShare(props.row)"
+                    />
+                  </div>
+                </b-table-column>
+              </b-table>
+            </b-field>
+          </b-tab-item>
+          <b-tab-item
+            v-for="(sub, subi) of tableData.subscriptions"
+            :key="sub.id"
+          >
+            <template #header>
+              <span
+                v-if="connectedServerInTab['subscriptionServer'][subi]"
+                class="tab-connected-dot"
+                aria-hidden="true"
+              ></span>
+              <span>{{
+                (sub.remarks && sub.remarks.toUpperCase()) ||
+                sub.host.toUpperCase()
+              }}</span>
+              <span class="tab-count">{{ sub.servers.length }}</span>
+            </template>
+            <b-field
+              v-if="tab === subi + 2"
+              :label="`${sub.host.toUpperCase()} (${
+                getFilteredSubServers(sub, subi).length
+              }/${sub.servers.length}${sub.info ? ') (' : ''}${sub.info})`"
+            >
+              <b-table
+                :paginated="getFilteredSubServers(sub, subi).length > 100"
+                :current-page.sync="currentPage[sub.id]"
+                per-page="100"
+                :data="getFilteredSubServers(sub, subi)"
+                custom-row-key="rowKey"
+                :checked-rows.sync="checkedRows"
+                :row-class="
+                  (row) =>
+                    [
+                      row.disabled ? 'is-disabled-node-row' : '',
+                      isConnectedInCurrent(row, subi)
+                        ? 'is-connected-node-row'
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                "
+                checkable
+                hoverable
+                default-sort="id"
+              >
+                <template #empty>
+                  <div class="va-empty-state">
+                    <p>{{ $t("nodeFilter.noMatches") }}</p>
+                    <b-button
+                      v-if="hasActiveFilters"
+                      size="is-small"
+                      style="margin-top: 0.5rem"
+                      @click="resetFilters"
                     >
-                      <i class="mdi mdi-eye-outline node-action-icon" aria-hidden="true"></i>
-                      {{ $t("operations.view") }}
-                    </b-dropdown-item>
-                    <b-dropdown-item
-                      aria-role="menuitem"
-                      @click="handleClickShare(props.row, subi)"
+                      {{ $t("nodeFilter.resetFilters") }}
+                    </b-button>
+                  </div>
+                </template>
+                <b-table-column
+                  v-slot="props"
+                  field="id"
+                  label="ID"
+                  numeric
+                  sortable
+                  width="64"
+                >
+                  {{ props.row.id }}
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  field="name"
+                  :label="$t('server.name')"
+                  sortable
+                >
+                  <div class="node-name-cell">
+                    <span class="node-name-text">{{ props.row.name }}</span>
+                    <span
+                      v-if="props.row.retained"
+                      class="node-retained-badge"
+                      :title="$t('nodeFilter.retainedHint')"
                     >
-                      <i class="mdi mdi-share-variant-outline node-action-icon" aria-hidden="true"></i>
-                      {{ $t("operations.share") }}
-                    </b-dropdown-item>
-                    <b-dropdown-item
-                      aria-role="menuitem"
-                      @click="toggleNodeDisabled(props.row, subi)"
+                      {{ $t("nodeFilter.retainedTag") }}
+                    </span>
+                    <span v-if="props.row.disabled" class="node-disabled-badge">
+                      {{ $t("nodeFilter.disabledTag") }}
+                    </span>
+                    <span
+                      v-for="group in nodeOutboundGroups(props.row, subi)"
+                      :key="group"
+                      class="node-group-badge"
+                    >
+                      {{ group.toUpperCase() }}
+                    </span>
+                  </div>
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  field="address"
+                  :label="$t('server.address')"
+                  sortable
+                >
+                  <p
+                    class="address-column code-font"
+                    :title="props.row.address"
+                  >
+                    {{ props.row.address }}
+                  </p>
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  field="net"
+                  :label="$t('server.protocol')"
+                  sortable
+                >
+                  <span
+                    class="protocol-pill"
+                    :class="protocolBadgeClass(props.row.net)"
+                  >
+                    {{ props.row.net }}
+                  </span>
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  field="pingLatency"
+                  :label="$t('server.latency')"
+                  class="ping-latency"
+                  sortable
+                  :custom-sort="sortping"
+                >
+                  <span
+                    class="latency-column latency-pill"
+                    :class="latencyClass(props.row.pingLatency)"
+                    :title="latencyDescription(props.row)"
+                  >
+                    <span
+                      v-if="
+                        props.row.pingLatency &&
+                        props.row.pingLatency !== 'testing...'
+                      "
+                      class="latency-dot"
+                      aria-hidden="true"
+                    ></span>
+                    <i
+                      v-else-if="props.row.pingLatency === 'testing...'"
+                      class="mdi mdi-loading mdi-spin"
+                      aria-hidden="true"
+                    ></i>
+                    <span>{{ props.row.pingLatency || "—" }}</span>
+                    <i
+                      v-if="
+                        props.row.pingLatency &&
+                        !props.row.latencyMeta &&
+                        props.row.pingLatency !== 'testing...'
+                      "
+                      class="mdi mdi-history"
+                      :aria-label="$t('latency.history')"
+                    ></i>
+                  </span>
+                </b-table-column>
+                <b-table-column
+                  v-slot="props"
+                  :label="$t('operations.name')"
+                  sortable
+                  :custom-sort="sortConnections"
+                  width="220"
+                >
+                  <div class="operate-box">
+                    <div
+                      class="node-connect-split"
+                      :class="{ 'is-split': showGroupSplitDropdown }"
+                    >
+                      <b-button
+                        size="is-small"
+                        class="node-connect-split__main"
+                        :icon-left="
+                          isConnectedInCurrent(props.row, subi)
+                            ? 'link-variant-off'
+                            : 'link-variant'
+                        "
+                        :outlined="!isConnectedInCurrent(props.row, subi)"
+                        :type="
+                          isConnectedInCurrent(props.row, subi)
+                            ? 'is-warning'
+                            : 'is-primary'
+                        "
+                        @click="handleClickAboutConnection(props.row, subi)"
+                      >
+                        {{
+                          isConnectedInCurrent(props.row, subi)
+                            ? $t("operations.disconnect")
+                            : $t("operations.connect")
+                        }}
+                      </b-button>
+                      <b-dropdown
+                        v-if="showGroupSplitDropdown"
+                        position="is-bottom-left"
+                        append-to-body
+                      >
+                        <b-button
+                          slot="trigger"
+                          size="is-small"
+                          class="node-connect-split__caret"
+                          :type="
+                            isConnectedInCurrent(props.row, subi)
+                              ? 'is-warning'
+                              : 'is-primary'
+                          "
+                          :outlined="!isConnectedInCurrent(props.row, subi)"
+                          icon-left="menu-down"
+                          :title="$t('operations.addTo')"
+                          :aria-label="$t('operations.addTo')"
+                        />
+                        <b-dropdown-item
+                          v-for="group in outbounds"
+                          :key="group"
+                          @click="toggleNodeInGroup(props.row, subi, group)"
+                        >
+                          <span
+                            class="node-group-option"
+                            :class="{
+                              'node-group-option--active': isNodeInOutbound(
+                                props.row,
+                                subi,
+                                group
+                              ),
+                            }"
+                          >
+                            <i
+                              v-if="isNodeInOutbound(props.row, subi, group)"
+                              class="mdi mdi-check"
+                              aria-hidden="true"
+                            ></i>
+                            {{ group.toUpperCase() }}
+                          </span>
+                        </b-dropdown-item>
+                      </b-dropdown>
+                    </div>
+
+                    <b-button
+                      size="is-small"
+                      :type="props.row.fav ? 'is-warning' : 'is-light'"
+                      :outlined="props.row.fav"
+                      :title="
+                        props.row.fav
+                          ? $t('operations.unfavNode')
+                          : $t('operations.favNode')
+                      "
+                      :aria-label="
+                        props.row.fav
+                          ? $t('operations.unfavNode')
+                          : $t('operations.favNode')
+                      "
+                      :aria-pressed="props.row.fav ? 'true' : 'false'"
+                      @click="toggleNodeFav(props.row, subi)"
                     >
                       <i
-                        :class="props.row.disabled ? 'mdi mdi-check-circle-outline' : 'mdi mdi-cancel'"
-                        class="node-action-icon"
+                        :class="
+                          props.row.fav
+                            ? 'mdi mdi-heart'
+                            : 'mdi mdi-heart-outline'
+                        "
                         aria-hidden="true"
                       ></i>
-                      {{ props.row.disabled ? $t("operations.enableNode") : $t("operations.disableNode") }}
-                    </b-dropdown-item>
-                    <hr class="dropdown-divider" />
-                    <b-dropdown-item
-                      aria-role="menuitem"
-                      class="is-danger-menu-item"
-                      @click="removeNodeWithMemory(props.row, subi)"
+                    </b-button>
+
+                    <b-dropdown
+                      position="is-bottom-left"
+                      append-to-body
+                      aria-role="menu"
                     >
-                      <i class="mdi mdi-delete-outline node-action-icon" aria-hidden="true"></i>
-                      {{ $t("operations.removeNodeWithMemoryShort") }}
-                    </b-dropdown-item>
-                  </b-dropdown>
-                </div>
-              </b-table-column>
-            </b-table>
-          </b-field>
-        </b-tab-item>
-      </b-tabs>
+                      <template #trigger>
+                        <b-button
+                          size="is-small"
+                          type="is-light"
+                          icon-left="dots-horizontal"
+                          :title="$t('nodeFilter.moreActions')"
+                          :aria-label="$t('nodeFilter.moreActions')"
+                        />
+                      </template>
+                      <b-dropdown-item
+                        aria-role="menuitem"
+                        @click="handleClickViewServer(props.row, subi)"
+                      >
+                        <i
+                          class="mdi mdi-eye-outline node-action-icon"
+                          aria-hidden="true"
+                        ></i>
+                        {{ $t("operations.view") }}
+                      </b-dropdown-item>
+                      <b-dropdown-item
+                        aria-role="menuitem"
+                        @click="handleClickShare(props.row, subi)"
+                      >
+                        <i
+                          class="mdi mdi-share-variant-outline node-action-icon"
+                          aria-hidden="true"
+                        ></i>
+                        {{ $t("operations.share") }}
+                      </b-dropdown-item>
+                      <b-dropdown-item
+                        aria-role="menuitem"
+                        @click="toggleNodeDisabled(props.row, subi)"
+                      >
+                        <i
+                          :class="
+                            props.row.disabled
+                              ? 'mdi mdi-check-circle-outline'
+                              : 'mdi mdi-cancel'
+                          "
+                          class="node-action-icon"
+                          aria-hidden="true"
+                        ></i>
+                        {{
+                          props.row.disabled
+                            ? $t("operations.enableNode")
+                            : $t("operations.disableNode")
+                        }}
+                      </b-dropdown-item>
+                      <hr class="dropdown-divider" />
+                      <b-dropdown-item
+                        aria-role="menuitem"
+                        class="is-danger-menu-item"
+                        @click="removeNodeWithMemory(props.row, subi)"
+                      >
+                        <i
+                          class="mdi mdi-delete-outline node-action-icon"
+                          aria-hidden="true"
+                        ></i>
+                        {{ $t("operations.removeNodeWithMemoryShort") }}
+                      </b-dropdown-item>
+                    </b-dropdown>
+                  </div>
+                </b-table-column>
+              </b-table>
+            </b-field>
+          </b-tab-item>
+        </b-tabs>
       </div>
     </div>
     <b-loading v-else :is-full-page="true" :active="true">
@@ -1000,7 +1217,10 @@
         :which="which"
         :readonly="modalServerReadOnly"
         @submit="handleModalServerSubmit"
-        @stale="showModalServer = false; reviewStale()"
+        @stale="
+          showModalServer = false;
+          reviewStale();
+        "
       />
     </b-modal>
     <b-modal
@@ -1016,10 +1236,20 @@
         @submit="handleModalSubscriptionSubmit"
       />
     </b-modal>
-    <b-modal :active.sync="showModalImport" has-modal-card trap-focus
-      aria-role="dialog" aria-modal :can-cancel="!importBusy">
-      <modal-import v-if="showModalImport" @busy="importBusy = $event"
-        @imported="syncLatestNodeOverview()" @close="showModalImport = false" />
+    <b-modal
+      :active.sync="showModalImport"
+      has-modal-card
+      trap-focus
+      aria-role="dialog"
+      aria-modal
+      :can-cancel="!importBusy"
+    >
+      <modal-import
+        v-if="showModalImport"
+        @busy="importBusy = $event"
+        @imported="syncLatestNodeOverview()"
+        @close="showModalImport = false"
+      />
     </b-modal>
   </section>
 </template>
@@ -1041,11 +1271,14 @@ import dayjs from "dayjs";
 function lazyDialog(load) {
   return () => ({
     component: load(),
-    loading: { render: h => h("b-loading", { props: { active: true } }) },
+    loading: { render: (h) => h("b-loading", { props: { active: true } }) },
     error: {
       render(h) {
-        return h("div", { class: "notification is-danger", attrs: { role: "alert" } },
-          this.$t("common.dialogLoadError"));
+        return h(
+          "div",
+          { class: "notification is-danger", attrs: { role: "alert" } },
+          this.$t("common.dialogLoadError")
+        );
       },
     },
     timeout: 30000,
@@ -1056,7 +1289,9 @@ export default {
   name: "NodeManager",
   components: {
     SubscriptionUpdates,
-    ModalSubscription: lazyDialog(() => import("@/components/modalSubcription")),
+    ModalSubscription: lazyDialog(() =>
+      import("@/components/modalSubcription")
+    ),
     ModalServer: lazyDialog(() => import("@/components/modalServer")),
     ModalImport: lazyDialog(() => import("@/components/modalImport")),
   },
@@ -1148,7 +1383,11 @@ export default {
   },
   computed: {
     showGroupSplitDropdown() {
-      return this.loadBalanceValid && Array.isArray(this.outbounds) && this.outbounds.length > 1;
+      return (
+        this.loadBalanceValid &&
+        Array.isArray(this.outbounds) &&
+        this.outbounds.length > 1
+      );
     },
     filteredSubscriptions() {
       const q = (this.subSearch || "").trim().toLowerCase();
@@ -1190,9 +1429,17 @@ export default {
       );
     },
     selectedSourceIDs() {
-      if (!this.checkedRows.length || !this.checkedRows.every(row =>
-        row._type === CONST.SubscriptionType && row.sourceID && this.getTouchFromCheckedRow(row))) return [];
-      return this.checkedRows.map(row => row.sourceID);
+      if (
+        !this.checkedRows.length ||
+        !this.checkedRows.every(
+          (row) =>
+            row._type === CONST.SubscriptionType &&
+            row.sourceID &&
+            this.getTouchFromCheckedRow(row)
+        )
+      )
+        return [];
+      return this.checkedRows.map((row) => row.sourceID);
     },
     connectableCheckedTouches() {
       return this.checkedRows
@@ -1202,27 +1449,20 @@ export default {
             (x._type === CONST.ServerType ||
               x._type === CONST.SubscriptionServerType)
         )
-        .map((row) => this.getTouchFromCheckedRow(row)).filter(Boolean);
+        .map((row) => this.getTouchFromCheckedRow(row))
+        .filter(Boolean);
     },
     hasConnectedCheckedRows() {
       const group = this.outbound || "proxy";
       return this.connectableCheckedTouches.some((t) =>
-        this.isNodeInOutbound(
-          { id: t.id, _type: t._type },
-          t.sub,
-          group
-        )
+        this.isNodeInOutbound({ id: t.id, _type: t._type }, t.sub, group)
       );
     },
     hasUnconnectedCheckedRows() {
       const group = this.outbound || "proxy";
       return this.connectableCheckedTouches.some(
         (t) =>
-          !this.isNodeInOutbound(
-            { id: t.id, _type: t._type },
-            t.sub,
-            group
-          )
+          !this.isNodeInOutbound({ id: t.id, _type: t._type }, t.sub, group)
       );
     },
   },
@@ -1268,7 +1508,12 @@ export default {
       this.updateConnectView();
     },
     observatory(val) {
-      applyObservation(this.connectedServerInfo, this.outbound, this.outboundStrategy, val?.body);
+      applyObservation(
+        this.connectedServerInfo,
+        this.outbound,
+        this.outboundStrategy,
+        val?.body
+      );
     },
   },
   created() {
@@ -1284,43 +1529,53 @@ export default {
       if (this._nodeDestroyed) return;
       this.$axios({
         url: apiRoot + "/touch",
-      }).then((res) => {
-        if (this._nodeDestroyed) return;
-        if (res.data && res.data.code === "SUCCESS") {
-          this.refreshTableData(res.data.data.touch, res.data.data.running, res.data.data.networkPaused);
-          const maxTab = 1 + (this.tableData.subscriptions?.length || 0);
-          const savedTab =
-            localStorage.lastNodeTab !== undefined
-              ? parseInt(localStorage.lastNodeTab, 10)
-              : NaN;
-          if (!Number.isNaN(savedTab) && savedTab >= 0 && savedTab <= maxTab) {
-            this.tab = savedTab;
+      })
+        .then((res) => {
+          if (this._nodeDestroyed) return;
+          if (res.data && res.data.code === "SUCCESS") {
+            this.refreshTableData(
+              res.data.data.touch,
+              res.data.data.running,
+              res.data.data.networkPaused
+            );
+            const maxTab = 1 + (this.tableData.subscriptions?.length || 0);
+            const savedTab =
+              localStorage.lastNodeTab !== undefined
+                ? parseInt(localStorage.lastNodeTab, 10)
+                : NaN;
+            if (
+              !Number.isNaN(savedTab) &&
+              savedTab >= 0 &&
+              savedTab <= maxTab
+            ) {
+              this.tab = savedTab;
+            } else {
+              this.locateTabToConnected();
+            }
+            this.ready = true;
+          } else if (retries > 0) {
+            // Non-SUCCESS response (e.g. server busy) — retry after a short delay
+            this.loadTouchTimer = setTimeout(() => {
+              this.loadTouchTimer = null;
+              loadTouch(retries - 1);
+            }, 2000);
           } else {
-            this.locateTabToConnected();
+            // Give up retrying; unblock the UI so the user isn't stuck on a spinner
+            this.ready = true;
           }
-          this.ready = true;
-        } else if (retries > 0) {
-          // Non-SUCCESS response (e.g. server busy) — retry after a short delay
-          this.loadTouchTimer = setTimeout(() => {
-            this.loadTouchTimer = null;
-            loadTouch(retries - 1);
-          }, 2000);
-        } else {
-          // Give up retrying; unblock the UI so the user isn't stuck on a spinner
-          this.ready = true;
-        }
-      }).catch(() => {
-        if (this._nodeDestroyed) return;
-        // Network error (can happen during Tun route setup on Windows) — retry
-        if (retries > 0) {
-          this.loadTouchTimer = setTimeout(() => {
-            this.loadTouchTimer = null;
-            loadTouch(retries - 1);
-          }, 2000);
-        } else {
-          this.ready = true;
-        }
-      });
+        })
+        .catch(() => {
+          if (this._nodeDestroyed) return;
+          // Network error (can happen during Tun route setup on Windows) — retry
+          if (retries > 0) {
+            this.loadTouchTimer = setTimeout(() => {
+              this.loadTouchTimer = null;
+              loadTouch(retries - 1);
+            }, 2000);
+          } else {
+            this.ready = true;
+          }
+        });
     };
     loadTouch();
   },
@@ -1361,59 +1616,95 @@ export default {
       const which = this.getTouchFromCheckedRow(node);
       const revision = this.tableData.revision;
       if (!which) return this.syncLatestNodeOverview(true);
-      const { default: component } = await import("@/components/exitIPCheck.vue");
+      const { default: component } = await import(
+        "@/components/exitIPCheck.vue"
+      );
       this.$buefy.modal.open({
-        parent: this, component, hasModalCard: true,
+        parent: this,
+        component,
+        hasModalCard: true,
         props: { which, revision, nodeName: node.name || node.net },
         events: { refresh: () => this.syncLatestNodeOverview(true) },
       });
     },
     async openUDPTest() {
       const view = this.tableData;
-      const whiches = this.checkedRows.map(row => this.getTouchFromCheckedRow(row)).filter(Boolean);
-      if (whiches.length !== this.checkedRows.length) return this.syncLatestNodeOverview(true);
-      const { default: component } = await import("@/components/modalUDPTest.vue");
+      const whiches = this.checkedRows
+        .map((row) => this.getTouchFromCheckedRow(row))
+        .filter(Boolean);
+      if (whiches.length !== this.checkedRows.length)
+        return this.syncLatestNodeOverview(true);
+      const { default: component } = await import(
+        "@/components/modalUDPTest.vue"
+      );
       this.$buefy.modal.open({
-        parent: this, component, hasModalCard: true,
+        parent: this,
+        component,
+        hasModalCard: true,
         props: { view, whiches },
         events: { refresh: () => this.syncLatestNodeOverview(true) },
       });
     },
     async reviewNodes() {
       const view = this.tableData;
-      const whiches = this.checkedRows.map(row => this.getTouchFromCheckedRow(row)).filter(Boolean);
-      if (whiches.length !== this.checkedRows.length) return this.syncLatestNodeOverview(true);
-      const sourceID = whiches.length || this.tab === 1 ? 0 : view.subscriptions[this.tab - 2]?.sourceID;
-      const { default: component } = await import("@/components/modalNodeChecks.vue");
+      const whiches = this.checkedRows
+        .map((row) => this.getTouchFromCheckedRow(row))
+        .filter(Boolean);
+      if (whiches.length !== this.checkedRows.length)
+        return this.syncLatestNodeOverview(true);
+      const sourceID =
+        whiches.length || this.tab === 1
+          ? 0
+          : view.subscriptions[this.tab - 2]?.sourceID;
+      const { default: component } = await import(
+        "@/components/modalNodeChecks.vue"
+      );
       this.$buefy.modal.open({
-        parent: this, component, hasModalCard: true,
+        parent: this,
+        component,
+        hasModalCard: true,
         props: { view, whiches, sourceID },
         events: {
           refresh: () => this.syncLatestNodeOverview(true),
           action: ({ action, item, revision }) => {
             if (revision !== this.tableData.revision) return this.reviewStale();
-            if (action === "edit") this.handleClickModifyServer({ ...item.node, checkRevision: revision });
+            if (action === "edit")
+              this.handleClickModifyServer({
+                ...item.node,
+                checkRevision: revision,
+              });
             else this.toggleNodeDisabled(item.node, item.which.sub, revision);
           },
         },
       });
     },
     reviewStale() {
-      this.$buefy.toast.open({ message: this.$t("checks.changed"), type: "is-warning" });
+      this.$buefy.toast.open({
+        message: this.$t("checks.changed"),
+        type: "is-warning",
+      });
       this.syncLatestNodeOverview(true);
     },
     async openRegionGroups() {
       const subscriptionIDs = this.selectedSourceIDs;
       if (!subscriptionIDs.length) return;
-      const { default: component } = await import("@/components/modalRegionGroups.vue");
+      const { default: component } = await import(
+        "@/components/modalRegionGroups.vue"
+      );
       this.$buefy.modal.open({
-        parent: this, component, hasModalCard: true, canCancel: ["escape"],
+        parent: this,
+        component,
+        hasModalCard: true,
+        canCancel: ["escape"],
         props: { subscriptionIDs },
         events: {
           saved: (created) => {
             this.$emit("groups-changed");
             this.syncLatestNodeOverview(true);
-            this.$buefy.toast.open({ message: this.$t("regions.created", { count: created.length }), type: "is-success" });
+            this.$buefy.toast.open({
+              message: this.$t("regions.created", { count: created.length }),
+              type: "is-success",
+            });
           },
         },
       });
@@ -1429,7 +1720,9 @@ export default {
       if (networkPaused) {
         return this.$t("common.waitingNetwork");
       }
-      return running ? this.$t("common.isRunning") : this.$t("common.notRunning");
+      return running
+        ? this.$t("common.isRunning")
+        : this.$t("common.notRunning");
     },
     refreshStatusLabel() {
       const map = {
@@ -1438,7 +1731,8 @@ export default {
         waiting: this.$t("common.waitingNetwork"),
         checking: this.$t("common.checkRunning"),
       };
-      this.runningState.running = map[this.runningState.status] || this.$t("common.checkRunning");
+      this.runningState.running =
+        map[this.runningState.status] || this.$t("common.checkRunning");
       this.$emit("input", this.runningState);
     },
     filterNodeList(list, subi) {
@@ -1446,7 +1740,8 @@ export default {
       const q = (this.nodeSearch || "").trim().toLowerCase();
       return list.filter((row) => {
         if (this.hideDisabled && row.disabled) return false;
-        if (this.protocolFilter && row.net !== this.protocolFilter) return false;
+        if (this.protocolFilter && row.net !== this.protocolFilter)
+          return false;
         if (this.quickFilter === "fav" && !row.fav) return false;
         if (this.quickFilter === "connected") {
           const isConn = this.loadBalanceValid
@@ -1455,7 +1750,9 @@ export default {
           if (!isConn) return false;
         }
         if (q) {
-          const hay = `${row.name || ""} ${row.address || ""} ${row.net || ""}`.toLowerCase();
+          const hay = `${row.name || ""} ${row.address || ""} ${
+            row.net || ""
+          }`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -1511,7 +1808,11 @@ export default {
       ) {
         return "proto-quic";
       }
-      if (p.includes("shadowsocks") || p.startsWith("ss") || p.includes("ssr")) {
+      if (
+        p.includes("shadowsocks") ||
+        p.startsWith("ss") ||
+        p.includes("ssr")
+      ) {
         return "proto-ss";
       }
       if (p.includes("wireguard") || p === "wg") return "proto-wg";
@@ -1555,7 +1856,9 @@ export default {
         ? this.runningState.outboundToServerName[outbound]
         : null;
       if (typeof mapping === "number") {
-        return `${outbound.toUpperCase()} - ${this.$t("common.loadBalance")} (${mapping})`;
+        return `${outbound.toUpperCase()} - ${this.$t(
+          "common.loadBalance"
+        )} (${mapping})`;
       }
       return outbound.toUpperCase();
     },
@@ -1563,13 +1866,15 @@ export default {
       prepareNodeRows(touch, this._overviewRequest);
       this.checkedRows = [];
       this.tableData = touch;
-      if (running !== undefined) this.applyConnectionState({ touch, running, networkPaused });
+      if (running !== undefined)
+        this.applyConnectionState({ touch, running, networkPaused });
       else this.updateConnectView();
     },
     applyConnectionState({ touch, running, networkPaused = false }) {
       // A late response can describe positions from an entirely different
       // subscription order. Let the next full overview reconcile that case.
-      if (this._nodeDestroyed || touch.revision !== this.tableData.revision) return false;
+      if (this._nodeDestroyed || touch.revision !== this.tableData.revision)
+        return false;
       Object.assign(this.runningState, {
         status: this.getRunningStatusKey(running, networkPaused),
         running: this.getRunningLabel(running, networkPaused),
@@ -1585,9 +1890,14 @@ export default {
         const res = await this.$axios({
           url: apiRoot + "/touch",
         });
-        if (this._nodeDestroyed || request !== this._overviewRequest) return false;
+        if (this._nodeDestroyed || request !== this._overviewRequest)
+          return false;
         if (res.data.code === "SUCCESS") {
-          this.refreshTableData(res.data.data.touch, res.data.data.running, res.data.data.networkPaused);
+          this.refreshTableData(
+            res.data.data.touch,
+            res.data.data.running,
+            res.data.data.networkPaused
+          );
           return true;
         }
         if (showError) {
@@ -1600,10 +1910,14 @@ export default {
           });
         }
       } catch (err) {
-        if (this._nodeDestroyed || request !== this._overviewRequest) return false;
+        if (this._nodeDestroyed || request !== this._overviewRequest)
+          return false;
         if (showError) {
           this.$buefy.toast.open({
-            message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
+            message:
+              err?.response?.data?.message ||
+              err?.message ||
+              this.$t("common.fail"),
             type: "is-warning",
             position: "is-top",
             duration: 5000,
@@ -1712,8 +2026,19 @@ export default {
       if (!value || value === "testing...") return value;
       const meta = row.latencyMeta;
       if (!meta) return this.$t("latency.history") + " · " + value;
-      const kind = meta.kind === "tcp" ? "TCP" : (meta.customTarget ? this.$t("latency.custom") : "HTTP");
-      return [kind, value, meta.measuredAt && new Date(meta.measuredAt * 1000).toLocaleString()].filter(Boolean).join(" · ");
+      const kind =
+        meta.kind === "tcp"
+          ? "TCP"
+          : meta.customTarget
+          ? this.$t("latency.custom")
+          : "HTTP";
+      return [
+        kind,
+        value,
+        meta.measuredAt && new Date(meta.measuredAt * 1000).toLocaleString(),
+      ]
+        .filter(Boolean)
+        .join(" · ");
     },
     sortping(a, b, isAsc) {
       if (isNaN(parseInt(a.pingLatency))) {
@@ -1842,7 +2167,9 @@ export default {
         (x.info.name || "").localeCompare(y.info.name || "")
       );
 
-      const nextSubFlags = new Array(this.tableData.subscriptions.length).fill(false);
+      const nextSubFlags = new Array(this.tableData.subscriptions.length).fill(
+        false
+      );
       this.connectedServerInTab.server = false;
       if (connectedServer) {
         const connectedList = Array.isArray(connectedServer)
@@ -1985,10 +2312,14 @@ export default {
       });
     },
     isConnectedInCurrent(row, sub) {
-      return !!row.connected || this.isNodeInOutbound(row, sub, this.outbound || "proxy");
+      return (
+        !!row.connected ||
+        this.isNodeInOutbound(row, sub, this.outbound || "proxy")
+      );
     },
     handleClickAboutConnection(row, sub) {
-      if (locateServer(this.tableData, { ...row, sub }) !== row) return this.reviewStale();
+      if (locateServer(this.tableData, { ...row, sub }) !== row)
+        return this.reviewStale();
       if (!this.isConnectedInCurrent(row, sub)) {
         this.connectToProxyGroup(row, sub, this.outbound);
         return;
@@ -2025,7 +2356,10 @@ export default {
         })
         .catch((err) => {
           this.$buefy.toast.open({
-            message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
+            message:
+              err?.response?.data?.message ||
+              err?.message ||
+              this.$t("common.fail"),
             type: "is-warning",
             position: "is-top",
             duration: 5000,
@@ -2109,7 +2443,8 @@ export default {
       });
     },
     connectToProxyGroup(row, sub, outbound) {
-      if (locateServer(this.tableData, { ...row, sub }) !== row) return this.reviewStale();
+      if (locateServer(this.tableData, { ...row, sub }) !== row)
+        return this.reviewStale();
       let cancel;
       let loading = this.$buefy.loading.open();
       waitingConnected(
@@ -2126,37 +2461,44 @@ export default {
           cancelToken: new axios.CancelToken(function executor(c) {
             cancel = c;
           }),
-        }).then((res) => {
-          loading.close();
-          if (res.data.message === "preview_changed") return this.reviewStale();
-          if (res.data.code === "SUCCESS") {
-            this.applyConnectionState(res.data.data);
-            this.syncLatestNodeOverview();
-          } else {
+        })
+          .then((res) => {
+            loading.close();
+            if (res.data.message === "preview_changed")
+              return this.reviewStale();
+            if (res.data.code === "SUCCESS") {
+              this.applyConnectionState(res.data.data);
+              this.syncLatestNodeOverview();
+            } else {
+              this.$buefy.toast.open({
+                message: res.data.message,
+                type: "is-warning",
+                position: "is-top",
+                duration: 5000,
+                queue: false,
+              });
+            }
+          })
+          .catch((err) => {
+            loading.close();
             this.$buefy.toast.open({
-              message: res.data.message,
+              message:
+                err?.response?.data?.message ||
+                err?.message ||
+                this.$t("common.fail"),
               type: "is-warning",
               position: "is-top",
               duration: 5000,
               queue: false,
             });
-          }
-        }).catch((err) => {
-          loading.close();
-          this.$buefy.toast.open({
-            message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
-            type: "is-warning",
-            position: "is-top",
-            duration: 5000,
-            queue: false,
-          });
-        }),
+          }),
         3 * 1000,
         cancel
       );
     },
     toggleNodeInGroup(row, sub, group) {
-      if (locateServer(this.tableData, { ...row, sub }) !== row) return this.reviewStale();
+      if (locateServer(this.tableData, { ...row, sub }) !== row)
+        return this.reviewStale();
       const targetType = row._type;
       const targetSub = targetType === "subscriptionServer" ? sub : 0;
       const targetId = row.id;
@@ -2183,12 +2525,14 @@ export default {
       if (this.isNodeInOutbound(row, sub, group)) {
         nextMembers = currentMembers.filter((w) => !sameWhich(w));
       } else {
-        nextMembers = currentMembers.concat([{
-          id: targetId,
-          _type: targetType,
-          sub: targetSub,
-          outbound: group,
-        }]);
+        nextMembers = currentMembers.concat([
+          {
+            id: targetId,
+            _type: targetType,
+            sub: targetSub,
+            outbound: group,
+          },
+        ]);
       }
 
       const loading = this.$buefy.loading.open();
@@ -2200,31 +2544,36 @@ export default {
           revision: this.tableData.revision,
           touches: nextMembers,
         },
-      }).then((res) => {
-        loading.close();
-        if (res.data.message === "preview_changed") return this.reviewStale();
-        if (res.data.code === "SUCCESS") {
-          this.applyConnectionState(res.data.data);
-          this.syncLatestNodeOverview();
-        } else {
+      })
+        .then((res) => {
+          loading.close();
+          if (res.data.message === "preview_changed") return this.reviewStale();
+          if (res.data.code === "SUCCESS") {
+            this.applyConnectionState(res.data.data);
+            this.syncLatestNodeOverview();
+          } else {
+            this.$buefy.toast.open({
+              message: res.data.message || this.$t("common.fail"),
+              type: "is-warning",
+              position: "is-top",
+              duration: 5000,
+              queue: false,
+            });
+          }
+        })
+        .catch((err) => {
+          loading.close();
           this.$buefy.toast.open({
-            message: res.data.message || this.$t("common.fail"),
+            message:
+              err?.response?.data?.message ||
+              err?.message ||
+              this.$t("common.fail"),
             type: "is-warning",
             position: "is-top",
             duration: 5000,
             queue: false,
           });
-        }
-      }).catch((err) => {
-        loading.close();
-        this.$buefy.toast.open({
-          message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
-          type: "is-warning",
-          position: "is-top",
-          duration: 5000,
-          queue: false,
         });
-      });
     },
     handleClickLatency(ping) {
       if (this.latencyTesting) {
@@ -2233,10 +2582,12 @@ export default {
       const table = this.tableData;
       const touches = this.connectableCheckedTouches;
       if (!touches.length) return;
-      const targets = touches.map(which => locateServer(table, which)).filter(Boolean);
+      const targets = touches
+        .map((which) => locateServer(table, which))
+        .filter(Boolean);
       this.latencyTesting = true;
       this.latencyCancel = ping ? null : axios.CancelToken.source();
-      const previous = new Map(targets.map(row => [row, row.pingLatency]));
+      const previous = new Map(targets.map((row) => [row, row.pingLatency]));
       targets.forEach((x) => this.$set(x, "pingLatency", "testing..."));
       let timerTip = setTimeout(() => {
         this.$buefy.toast.open({
@@ -2257,7 +2608,9 @@ export default {
       this.$axios({
         url: apiRoot + (ping ? "/pingLatency" : "/httpLatency"),
         method: ping ? "get" : "post",
-        params: ping ? { whiches: JSON.stringify(touches), revision: table.revision } : undefined,
+        params: ping
+          ? { whiches: JSON.stringify(touches), revision: table.revision }
+          : undefined,
         data: ping ? undefined : { whiches: touches, revision: table.revision },
         cancelToken: this.latencyCancel?.token,
         timeout: 0,
@@ -2274,7 +2627,12 @@ export default {
               if (!ping) {
                 resetTargets();
                 if (res.data.data.skipped) {
-                  this.$buefy.toast.open({ message: this.$t("latency.skipped", { count: res.data.data.skipped }), type: "is-warning" });
+                  this.$buefy.toast.open({
+                    message: this.$t("latency.skipped", {
+                      count: res.data.data.skipped,
+                    }),
+                    type: "is-warning",
+                  });
                 }
                 this.syncLatestNodeOverview(true);
                 return;
@@ -2283,7 +2641,10 @@ export default {
                 const server = locateServer(table, x);
                 if (server) {
                   this.$set(server, "pingLatency", x.pingLatency);
-                  this.$set(server, "latencyMeta", { kind: "tcp", measuredAt: Math.floor(Date.now() / 1000) });
+                  this.$set(server, "latencyMeta", {
+                    kind: "tcp",
+                    measuredAt: Math.floor(Date.now() / 1000),
+                  });
                 }
               });
               resetTargets();
@@ -2337,7 +2698,9 @@ export default {
       if (!selected.length) return;
 
       const touchKey = (w) =>
-        `${w._type}/${w.id}/${w._type === CONST.SubscriptionServerType ? w.sub : 0}`;
+        `${w._type}/${w.id}/${
+          w._type === CONST.SubscriptionServerType ? w.sub : 0
+        }`;
 
       const currentMembers = this.connectedTouches()
         .filter((w) => (w.outbound || "proxy") === group)
@@ -2355,7 +2718,7 @@ export default {
         const item = {
           id: t.id,
           _type: t._type,
-          sub: t._type === CONST.SubscriptionServerType ? (t.sub ?? 0) : 0,
+          sub: t._type === CONST.SubscriptionServerType ? t.sub ?? 0 : 0,
           outbound: group,
         };
         const key = touchKey(item);
@@ -2418,7 +2781,10 @@ export default {
         });
       } catch (err) {
         this.$buefy.toast.open({
-          message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
+          message:
+            err?.response?.data?.message ||
+            err?.message ||
+            this.$t("common.fail"),
           type: "is-warning",
           position: "is-top",
           duration: 5000,
@@ -2435,13 +2801,15 @@ export default {
       if (!selected.length) return;
 
       const touchKey = (w) =>
-        `${w._type}/${w.id}/${w._type === CONST.SubscriptionServerType ? w.sub : 0}`;
+        `${w._type}/${w.id}/${
+          w._type === CONST.SubscriptionServerType ? w.sub : 0
+        }`;
       const removeKeys = new Set(
         selected.map((t) =>
           touchKey({
             id: t.id,
             _type: t._type,
-            sub: t._type === CONST.SubscriptionServerType ? (t.sub ?? 0) : 0,
+            sub: t._type === CONST.SubscriptionServerType ? t.sub ?? 0 : 0,
           })
         )
       );
@@ -2454,7 +2822,9 @@ export default {
           sub: w._type === CONST.SubscriptionServerType ? w.sub : 0,
           outbound: group,
         }));
-      const nextMembers = currentMembers.filter((w) => !removeKeys.has(touchKey(w)));
+      const nextMembers = currentMembers.filter(
+        (w) => !removeKeys.has(touchKey(w))
+      );
       const removedCount = currentMembers.length - nextMembers.length;
       if (removedCount <= 0) return;
 
@@ -2495,7 +2865,10 @@ export default {
         });
       } catch (err) {
         this.$buefy.toast.open({
-          message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
+          message:
+            err?.response?.data?.message ||
+            err?.message ||
+            this.$t("common.fail"),
           type: "is-warning",
           position: "is-top",
           duration: 5000,
@@ -2529,14 +2902,21 @@ export default {
     getTouchFromCheckedRow(row) {
       const { id, _type } = row;
       if (_type === CONST.SubscriptionServerType) {
-        const sub = this.tableData.subscriptions.findIndex(subscription => subscription.servers?.[id - 1] === row);
+        const sub = this.tableData.subscriptions.findIndex(
+          (subscription) => subscription.servers?.[id - 1] === row
+        );
         return sub < 0 ? null : { id, _type, sub };
       }
-      const list = _type === CONST.SubscriptionType ? this.tableData.subscriptions : this.tableData.servers;
+      const list =
+        _type === CONST.SubscriptionType
+          ? this.tableData.subscriptions
+          : this.tableData.servers;
       return list[id - 1] === row ? { id, _type, sub: null } : null;
     },
     async collectSelectedSharingAddresses() {
-      const touches = this.checkedRows.map((row) => this.getTouchFromCheckedRow(row)).filter(Boolean);
+      const touches = this.checkedRows
+        .map((row) => this.getTouchFromCheckedRow(row))
+        .filter(Boolean);
       const requests = touches.map((touch) =>
         this.$axios({
           url: apiRoot + "/sharingAddress",
@@ -2545,12 +2925,14 @@ export default {
         })
       );
       const responses = await Promise.all(requests);
-      return responses.map((res) => {
-        if (!res?.data || res.data.code !== "SUCCESS") {
-          throw new Error(res?.data?.message || this.$t("common.fail"));
-        }
-        return res.data.data.sharingAddress || "";
-      }).filter((address) => !!address);
+      return responses
+        .map((res) => {
+          if (!res?.data || res.data.code !== "SUCCESS") {
+            throw new Error(res?.data?.message || this.$t("common.fail"));
+          }
+          return res.data.data.sharingAddress || "";
+        })
+        .filter((address) => !!address);
     },
     async buildSelectedNodesExportText() {
       const addresses = await this.collectSelectedSharingAddresses();
@@ -2706,7 +3088,10 @@ export default {
         timeout: 0,
       })
         .then((res) => {
-          if (res.data.message === "preview_changed") { this.showModalServer = false; return this.reviewStale(); }
+          if (res.data.message === "preview_changed") {
+            this.showModalServer = false;
+            return this.reviewStale();
+          }
           handleResponse(res, this, () => {
             this.$buefy.toast.open({
               message: this.$t("common.success"),
@@ -2737,11 +3122,17 @@ export default {
         url: apiRoot + "/subscription",
         method: "patch",
         data: {
-          subscription: { ...subscription, checkRevision: this.which?.checkRevision },
+          subscription: {
+            ...subscription,
+            checkRevision: this.which?.checkRevision,
+          },
         },
       })
         .then((res) => {
-          if (res.data.message === "preview_changed") { this.showModalSubscription = false; return this.reviewStale(); }
+          if (res.data.message === "preview_changed") {
+            this.showModalSubscription = false;
+            return this.reviewStale();
+          }
           handleResponse(res, this, () => {
             this.$buefy.toast.open({
               message: this.$t("common.success"),
@@ -2783,7 +3174,11 @@ export default {
       if (days < 14) return "expire-warning";
       return "";
     },
-    updateSubscriptionExtra(subi, mutator, checkRevision = this.tableData.revision) {
+    updateSubscriptionExtra(
+      subi,
+      mutator,
+      checkRevision = this.tableData.revision
+    ) {
       const sub = this.tableData.subscriptions[subi];
       if (!sub) return;
       const clonedExtra = JSON.parse(JSON.stringify(sub.extra || {}));
@@ -2806,7 +3201,9 @@ export default {
         },
       })
         .then((res) => {
-          if (res.data.message === "preview_changed") { return this.reviewStale(); }
+          if (res.data.message === "preview_changed") {
+            return this.reviewStale();
+          }
           handleResponse(res, this, () => {
             this.$set(sub, "extra", clonedExtra);
             this.syncLatestNodeOverview();
@@ -2823,12 +3220,16 @@ export default {
       });
     },
     toggleNodeDisabled(row, subi, revision = this.tableData.revision) {
-      this.updateSubscriptionExtra(subi, (extra) => {
-        extra.disabledTags = extra.disabledTags || [];
-        const idx = extra.disabledTags.indexOf(row.name);
-        if (idx >= 0) extra.disabledTags.splice(idx, 1);
-        else extra.disabledTags.push(row.name);
-      }, revision);
+      this.updateSubscriptionExtra(
+        subi,
+        (extra) => {
+          extra.disabledTags = extra.disabledTags || [];
+          const idx = extra.disabledTags.indexOf(row.name);
+          if (idx >= 0) extra.disabledTags.splice(idx, 1);
+          else extra.disabledTags.push(row.name);
+        },
+        revision
+      );
     },
     loadNoviceMode() {
       if (!localStorage["token"]) return;
@@ -2840,7 +3241,11 @@ export default {
       });
     },
     openDetectRule() {
-      this.$buefy.modal.open({ parent: this, component: modalDetectRule, hasModalCard: true });
+      this.$buefy.modal.open({
+        parent: this,
+        component: modalDetectRule,
+        hasModalCard: true,
+      });
     },
     handleClickConnections() {
       this.$buefy.modal.open({
@@ -3483,10 +3888,8 @@ table th {
           letter-spacing: 0.015em;
           color: var(--va-text-muted);
           background: transparent;
-          transition: background-color 0.16s ease,
-            color 0.16s ease,
-            box-shadow 0.16s ease,
-            border-color 0.16s ease;
+          transition: background-color 0.16s ease, color 0.16s ease,
+            box-shadow 0.16s ease, border-color 0.16s ease;
 
           &:hover {
             color: var(--va-text);

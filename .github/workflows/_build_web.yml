@@ -22,7 +22,7 @@ jobs:
       - name: Build GUI
         run: |
           yarn --cwd gui install --check-files --frozen-lockfile
-          yarn --cwd gui lint --quiet
+          yarn --cwd gui lint --max-warnings 0
           yarn --cwd gui test
           yarn --cwd gui build
           echo "Use tar to generate web.tar.gz..."

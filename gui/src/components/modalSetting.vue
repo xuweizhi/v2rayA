@@ -11,9 +11,14 @@
     </header>
     <section class="modal-card-body rules">
       <b-tabs v-model="activeTab" class="setting-tabs" :animated="false">
-        <b-tab-item :label="$t('settingTabs.general')" icon="shield-check-outline">
+        <b-tab-item
+          :label="$t('settingTabs.general')"
+          icon="shield-check-outline"
+        >
           <fieldset class="novice-mode-field">
-            <legend class="novice-mode-field__title">{{ $t("setting.noviceMode") }}</legend>
+            <legend class="novice-mode-field__title">
+              {{ $t("setting.noviceMode") }}
+            </legend>
             <b-checkbox v-model="novice" :native-value="true">
               {{ $t("setting.noviceModeDesc") }}
             </b-checkbox>
@@ -22,108 +27,224 @@
           <b-field label-position="on-border" class="with-icon-alert">
             <template slot="label">
               {{ $t("setting.transparentProxy") }}
-              <b-tooltip type="is-dark" :label="$t('setting.messages.transparentProxy')" multilined position="is-right">
-                <b-icon size="is-small" icon="help-circle-outline" class="setting-help-icon" />
+              <b-tooltip
+                type="is-dark"
+                :label="$t('setting.messages.transparentProxy')"
+                multilined
+                position="is-right"
+              >
+                <b-icon
+                  size="is-small"
+                  icon="help-circle-outline"
+                  class="setting-help-icon"
+                />
               </b-tooltip>
             </template>
             <b-select v-model="transparent" expanded>
               <option value="close">{{ $t("setting.options.off") }}</option>
               <option value="proxy">
-                {{ $t("setting.options.on") }}: {{ $t("setting.options.global") }}
+                {{ $t("setting.options.on") }}:
+                {{ $t("setting.options.global") }}
               </option>
               <option value="whitelist">
-                {{ $t("setting.options.on") }}: {{ $t("setting.options.whitelistCn") }}
+                {{ $t("setting.options.on") }}:
+                {{ $t("setting.options.whitelistCn") }}
               </option>
               <option value="gfwlist">
-                {{ $t("setting.options.on") }}: {{ $t("setting.options.gfwlist") }}
+                {{ $t("setting.options.on") }}:
+                {{ $t("setting.options.gfwlist") }}
               </option>
               <option value="pac">
-                {{ $t("setting.options.on") }}: {{ $t("setting.options.sameAsPacMode") }}
+                {{ $t("setting.options.on") }}:
+                {{ $t("setting.options.sameAsPacMode") }}
               </option>
             </b-select>
-            <b-checkbox-button v-show="!lite && !novice" v-model="ipforward" :native-value="true" style="position: relative; left: -1px">
+            <b-checkbox-button
+              v-show="!lite && !novice"
+              v-model="ipforward"
+              :native-value="true"
+              style="position: relative; left: -1px"
+            >
               {{ $t("setting.ipForwardOn") }}
             </b-checkbox-button>
-            <b-checkbox-button v-model="portSharing" :native-value="true" style="position: relative; left: -1px">
+            <b-checkbox-button
+              v-model="portSharing"
+              :native-value="true"
+              style="position: relative; left: -1px"
+            >
               {{ $t("setting.portSharingOn") }}
             </b-checkbox-button>
           </b-field>
 
-          <b-field v-show="transparent !== 'close' && !novice" label-position="on-border">
+          <b-field
+            v-show="transparent !== 'close' && !novice"
+            label-position="on-border"
+          >
             <template slot="label">
               {{ $t("setting.transparentType") }}
-              <b-tooltip type="is-dark" multilined :label="$t('setting.messages.transparentType')" position="is-right">
-                <b-icon size="is-small" icon="help-circle-outline" class="setting-help-icon" />
+              <b-tooltip
+                type="is-dark"
+                multilined
+                :label="$t('setting.messages.transparentType')"
+                position="is-right"
+              >
+                <b-icon
+                  size="is-small"
+                  icon="help-circle-outline"
+                  class="setting-help-icon"
+                />
               </b-tooltip>
             </template>
             <b-select v-model="transparentType" expanded>
-              <option v-if="!lite && os === 'linux'" value="redirect">redirect</option>
-              <option v-if="!lite && os === 'linux'" value="tproxy">tproxy</option>
-              <option v-if="!lite" value="tun" :disabled="!tinytunSupported">
-                tun (TinyTun){{ !tinytunSupported ? " — " + $t("setting.options.notIntegrated") : "" }}
+              <option v-if="!lite && os === 'linux'" value="redirect">
+                redirect
               </option>
-              <option v-if="!(isRoot && (os === 'linux' || os === 'darwin'))" value="system_proxy">system proxy</option>
+              <option v-if="!lite && os === 'linux'" value="tproxy">
+                tproxy
+              </option>
+              <option v-if="!lite" value="tun" :disabled="!tinytunSupported">
+                tun (TinyTun){{
+                  !tinytunSupported
+                    ? " — " + $t("setting.options.notIntegrated")
+                    : ""
+                }}
+              </option>
+              <option
+                v-if="!(isRoot && (os === 'linux' || os === 'darwin'))"
+                value="system_proxy"
+              >
+                system proxy
+              </option>
             </b-select>
 
             <template v-if="transparentType == 'tproxy'">
-              <b-button class="va-attached-btn" @click="handleClickTproxyWhiteIpGroups">
+              <b-button
+                class="va-attached-btn"
+                @click="handleClickTproxyWhiteIpGroups"
+              >
                 {{ $t("operations.tproxyWhiteIpGroups") }}
               </b-button>
             </template>
 
             <template v-if="transparentType === 'tun' && tinytunSupported">
-              <b-tooltip type="is-dark" multilined :label="$t('setting.messages.tunAutoRoute')" position="is-top">
-                <b-checkbox-button v-model="tunAutoRoute" :native-value="true" style="position: relative; left: -1px">
+              <b-tooltip
+                type="is-dark"
+                multilined
+                :label="$t('setting.messages.tunAutoRoute')"
+                position="is-top"
+              >
+                <b-checkbox-button
+                  v-model="tunAutoRoute"
+                  :native-value="true"
+                  style="position: relative; left: -1px"
+                >
                   {{ $t("setting.tunAutoRoute") }}
                 </b-checkbox-button>
               </b-tooltip>
-              <b-button v-if="!tunAutoRoute" class="va-attached-btn" @click="handleClickTunRouteScript">
+              <b-button
+                v-if="!tunAutoRoute"
+                class="va-attached-btn"
+                @click="handleClickTunRouteScript"
+              >
                 {{ $t("operations.configureTunRouteScript") }}
               </b-button>
             </template>
           </b-field>
 
-          <b-field v-show="transparent !== 'close' && !novice && (transparentType === 'tproxy' || transparentType === 'redirect')" label-position="on-border">
+          <b-field
+            v-show="
+              transparent !== 'close' &&
+              !novice &&
+              (transparentType === 'tproxy' || transparentType === 'redirect')
+            "
+            label-position="on-border"
+          >
             <template slot="label">
               {{ $t("setting.tproxyExcludedInterfaces") }}
-              <b-tooltip type="is-dark" multilined :label="$t('setting.messages.tproxyExcludedInterfaces')" position="is-right">
-                <b-icon size="is-small" icon="help-circle-outline" class="setting-help-icon" />
+              <b-tooltip
+                type="is-dark"
+                multilined
+                :label="$t('setting.messages.tproxyExcludedInterfaces')"
+                position="is-right"
+              >
+                <b-icon
+                  size="is-small"
+                  icon="help-circle-outline"
+                  class="setting-help-icon"
+                />
               </b-tooltip>
             </template>
-            <b-input v-model="tproxyExcludedInterfaces" expanded placeholder="docker*, veth*, wg*, ppp*, br-*" />
+            <b-input
+              v-model="tproxyExcludedInterfaces"
+              expanded
+              placeholder="docker*, veth*, wg*, ppp*, br-*"
+            />
           </b-field>
 
-          <b-field v-show="transparent !== 'close' && !novice && transparentType === 'tun' && tinytunSupported" label-position="on-border">
+          <b-field
+            v-show="
+              transparent !== 'close' &&
+              !novice &&
+              transparentType === 'tun' &&
+              tinytunSupported
+            "
+            label-position="on-border"
+          >
             <template slot="label">
               {{ $t("setting.tunBypassInterfaces") }}
             </template>
-            <div style="width: 100%; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap">
+            <div
+              style="
+                width: 100%;
+                display: flex;
+                gap: 0.5rem;
+                align-items: center;
+                flex-wrap: wrap;
+              "
+            >
               <b-dropdown
                 v-model="tunBypassInterfacesList"
                 multiple
                 scrollable
                 max-height="260"
-                :disabled="availableInterfaces.filter((i) => !i.isLoopback).length === 0"
+                :disabled="
+                  availableInterfaces.filter((i) => !i.isLoopback).length === 0
+                "
                 style="flex-shrink: 0"
               >
                 <template #trigger>
-                  <b-button icon-right="menu-down" style="min-width: 160px; justify-content: space-between">
-                    <span v-if="tunBypassInterfacesList.length === 0" class="muted-placeholder">
+                  <b-button
+                    icon-right="menu-down"
+                    style="min-width: 160px; justify-content: space-between"
+                  >
+                    <span
+                      v-if="tunBypassInterfacesList.length === 0"
+                      class="muted-placeholder"
+                    >
                       {{ $t("setting.tunBypassSelectPlaceholder") }}
                     </span>
                     <span v-else>
-                      {{ $t("setting.tunBypassSelected", { n: tunBypassInterfacesList.length }) }}
+                      {{
+                        $t("setting.tunBypassSelected", {
+                          n: tunBypassInterfacesList.length,
+                        })
+                      }}
                     </span>
                   </b-button>
                 </template>
                 <b-dropdown-item
-                  v-for="iface in availableInterfaces.filter((i) => !i.isLoopback)"
+                  v-for="iface in availableInterfaces.filter(
+                    (i) => !i.isLoopback
+                  )"
                   :key="iface.name"
                   :value="iface.name"
                 >
                   <div>
                     <span style="font-weight: 500">{{ iface.name }}</span>
-                    <div v-if="iface.addrs && iface.addrs.length" class="iface-addrs">
+                    <div
+                      v-if="iface.addrs && iface.addrs.length"
+                      class="iface-addrs"
+                    >
                       {{ iface.addrs.join(", ") }}
                     </div>
                   </div>
@@ -139,31 +260,75 @@
           </b-field>
 
           <b-field
-            v-show="transparent !== 'close' && !novice && transparentType === 'tun' && tinytunSupported && os === 'linux'"
+            v-show="
+              transparent !== 'close' &&
+              !novice &&
+              transparentType === 'tun' &&
+              tinytunSupported &&
+              os === 'linux'
+            "
             :label="$t('setting.tunProcessBackend')"
             label-position="on-border"
           >
             <template slot="label">
               {{ $t("setting.tunProcessBackend") }}
-              <b-tooltip type="is-dark" multilined :label="$t('setting.messages.tunProcessBackend')" position="is-right">
-                <b-icon size="is-small" icon="help-circle-outline" class="setting-help-icon" />
+              <b-tooltip
+                type="is-dark"
+                multilined
+                :label="$t('setting.messages.tunProcessBackend')"
+                position="is-right"
+              >
+                <b-icon
+                  size="is-small"
+                  icon="help-circle-outline"
+                  class="setting-help-icon"
+                />
               </b-tooltip>
             </template>
             <b-select v-model="tunProcessBackend" expanded>
-              <option value="">{{ $t("setting.options.tunBackendTun") }}</option>
-              <option value="ebpf">{{ $t("setting.options.tunBackendEbpf") }}</option>
+              <option value="">
+                {{ $t("setting.options.tunBackendTun") }}
+              </option>
+              <option value="ebpf">
+                {{ $t("setting.options.tunBackendEbpf") }}
+              </option>
             </b-select>
           </b-field>
 
-          <b-field v-show="transparent !== 'close' && !novice && transparentType === 'tun' && tinytunSupported" label-position="on-border">
+          <b-field
+            v-show="
+              transparent !== 'close' &&
+              !novice &&
+              transparentType === 'tun' &&
+              tinytunSupported
+            "
+            label-position="on-border"
+          >
             <template slot="label">
               {{ $t("setting.tunExcludeProcesses") }}
-              <b-tooltip type="is-dark" multilined :label="$t('setting.messages.tunExcludeProcesses')" position="is-right">
-                <b-icon size="is-small" icon="help-circle-outline" class="setting-help-icon" />
+              <b-tooltip
+                type="is-dark"
+                multilined
+                :label="$t('setting.messages.tunExcludeProcesses')"
+                position="is-right"
+              >
+                <b-icon
+                  size="is-small"
+                  icon="help-circle-outline"
+                  class="setting-help-icon"
+                />
               </b-tooltip>
             </template>
-            <b-input :value="tunExcludeProcesses" readonly expanded :placeholder="$t('tinytun.processExclude.placeholder')" />
-            <b-button class="va-attached-btn" @click="handleClickTunExcludeProcesses">
+            <b-input
+              :value="tunExcludeProcesses"
+              readonly
+              expanded
+              :placeholder="$t('tinytun.processExclude.placeholder')"
+            />
+            <b-button
+              class="va-attached-btn"
+              @click="handleClickTunExcludeProcesses"
+            >
               {{ $t("operations.configure") }}
             </b-button>
           </b-field>
@@ -173,22 +338,41 @@
           <b-field label-position="on-border">
             <template slot="label">
               {{ $t("setting.pacMode") }}
-              <b-tooltip type="is-dark" :label="$t('setting.messages.pacMode')" multilined position="is-right">
-                <b-icon size="is-small" icon="help-circle-outline" class="setting-help-icon" />
+              <b-tooltip
+                type="is-dark"
+                :label="$t('setting.messages.pacMode')"
+                multilined
+                position="is-right"
+              >
+                <b-icon
+                  size="is-small"
+                  icon="help-circle-outline"
+                  class="setting-help-icon"
+                />
               </b-tooltip>
             </template>
             <b-select v-model="pacMode" expanded style="flex-shrink: 0">
-              <option value="whitelist">{{ $t("setting.options.whitelistCn") }}</option>
-              <option value="gfwlist">{{ $t("setting.options.gfwlist") }}</option>
+              <option value="whitelist">
+                {{ $t("setting.options.whitelistCn") }}
+              </option>
+              <option value="gfwlist">
+                {{ $t("setting.options.gfwlist") }}
+              </option>
               <option value="routingA">RoutingA</option>
             </b-select>
             <template v-if="pacMode === 'custom'">
-              <b-button class="va-attached-btn" @click="handleClickRoutingRules">
+              <b-button
+                class="va-attached-btn"
+                @click="handleClickRoutingRules"
+              >
                 {{ $t("operations.configure") }}
               </b-button>
             </template>
             <template v-if="pacMode === 'routingA'">
-              <b-button class="va-attached-btn" @click="handleClickConfigureRoutingA">
+              <b-button
+                class="va-attached-btn"
+                @click="handleClickConfigureRoutingA"
+              >
                 {{ $t("operations.configure") }}
               </b-button>
             </template>
@@ -197,8 +381,17 @@
           <b-field label-position="on-border">
             <template slot="label">
               {{ $t("setting.inboundSniffing") }}
-              <b-tooltip type="is-dark" :label="$t('setting.messages.inboundSniffing')" multilined position="is-right">
-                <b-icon size="is-small" icon="help-circle-outline" class="setting-help-icon" />
+              <b-tooltip
+                type="is-dark"
+                :label="$t('setting.messages.inboundSniffing')"
+                multilined
+                position="is-right"
+              >
+                <b-icon
+                  size="is-small"
+                  icon="help-circle-outline"
+                  class="setting-help-icon"
+                />
               </b-tooltip>
             </template>
             <b-select v-model="inboundSniffing" expanded>
@@ -207,10 +400,17 @@
               <option value="http,tls,quic">Http + TLS + Quic</option>
             </b-select>
             <template v-if="inboundSniffing != 'disable'">
-              <b-button class="va-attached-btn va-attached-btn--middle" @click="handleClickDomainsExcluded">
+              <b-button
+                class="va-attached-btn va-attached-btn--middle"
+                @click="handleClickDomainsExcluded"
+              >
                 {{ $t("operations.domainsExcluded") }}
               </b-button>
-              <b-checkbox-button v-model="routeOnly" :native-value="true" style="position: relative; left: -1px">
+              <b-checkbox-button
+                v-model="routeOnly"
+                :native-value="true"
+                style="position: relative; left: -1px"
+              >
                 RouteOnly
               </b-checkbox-button>
             </template>
@@ -219,12 +419,23 @@
           <b-field label-position="on-border">
             <template slot="label">
               TCPFastOpen
-              <b-tooltip type="is-dark" :label="$t('setting.messages.tcpFastOpen')" multilined position="is-right">
-                <b-icon size="is-small" icon="help-circle-outline" class="setting-help-icon" />
+              <b-tooltip
+                type="is-dark"
+                :label="$t('setting.messages.tcpFastOpen')"
+                multilined
+                position="is-right"
+              >
+                <b-icon
+                  size="is-small"
+                  icon="help-circle-outline"
+                  class="setting-help-icon"
+                />
               </b-tooltip>
             </template>
             <b-select v-model="tcpFastOpen" expanded>
-              <option value="default">{{ $t("setting.options.default") }}</option>
+              <option value="default">
+                {{ $t("setting.options.default") }}
+              </option>
               <option value="yes">{{ $t("setting.options.on") }}</option>
               <option value="no">{{ $t("setting.options.off") }}</option>
             </b-select>
@@ -233,8 +444,17 @@
           <b-field label-position="on-border" class="with-icon-alert">
             <template slot="label">
               {{ $t("setting.mux") }}
-              <b-tooltip type="is-dark" :label="$t('setting.messages.mux')" multilined position="is-right">
-                <b-icon size="is-small" icon="help-circle-outline" class="setting-help-icon" />
+              <b-tooltip
+                type="is-dark"
+                :label="$t('setting.messages.mux')"
+                multilined
+                position="is-right"
+              >
+                <b-icon
+                  size="is-small"
+                  icon="help-circle-outline"
+                  class="setting-help-icon"
+                />
               </b-tooltip>
             </template>
             <b-select v-model="muxOn" expanded style="flex: 1">
@@ -286,7 +506,11 @@
                 </a>
                 · {{ $t("common.local") }}:
                 <b-tooltip
-                  v-if="dayjs(localGFWListVersion).isAfter(dayjs(remoteGFWListVersion))"
+                  v-if="
+                    dayjs(localGFWListVersion).isAfter(
+                      dayjs(remoteGFWListVersion)
+                    )
+                  "
                   :label="$t('setting.messages.gfwlist')"
                   position="is-bottom"
                   type="is-danger"
@@ -294,12 +518,24 @@
                   multilined
                   animated
                 >
-                  {{ localGFWListVersion ? localGFWListVersion : $t("common.none") }}
+                  {{
+                    localGFWListVersion
+                      ? localGFWListVersion
+                      : $t("common.none")
+                  }}
                 </b-tooltip>
-                <span v-else>{{ localGFWListVersion ? localGFWListVersion : $t("common.none") }}</span>
+                <span v-else>{{
+                  localGFWListVersion ? localGFWListVersion : $t("common.none")
+                }}</span>
               </span>
             </div>
-            <b-button size="is-small" type="is-primary" outlined icon-left="sync" @click="handleClickUpdateGFWList">
+            <b-button
+              size="is-small"
+              type="is-primary"
+              outlined
+              icon-left="sync"
+              @click="handleClickUpdateGFWList"
+            >
               {{ $t("operations.update") }}
             </b-button>
           </div>
@@ -311,8 +547,12 @@
           >
             <b-select v-model="pacAutoUpdateMode" expanded>
               <option value="none">{{ $t("setting.options.off") }}</option>
-              <option value="auto_update">{{ $t("setting.options.updateGfwlistWhenStart") }}</option>
-              <option value="auto_update_at_intervals">{{ $t("setting.options.updateGfwlistAtIntervals") }}</option>
+              <option value="auto_update">
+                {{ $t("setting.options.updateGfwlistWhenStart") }}
+              </option>
+              <option value="auto_update_at_intervals">
+                {{ $t("setting.options.updateGfwlistAtIntervals") }}
+              </option>
             </b-select>
             <cus-b-input
               v-if="pacAutoUpdateMode === 'auto_update_at_intervals'"
@@ -327,11 +567,18 @@
             />
           </b-field>
 
-          <b-field :label="$t('setting.autoUpdateSub')" label-position="on-border">
+          <b-field
+            :label="$t('setting.autoUpdateSub')"
+            label-position="on-border"
+          >
             <b-select v-model="subscriptionAutoUpdateMode" expanded>
               <option value="none">{{ $t("setting.options.off") }}</option>
-              <option value="auto_update">{{ $t("setting.options.updateSubWhenStart") }}</option>
-              <option value="auto_update_at_intervals">{{ $t("setting.options.updateSubAtIntervals") }}</option>
+              <option value="auto_update">
+                {{ $t("setting.options.updateSubWhenStart") }}
+              </option>
+              <option value="auto_update_at_intervals">
+                {{ $t("setting.options.updateSubAtIntervals") }}
+              </option>
             </b-select>
             <cus-b-input
               v-if="subscriptionAutoUpdateMode === 'auto_update_at_intervals'"
@@ -346,7 +593,10 @@
             />
           </b-field>
 
-          <b-field :label="$t('setting.preferModeWhenUpdate')" label-position="on-border">
+          <b-field
+            :label="$t('setting.preferModeWhenUpdate')"
+            label-position="on-border"
+          >
             <b-select v-model="proxyModeWhenSubscribe" expanded>
               <option value="direct">
                 {{
@@ -364,31 +614,79 @@
         <b-tab-item :label="$t('settingTabs.tools')" icon="tune-variant">
           <p class="setting-tools-desc">{{ $t("settingTabs.toolsDesc") }}</p>
           <div class="setting-tools-grid">
-            <button type="button" class="setting-tool-tile" @click="$emit('clickPorts')">
-              <i class="mdi mdi-lan-connect setting-tool-tile__icon" aria-hidden="true"></i>
+            <button
+              type="button"
+              class="setting-tool-tile"
+              @click="$emit('clickPorts')"
+            >
+              <i
+                class="mdi mdi-lan-connect setting-tool-tile__icon"
+                aria-hidden="true"
+              ></i>
               <span>{{ $t("customAddressPort.title") }}</span>
             </button>
-            <button type="button" class="setting-tool-tile" @click="handleClickDnsSetting">
-              <i class="mdi mdi-dns-outline setting-tool-tile__icon" aria-hidden="true"></i>
+            <button
+              type="button"
+              class="setting-tool-tile"
+              @click="handleClickDnsSetting"
+            >
+              <i
+                class="mdi mdi-dns-outline setting-tool-tile__icon"
+                aria-hidden="true"
+              ></i>
               <span>{{ $t("dns.title") }}</span>
             </button>
-            <button type="button" class="setting-tool-tile" @click="handleClickRoutingRules">
-              <i class="mdi mdi-directions-fork setting-tool-tile__icon" aria-hidden="true"></i>
+            <button
+              type="button"
+              class="setting-tool-tile"
+              @click="handleClickRoutingRules"
+            >
+              <i
+                class="mdi mdi-directions-fork setting-tool-tile__icon"
+                aria-hidden="true"
+              ></i>
               <span>{{ $t("routingRules.title") }}</span>
             </button>
-            <button type="button" class="setting-tool-tile" @click="handleClickBackup">
-              <i class="mdi mdi-backup-restore setting-tool-tile__icon" aria-hidden="true"></i>
+            <button
+              type="button"
+              class="setting-tool-tile"
+              @click="handleClickBackup"
+            >
+              <i
+                class="mdi mdi-backup-restore setting-tool-tile__icon"
+                aria-hidden="true"
+              ></i>
               <span>{{ $t("backup.title") }}</span>
             </button>
-            <button type="button" class="setting-tool-tile" @click="handleClickDiagnose">
-              <i class="mdi mdi-stethoscope setting-tool-tile__icon" aria-hidden="true"></i>
+            <button
+              type="button"
+              class="setting-tool-tile"
+              @click="handleClickDiagnose"
+            >
+              <i
+                class="mdi mdi-stethoscope setting-tool-tile__icon"
+                aria-hidden="true"
+              ></i>
               <span>{{ $t("diagnose.title") }}</span>
             </button>
-            <button type="button" class="setting-tool-tile" @click="handleClickNotice">
-              <i class="mdi mdi-bell-outline setting-tool-tile__icon" aria-hidden="true"></i>
+            <button
+              type="button"
+              class="setting-tool-tile"
+              @click="handleClickNotice"
+            >
+              <i
+                class="mdi mdi-bell-outline setting-tool-tile__icon"
+                aria-hidden="true"
+              ></i>
               <span>
                 {{ $t("notice.title") }}
-                <b-tag v-if="unreadNotices > 0" type="is-danger" size="is-small" rounded style="margin-left: 4px">
+                <b-tag
+                  v-if="unreadNotices > 0"
+                  type="is-danger"
+                  size="is-small"
+                  rounded
+                  style="margin-left: 4px"
+                >
                   {{ unreadNotices }}
                 </b-tag>
               </span>
@@ -396,7 +694,10 @@
           </div>
         </b-tab-item>
 
-        <b-tab-item :label="$t('settingTabs.appearance')" icon="palette-outline">
+        <b-tab-item
+          :label="$t('settingTabs.appearance')"
+          icon="palette-outline"
+        >
           <AppearancePanel show-reset />
         </b-tab-item>
       </b-tabs>
@@ -505,24 +806,31 @@ export default {
         if (this.tunBypassCustom.trim()) {
           parts.push(
             ...this.tunBypassCustom
-              .split(',')
+              .split(",")
               .map((s) => s.trim())
               .filter((s) => s.length > 0)
           );
         }
-        return [...new Set(parts)].join(',');
+        return [...new Set(parts)].join(",");
       },
       set(val) {
         const parts = val
-          ? val.split(',').map((s) => s.trim()).filter((s) => s.length > 0)
+          ? val
+              .split(",")
+              .map((s) => s.trim())
+              .filter((s) => s.length > 0)
           : [];
         const known = (this.availableInterfaces || []).map((i) => i.name);
         this.tunBypassInterfacesList = parts.filter((p) => known.includes(p));
-        this.tunBypassCustom = parts.filter((p) => !known.includes(p)).join(',');
+        this.tunBypassCustom = parts
+          .filter((p) => !known.includes(p))
+          .join(",");
       },
     },
     lite() {
-      return window.localStorage["lite"] && parseInt(window.localStorage["lite"]) > 0;
+      return (
+        window.localStorage["lite"] && parseInt(window.localStorage["lite"]) > 0
+      );
     },
     dockerMode() {
       return window.localStorage["docker"] === "true";
@@ -531,19 +839,20 @@ export default {
       let U = parseURL(apiRoot);
       let port = U.port;
       if (!port) {
-        port = U.protocol === "http" ? "80" : U.protocol === "https" ? "443" : "";
+        port =
+          U.protocol === "http" ? "80" : U.protocol === "https" ? "443" : "";
       }
       return toInt(port);
     },
   },
   watch: {
     transparentType(val) {
-      if (val === 'tun' && this.tinytunSupported) {
+      if (val === "tun" && this.tinytunSupported) {
         this.fetchNetworkInterfaces();
       }
     },
     tinytunSupported(val) {
-      if (val && this.transparentType === 'tun') {
+      if (val && this.transparentType === "tun") {
         this.fetchNetworkInterfaces();
       }
     },
@@ -646,7 +955,9 @@ export default {
             delete res.data.data["setting"];
             Object.assign(this, res.data.data);
             this.tunBypassInterfacesComputed = this.tunBypassInterfaces || "";
-            this.subscriptionAutoUpdateTime = new Date(this.subscriptionAutoUpdateTime);
+            this.subscriptionAutoUpdateTime = new Date(
+              this.subscriptionAutoUpdateTime
+            );
             this.pacAutoUpdateTime = new Date(this.pacAutoUpdateTime);
             // Get OS and isRoot info from version API
             this.$axios({
@@ -656,7 +967,8 @@ export default {
                 if (versionRes.data && versionRes.data.data) {
                   this.os = versionRes.data.data.os || "";
                   this.isRoot = versionRes.data.data.isRoot || false;
-                  this.tinytunSupported = versionRes.data.data.tinytunSupported || false;
+                  this.tinytunSupported =
+                    versionRes.data.data.tinytunSupported || false;
                 }
                 if (this.transparentType === "tun" && this.tinytunSupported) {
                   this.fetchNetworkInterfaces();
@@ -702,7 +1014,8 @@ export default {
           ) {
             // FIXME: tricky
             this.$parent.$parent.runningState.status = "stopped";
-            this.$parent.$parent.runningState.running = this.$t("common.notRunning");
+            this.$parent.$parent.runningState.running =
+              this.$t("common.notRunning");
           }
         })
         .catch((err) => {
@@ -710,7 +1023,10 @@ export default {
             return;
           }
           this.$buefy.toast.open({
-            message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
+            message:
+              err?.response?.data?.message ||
+              err?.message ||
+              this.$t("common.fail"),
             type: "is-warning",
             position: "is-top",
             queue: false,
@@ -725,7 +1041,11 @@ export default {
     },
     handleClickSubmit() {
       if (!this.settingLoaded || this.submitting) return;
-      if (this.muxOn === "yes" && this.$refs.muxinput && !this.$refs.muxinput.checkHtml5Validity()) {
+      if (
+        this.muxOn === "yes" &&
+        this.$refs.muxinput &&
+        !this.$refs.muxinput.checkHtml5Validity()
+      ) {
         this.activeTab = 1;
         return;
       }
@@ -946,7 +1266,8 @@ export default {
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease,
+    color 0.15s ease;
 
   &:hover {
     border-color: var(--va-primary);

@@ -27,13 +27,28 @@
           @icon-right-click="searchQuery = ''"
         />
         <div class="log-toolbar-actions">
-          <b-button size="is-small" icon-left="content-copy" :disabled="!filteredItems.length" @click="copyLogs">
+          <b-button
+            size="is-small"
+            icon-left="content-copy"
+            :disabled="!filteredItems.length"
+            @click="copyLogs"
+          >
             {{ $t("logTools.copy") }}
           </b-button>
-          <b-button size="is-small" icon-left="download-outline" :disabled="!filteredItems.length" @click="downloadLogs">
+          <b-button
+            size="is-small"
+            icon-left="download-outline"
+            :disabled="!filteredItems.length"
+            @click="downloadLogs"
+          >
             {{ $t("logTools.download") }}
           </b-button>
-          <b-button size="is-small" icon-left="broom" :disabled="!items.length" @click="clearView">
+          <b-button
+            size="is-small"
+            icon-left="broom"
+            :disabled="!items.length"
+            @click="clearView"
+          >
             {{ $t("logTools.clearView") }}
           </b-button>
         </div>
@@ -54,7 +69,11 @@
         >
           <div class="log-row" :style="{ height: `${itemSize}px` }">
             <span class="log-line-number">{{ index + 1 }}</span>
-            <hightlight-log class="text" :style="{ lineHeight: `${itemSize}px` }" :text="item.text"></hightlight-log>
+            <hightlight-log
+              class="text"
+              :style="{ lineHeight: `${itemSize}px` }"
+              :text="item.text"
+            ></hightlight-log>
           </div>
         </RecycleScroller>
       </div>
@@ -97,7 +116,7 @@
                   :key="option.value"
                   :value="option.value"
                 >
-                  {{ option.value === 'all' ? $t(option.label) : option.label }}
+                  {{ option.value === "all" ? $t(option.label) : option.label }}
                 </option>
               </b-select>
             </div>
@@ -147,33 +166,35 @@ export default {
         { value: "other", label: "log.categories.other" },
       ],
       sourceFilter: "all",
-      sourceOptions: [
-        { value: "all", label: "log.sources.all" },
-      ],
+      sourceOptions: [{ value: "all", label: "log.sources.all" }],
     };
   },
   computed: {
     filteredItems() {
       let filtered = this.items;
-      
+
       if (this.levelFilter !== "all") {
         filtered = filtered.filter((item) => item.level === this.levelFilter);
       }
-      
+
       if (this.sourceFilter !== "all") {
         filtered = filtered.filter((item) => item.source === this.sourceFilter);
       }
 
       const q = (this.searchQuery || "").trim().toLowerCase();
       if (q) {
-        filtered = filtered.filter((item) => (item.text || "").toLowerCase().includes(q));
+        filtered = filtered.filter((item) =>
+          (item.text || "").toLowerCase().includes(q)
+        );
       }
 
       return filtered;
     },
   },
   created() {
-    const rootSize = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+    const rootSize =
+      parseFloat(window.getComputedStyle(document.documentElement).fontSize) ||
+      16;
     this.itemSize = Math.max(28, Math.round(rootSize * 1.75));
     this.autoScoll = !(localStorage.getItem("log.autoScoll") === "false");
 
@@ -241,17 +262,19 @@ export default {
         return "tinytun";
       }
       // 匹配 [xxx.go:123] 或 [xxxService] 格式
-      const match = text.match(/\[([^\]]+\.go|[A-Za-z]+Service|[A-Za-z]+\.[A-Za-z]+)(?::\d+)?\]/);
+      const match = text.match(
+        /\[([^\]]+\.go|[A-Za-z]+Service|[A-Za-z]+\.[A-Za-z]+)(?::\d+)?\]/
+      );
       if (match) {
         return match[1];
       }
       return "other";
     },
     addSourceOption(source) {
-      if (source && !this.sourceOptions.find(opt => opt.value === source)) {
+      if (source && !this.sourceOptions.find((opt) => opt.value === source)) {
         this.sourceOptions.push({
           value: source,
-          label: source
+          label: source,
         });
       }
     },

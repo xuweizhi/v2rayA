@@ -109,7 +109,8 @@ export default {
       const lines = (this.routingA || "").split("\n");
       this.hasInboundDef = lines.some(
         (line) =>
-          line.trim().startsWith("inbound(") || line.trim().startsWith("inbound (")
+          line.trim().startsWith("inbound(") ||
+          line.trim().startsWith("inbound (")
       );
     },
     handleClickManual() {

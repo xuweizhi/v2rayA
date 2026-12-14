@@ -1,5 +1,8 @@
 <template>
-  <div class="modal-card" style="max-width: 580px; width: calc(100vw - 2rem); margin: auto">
+  <div
+    class="modal-card"
+    style="max-width: 580px; width: calc(100vw - 2rem); margin: auto"
+  >
     <header class="modal-card-head">
       <p class="modal-card-title">{{ $t("notice.title") }}</p>
       <button
@@ -23,7 +26,12 @@
             <span class="notice-time">{{ formatDate(n.updateTime) }}</span>
           </div>
           <div class="notice-content">{{ n.content }}</div>
-          <a v-if="n.url" :href="n.url" target="_blank" rel="noopener noreferrer">
+          <a
+            v-if="n.url"
+            :href="n.url"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             {{ $t("notice.openLink") }}
           </a>
         </div>
@@ -53,7 +61,9 @@ export default {
           const data = res.data.data;
           this.notices = data.notices || [];
           this.readIds = data.readIds || {};
-          const ids = this.notices.map(n => n.id).filter(id => !this.readIds[id]);
+          const ids = this.notices
+            .map((n) => n.id)
+            .filter((id) => !this.readIds[id]);
           if (ids.length) {
             this.$axios.post(apiRoot + "/noticesRead", { ids }).then((res) => {
               handleResponse(res, this, () => this.$emit("read"));

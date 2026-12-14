@@ -13,7 +13,9 @@
       <b-field :label="$t('diagnose.outbound')">
         <b-select v-model="outbound" expanded>
           <option value="direct">{{ $t("dns.direct") }}</option>
-          <option v-for="group in outbounds" :key="group" :value="group">{{ group }}</option>
+          <option v-for="group in outbounds" :key="group" :value="group">
+            {{ group }}
+          </option>
         </b-select>
       </b-field>
       <div class="diagnose-query-row">
@@ -34,10 +36,20 @@
           {{ $t("diagnose.run") }}
         </b-button>
       </div>
-      <exit-ip-check v-if="outbound && outbound !== 'direct'" :key="outbound" :outbound="outbound" />
+      <exit-ip-check
+        v-if="outbound && outbound !== 'direct'"
+        :key="outbound"
+        :outbound="outbound"
+      />
       <div v-if="report" class="diagnose-report">
         <div class="diagnose-toolbar">
-          <b-button size="is-small" type="is-info" outlined icon-left="content-copy" @click="copyReport">
+          <b-button
+            size="is-small"
+            type="is-info"
+            outlined
+            icon-left="content-copy"
+            @click="copyReport"
+          >
             {{ $t("diagnose.copy") }}
           </b-button>
         </div>
@@ -55,16 +67,22 @@ import { handleResponse } from "@/assets/js/utils";
 export default {
   name: "ModalDiagnose",
   components: { ExitIpCheck: () => import("./exitIPCheck.vue") },
-  props: { initialOutbound: { type: String, default: 'proxy' } },
-  data() { return {
-    outbound: this.initialOutbound,
-    outbounds: ['proxy'],
-    domain: "",
-    loading: false,
-    report: null,
-  }; },
+  props: { initialOutbound: { type: String, default: "proxy" } },
+  data() {
+    return {
+      outbound: this.initialOutbound,
+      outbounds: ["proxy"],
+      domain: "",
+      loading: false,
+      report: null,
+    };
+  },
   created() {
-    this.$axios.get(apiRoot + '/outbounds').then(res => handleResponse(res, this, () => { this.outbounds = res.data.data.outbounds; }));
+    this.$axios.get(apiRoot + "/outbounds").then((res) =>
+      handleResponse(res, this, () => {
+        this.outbounds = res.data.data.outbounds;
+      })
+    );
   },
   methods: {
     run() {
@@ -109,7 +127,10 @@ export default {
           if (!document.execCommand("copy")) throw new Error("copy failed");
           notifySuccess();
         } catch {
-          this.$buefy.toast.open({ message: this.$t("common.fail"), type: "is-warning" });
+          this.$buefy.toast.open({
+            message: this.$t("common.fail"),
+            type: "is-warning",
+          });
         } finally {
           ta.remove();
         }

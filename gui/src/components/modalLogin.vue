@@ -29,7 +29,12 @@
           @keyup.enter.native="handleEnter"
         ></b-input>
       </b-field>
-      <p v-if="validationError" role="alert" class="help is-danger" style="margin-bottom: 0.75rem">
+      <p
+        v-if="validationError"
+        role="alert"
+        class="help is-danger"
+        style="margin-bottom: 0.75rem"
+      >
         {{ validationError }}
       </p>
       <b-message v-if="first" type="is-info" class="after-line-dot5">
@@ -85,21 +90,28 @@ export default {
       }
       this.validationError = "";
       this.isSubmitting = true;
-      this.$axios.post(apiRoot + (this.first ? "/account" : "/login"), {
-        username: this.username,
-        password: this.password,
-      }).then((res) => {
-        handleResponse(res, this, () => {
-          if (!isBackendRequest(res.config)) return;
-          localStorage["token"] = res.data.data.token;
-          this.$emit("close");
-          this.$remount();
+      this.$axios
+        .post(apiRoot + (this.first ? "/account" : "/login"), {
+          username: this.username,
+          password: this.password,
+        })
+        .then((res) => {
+          handleResponse(res, this, () => {
+            if (!isBackendRequest(res.config)) return;
+            localStorage["token"] = res.data.data.token;
+            this.$emit("close");
+            this.$remount();
+          });
+        })
+        .catch((err) => {
+          this.validationError =
+            err.response?.data?.message ||
+            err.message ||
+            this.$t("common.fail");
+        })
+        .finally(() => {
+          this.isSubmitting = false;
         });
-      }).catch((err) => {
-        this.validationError = err.response?.data?.message || err.message || this.$t("common.fail");
-      }).finally(() => {
-        this.isSubmitting = false;
-      });
     },
     handleEnter() {
       if (!this.isSubmitting) {

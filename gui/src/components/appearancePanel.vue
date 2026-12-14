@@ -3,20 +3,33 @@
     <div class="appearance-section">
       <div class="appearance-section__head">
         <label class="label">{{ $t("appearance.uiStyle") }}</label>
-        <span class="appearance-instant-hint">{{ $t("appearance.instantHint") }}</span>
+        <span class="appearance-instant-hint">{{
+          $t("appearance.instantHint")
+        }}</span>
       </div>
-      <div class="style-card-grid" role="radiogroup" :aria-label="$t('appearance.uiStyle')">
+      <div
+        class="style-card-grid"
+        role="radiogroup"
+        :aria-label="$t('appearance.uiStyle')"
+      >
         <button
           v-for="style in uiStylePresets"
           :key="style.id"
           type="button"
           class="style-card"
-          :class="[`style-card--${style.id}`, { 'is-selected': uiStyle === style.id }]"
+          :class="[
+            `style-card--${style.id}`,
+            { 'is-selected': uiStyle === style.id },
+          ]"
           role="radio"
           :aria-checked="String(uiStyle === style.id)"
           @click="selectUiStyle(style.id)"
         >
-          <div class="style-mini" :class="`style-mini--${style.id}`" aria-hidden="true">
+          <div
+            class="style-mini"
+            :class="`style-mini--${style.id}`"
+            aria-hidden="true"
+          >
             <div class="style-mini__bar">
               <span class="style-mini__dot"></span>
               <span class="style-mini__pill"></span>
@@ -47,7 +60,11 @@
 
     <div class="appearance-section appearance-row-section">
       <label class="label">{{ $t("appearance.colorMode") }}</label>
-      <div class="va-chip-group" role="radiogroup" :aria-label="$t('appearance.colorMode')">
+      <div
+        class="va-chip-group"
+        role="radiogroup"
+        :aria-label="$t('appearance.colorMode')"
+      >
         <button
           v-for="mode in colorModes"
           :key="mode.id"
@@ -78,7 +95,11 @@
         </span>
       </div>
 
-      <div class="va-chip-group appearance-size-presets" role="group" :aria-label="$t('appearance.fontSize')">
+      <div
+        class="va-chip-group appearance-size-presets"
+        role="group"
+        :aria-label="$t('appearance.fontSize')"
+      >
         <button
           v-for="opt in sizePresets"
           :key="String(opt.value)"
@@ -112,7 +133,11 @@
 
     <div class="appearance-section">
       <label class="label">{{ $t("appearance.fontFamily") }}</label>
-      <div class="appearance-font-grid" role="group" :aria-label="$t('appearance.fontFamily')">
+      <div
+        class="appearance-font-grid"
+        role="group"
+        :aria-label="$t('appearance.fontFamily')"
+      >
         <button
           v-for="preset in builtinFontPresets"
           :key="preset.id"
@@ -174,7 +199,9 @@
           <button
             type="button"
             class="appearance-font-card__remove"
-            :aria-label="$t('appearance.deletePresetAria', { name: preset.label })"
+            :aria-label="
+              $t('appearance.deletePresetAria', { name: preset.label })
+            "
             :title="$t('appearance.deletePresetAria', { name: preset.label })"
             @click="removeCustomPreset(preset)"
           >
@@ -209,13 +236,19 @@
           :disabled="atPresetLimit && !creatorOpen"
           :title="
             atPresetLimit
-              ? $t('appearance.addPresetLimitTitle', { max: maxCustomFontPresets })
+              ? $t('appearance.addPresetLimitTitle', {
+                  max: maxCustomFontPresets,
+                })
               : $t('appearance.addPresetTitle')
           "
           @click="toggleCreator"
         >
-          <span class="appearance-font-card__sample" aria-hidden="true">＋</span>
-          <span class="appearance-font-card__name">{{ $t("appearance.addPreset") }}</span>
+          <span class="appearance-font-card__sample" aria-hidden="true"
+            >＋</span
+          >
+          <span class="appearance-font-card__name">{{
+            $t("appearance.addPreset")
+          }}</span>
         </button>
       </div>
 
@@ -249,7 +282,9 @@
             {{ $t("appearance.resetFont") }}
           </button>
         </div>
-        <p class="appearance-custom-font__help">{{ $t("appearance.customFontHelp") }}</p>
+        <p class="appearance-custom-font__help">
+          {{ $t("appearance.customFontHelp") }}
+        </p>
       </div>
 
       <form
@@ -327,7 +362,11 @@
 
     <div class="appearance-section">
       <label class="label">{{ $t("appearance.layoutWidth") }}</label>
-      <div class="va-chip-group" role="radiogroup" :aria-label="$t('appearance.layoutWidth')">
+      <div
+        class="va-chip-group"
+        role="radiogroup"
+        :aria-label="$t('appearance.layoutWidth')"
+      >
         <button
           v-for="w in layoutWidthPresets"
           :key="w.id"
@@ -345,7 +384,9 @@
 
     <div class="appearance-preview">
       <div class="appearance-preview__head">
-        <span class="appearance-preview__label">{{ $t("appearance.previewTitle") }}</span>
+        <span class="appearance-preview__label">{{
+          $t("appearance.previewTitle")
+        }}</span>
         <span class="appearance-preview__badges">
           <span class="preview-proto">VLESS</span>
           <span class="preview-latency">
@@ -356,14 +397,20 @@
       </div>
       <div class="appearance-preview__row">
         <div class="appearance-preview__info">
-          <strong class="appearance-preview__title">{{ $t("appearance.previewSampleTitle") }}</strong>
-          <code class="appearance-preview__code code-font">vless.example.com:443 · TLS · XHTTP</code>
+          <strong class="appearance-preview__title">{{
+            $t("appearance.previewSampleTitle")
+          }}</strong>
+          <code class="appearance-preview__code code-font"
+            >vless.example.com:443 · TLS · XHTTP</code
+          >
         </div>
         <button type="button" class="button is-small is-primary" tabindex="-1">
           {{ $t("operations.connect") }}
         </button>
       </div>
-      <p class="appearance-preview__desc">{{ $t("appearance.previewSampleDesc") }}</p>
+      <p class="appearance-preview__desc">
+        {{ $t("appearance.previewSampleDesc") }}
+      </p>
     </div>
 
     <div v-if="showReset" class="appearance-inline-reset">
@@ -406,7 +453,10 @@ export default {
     const storedTheme = localStorage.getItem("theme");
     return {
       uiStyle: initial.uiStyle,
-      colorMode: storedTheme === "dark" || storedTheme === "light" ? storedTheme : "auto",
+      colorMode:
+        storedTheme === "dark" || storedTheme === "light"
+          ? storedTheme
+          : "auto",
       fontPreset: initial.fontPreset,
       customFont: initial.customFont,
       customFontPresets: initial.customFontPresets,
@@ -424,8 +474,16 @@ export default {
       minSize: FONT_SIZE_MIN,
       maxSize: FONT_SIZE_MAX,
       colorModes: [
-        { id: "auto", labelKey: "common.autoTheme", icon: "mdi-theme-light-dark" },
-        { id: "light", labelKey: "common.lightTheme", icon: "mdi-weather-sunny" },
+        {
+          id: "auto",
+          labelKey: "common.autoTheme",
+          icon: "mdi-theme-light-dark",
+        },
+        {
+          id: "light",
+          labelKey: "common.lightTheme",
+          icon: "mdi-weather-sunny",
+        },
         { id: "dark", labelKey: "common.darkTheme", icon: "mdi-weather-night" },
       ],
       sizePresets: [
@@ -454,7 +512,11 @@ export default {
       if (this.draftFamily.trim()) {
         return formatFontFamilyWithFallback(this.draftFamily);
       }
-      return resolveFontFamily(this.fontPreset, this.customFont, this.customFontPresets);
+      return resolveFontFamily(
+        this.fontPreset,
+        this.customFont,
+        this.customFontPresets
+      );
     },
   },
   mounted() {
@@ -480,7 +542,10 @@ export default {
   },
   beforeDestroy() {
     if (this._onExternalAppearance) {
-      window.removeEventListener("va-appearance-change", this._onExternalAppearance);
+      window.removeEventListener(
+        "va-appearance-change",
+        this._onExternalAppearance
+      );
     }
     if (this._onExternalTheme) {
       window.removeEventListener("va-theme-sync", this._onExternalTheme);
@@ -503,7 +568,9 @@ export default {
     },
     selectColorMode(mode) {
       this.colorMode = mode;
-      window.dispatchEvent(new CustomEvent("va-theme-change", { detail: mode }));
+      window.dispatchEvent(
+        new CustomEvent("va-theme-change", { detail: mode })
+      );
     },
     selectFontSize(val) {
       this.fontSize = val;
@@ -527,7 +594,11 @@ export default {
     },
     presetSampleFont(preset) {
       if (preset.id === "custom") {
-        return resolveFontFamily("custom", this.customFont, this.customFontPresets);
+        return resolveFontFamily(
+          "custom",
+          this.customFont,
+          this.customFontPresets
+        );
       }
       return preset.stack;
     },
@@ -575,7 +646,9 @@ export default {
         this.draftError = this.$t("appearance.presetErrors.duplicate");
         return;
       }
-      const stylesheetUrl = rawUrl ? normalizeFontStylesheetUrl(rawUrl) : undefined;
+      const stylesheetUrl = rawUrl
+        ? normalizeFontStylesheetUrl(rawUrl)
+        : undefined;
       if (rawUrl && !stylesheetUrl) {
         this.draftError = this.$t("appearance.presetErrors.invalidUrl");
         return;
@@ -597,7 +670,9 @@ export default {
       this.creatorOpen = false;
     },
     removeCustomPreset(preset) {
-      this.customFontPresets = this.customFontPresets.filter((item) => item.id !== preset.id);
+      this.customFontPresets = this.customFontPresets.filter(
+        (item) => item.id !== preset.id
+      );
       if (this.fontPreset === customFontPresetKey(preset.id)) {
         this.fontPreset = "system";
       }
@@ -676,7 +751,8 @@ export default {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.18s ease;
+  transition: transform 0.14s ease, border-color 0.16s ease,
+    box-shadow 0.18s ease;
 
   &:hover {
     border-color: var(--va-primary);
@@ -755,7 +831,12 @@ export default {
 
 /* Miniature swatches for each style */
 .style-mini--precision {
-  background: radial-gradient(circle at 80% 0%, rgba(59, 108, 245, 0.22), transparent 60%), #eef2fa;
+  background: radial-gradient(
+      circle at 80% 0%,
+      rgba(59, 108, 245, 0.22),
+      transparent 60%
+    ),
+    #eef2fa;
 
   .style-mini__dot {
     background: #10b981;
@@ -810,8 +891,7 @@ export default {
 }
 
 .style-mini--cyber {
-  background:
-    radial-gradient(rgba(56, 189, 248, 0.28) 1px, transparent 1px),
+  background: radial-gradient(rgba(56, 189, 248, 0.28) 1px, transparent 1px),
     radial-gradient(circle at 80% 0%, rgba(34, 211, 238, 0.28), transparent 60%),
     #080c16;
   background-size: 9px 9px, 100% 100%, 100% 100%;
@@ -958,7 +1038,8 @@ export default {
   font: inherit;
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease,
+    color 0.15s ease;
 
   &:hover:not(:disabled) {
     border-color: var(--va-primary);

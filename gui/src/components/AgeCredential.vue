@@ -16,9 +16,19 @@
       @copy="protectClipboard"
       @cut="protectClipboard"
     ></textarea>
-    <button type="button" class="reveal" :disabled="disabled"
-      :aria-label="$t(revealed ? 'subscription.hideAgeCredential' : 'subscription.showAgeCredential')"
-      @click="revealed = !revealed">
+    <button
+      type="button"
+      class="reveal"
+      :disabled="disabled"
+      :aria-label="
+        $t(
+          revealed
+            ? 'subscription.hideAgeCredential'
+            : 'subscription.showAgeCredential'
+        )
+      "
+      @click="revealed = !revealed"
+    >
       <b-icon :icon="revealed ? 'eye-off' : 'eye'" />
     </button>
   </div>
@@ -47,8 +57,13 @@ export default {
 </script>
 
 <style scoped>
-.age-credential { position: relative; }
-.textarea { padding-right: 2.75em; resize: vertical; }
+.age-credential {
+  position: relative;
+}
+.textarea {
+  padding-right: 2.75em;
+  resize: vertical;
+}
 /* Hide the glyphs even on engines without text-security or in forced colors. */
 .age-credential .concealed {
   color: transparent !important;
@@ -56,16 +71,24 @@ export default {
   caret-color: #777;
   forced-color-adjust: none;
 }
-.concealed::selection { color: transparent !important; }
-.concealed::placeholder { color: #767676; }
+.concealed::selection {
+  color: transparent !important;
+}
+.concealed::placeholder {
+  color: #767676;
+}
 @supports (-webkit-text-security: disc) {
   .age-credential .concealed {
     color: inherit !important;
     -webkit-text-security: disc;
     forced-color-adjust: auto;
   }
-  .concealed::selection { color: HighlightText !important; }
-  .concealed::placeholder { -webkit-text-security: none; }
+  .concealed::selection {
+    color: HighlightText !important;
+  }
+  .concealed::placeholder {
+    -webkit-text-security: none;
+  }
 }
 .reveal {
   position: absolute;
@@ -78,5 +101,7 @@ export default {
   color: inherit;
   cursor: pointer;
 }
-.reveal:disabled { cursor: default; }
+.reveal:disabled {
+  cursor: default;
+}
 </style>

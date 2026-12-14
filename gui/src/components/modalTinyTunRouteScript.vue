@@ -16,7 +16,10 @@
       </b-message>
 
       <!-- Shell type selector -->
-      <b-field :label="$t('tinytun.routeScript.shellType')" label-position="on-border">
+      <b-field
+        :label="$t('tinytun.routeScript.shellType')"
+        label-position="on-border"
+      >
         <b-select v-model="localShellType" expanded @input="onShellTypeChange">
           <template v-if="isWindows">
             <option value="windows_powershell">Windows PowerShell</option>
@@ -30,28 +33,61 @@
             <option value="sh">POSIX sh</option>
             <option value="fish">fish</option>
           </template>
-          <option value="custom">{{ $t("tinytun.routeScript.customShell") }}</option>
+          <option value="custom">
+            {{ $t("tinytun.routeScript.customShell") }}
+          </option>
         </b-select>
       </b-field>
 
       <!-- Custom shell path (shown when shell type is "custom" or has a custom path) -->
-      <b-field :label="$t('tinytun.routeScript.shellPath')" label-position="on-border"
-        v-if="localShellType === 'custom'">
-        <b-input v-model="localShellPath" :placeholder="$t('tinytun.routeScript.shellPathPlaceholder')" expanded />
+      <b-field
+        v-if="localShellType === 'custom'"
+        :label="$t('tinytun.routeScript.shellPath')"
+        label-position="on-border"
+      >
+        <b-input
+          v-model="localShellPath"
+          :placeholder="$t('tinytun.routeScript.shellPathPlaceholder')"
+          expanded
+        />
       </b-field>
 
       <!-- Setup script -->
-      <b-field :label="$t('tinytun.routeScript.setupScript')" label-position="on-border" style="margin-top: 1rem">
-        <b-input v-model="localSetupScript" type="textarea" rows="6"
-          :placeholder="$t('tinytun.routeScript.setupScriptPlaceholder')" custom-class="code-font horizon-scroll"
-          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+      <b-field
+        :label="$t('tinytun.routeScript.setupScript')"
+        label-position="on-border"
+        style="margin-top: 1rem"
+      >
+        <b-input
+          v-model="localSetupScript"
+          type="textarea"
+          rows="6"
+          :placeholder="$t('tinytun.routeScript.setupScriptPlaceholder')"
+          custom-class="code-font horizon-scroll"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
       </b-field>
 
       <!-- Teardown script -->
-      <b-field :label="$t('tinytun.routeScript.teardownScript')" label-position="on-border" style="margin-top: 1rem">
-        <b-input v-model="localTeardownScript" type="textarea" rows="6"
-          :placeholder="$t('tinytun.routeScript.teardownScriptPlaceholder')" custom-class="code-font horizon-scroll"
-          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+      <b-field
+        :label="$t('tinytun.routeScript.teardownScript')"
+        label-position="on-border"
+        style="margin-top: 1rem"
+      >
+        <b-input
+          v-model="localTeardownScript"
+          type="textarea"
+          rows="6"
+          :placeholder="$t('tinytun.routeScript.teardownScriptPlaceholder')"
+          custom-class="code-font horizon-scroll"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
       </b-field>
     </section>
     <footer class="modal-card-foot" style="justify-content: flex-end">

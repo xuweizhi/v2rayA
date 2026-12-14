@@ -1,5 +1,8 @@
 <template>
-  <div class="modal-card" style="max-width: 640px; width: calc(100vw - 2rem); margin: auto">
+  <div
+    class="modal-card"
+    style="max-width: 640px; width: calc(100vw - 2rem); margin: auto"
+  >
     <header class="modal-card-head">
       <p class="modal-card-title">{{ $t("operations.detectRule") }}</p>
       <button
@@ -17,7 +20,11 @@
           @keyup.enter.native="detect"
         />
       </b-field>
-      <b-field :label="$t('detectRule.sourceIP')"><b-input v-model.trim="detectRuleQuery.sourceIP" placeholder="192.0.2.8" /></b-field>
+      <b-field :label="$t('detectRule.sourceIP')"
+        ><b-input
+          v-model.trim="detectRuleQuery.sourceIP"
+          placeholder="192.0.2.8"
+      /></b-field>
       <div class="columns">
         <div class="column">
           <b-field :label="$t('detectRule.port')">
@@ -31,12 +38,23 @@
         </div>
         <div class="column">
           <b-field :label="$t('detectRule.inbound')">
-            <b-input v-model.trim="detectRuleQuery.inbound" list="detect-inbound-tags" :placeholder="$t('detectRule.anyInbound')" />
-            <datalist id="detect-inbound-tags"><option v-for="tag in inbounds" :key="tag" :value="tag"></option></datalist>
+            <b-input
+              v-model.trim="detectRuleQuery.inbound"
+              list="detect-inbound-tags"
+              :placeholder="$t('detectRule.anyInbound')"
+            />
+            <datalist id="detect-inbound-tags">
+              <option v-for="tag in inbounds" :key="tag" :value="tag"></option>
+            </datalist>
           </b-field>
         </div>
       </div>
-      <b-button type="is-primary" :loading="busy" :disabled="busy" @click="detect">
+      <b-button
+        type="is-primary"
+        :loading="busy"
+        :disabled="busy"
+        @click="detect"
+      >
         {{ $t("operations.confirm") }}
       </b-button>
       <p v-if="error" class="help is-danger" role="alert">{{ error }}</p>
@@ -44,12 +62,15 @@
         <p v-if="detectRuleResult.matched >= 0" class="detect-rule-hit">
           {{ $t("detectRule.hitOutbound") }}:
           <strong>{{ detectRuleResult.outbound || "-" }}</strong>
-          （{{ $t("detectRule.ruleIndex") }} {{ detectRuleResult.matched + 1 }}）
+          （{{ $t("detectRule.ruleIndex") }}
+          {{ detectRuleResult.matched + 1 }}）
         </p>
         <p v-else class="detect-rule-miss">
           {{ $t("detectRule.noMatch") }}
         </p>
-        <p v-if="detectRuleResult.uncertain" class="help is-warning">{{ $t("detectRule.uncertain") }}</p>
+        <p v-if="detectRuleResult.uncertain" class="help is-warning">
+          {{ $t("detectRule.uncertain") }}
+        </p>
         <p v-if="detectRuleResult.assetNote" class="detect-rule-note">
           {{ detectRuleResult.assetNote }}
         </p>
@@ -61,16 +82,35 @@
           hoverable
           style="max-height: 260px"
         >
-          <b-table-column field="index" label="#" numeric width="40" v-slot="p">
+          <b-table-column v-slot="p" field="index" label="#" numeric width="40">
             {{ p.row.index + 1 }}
           </b-table-column>
-          <b-table-column :label="$t('detectRule.rule')" v-slot="p">
-            <span :class="p.row.matched ? 'has-text-success' : 'has-text-grey-light'">
-              {{ [...(p.row.domains || []), ...(p.row.ips || []), ...(p.row.source || []), ...(p.row.inboundTag || []), p.row.port, p.row.network].filter(Boolean).join(" · ") }}
+          <b-table-column v-slot="p" :label="$t('detectRule.rule')">
+            <span
+              :class="
+                p.row.matched ? 'has-text-success' : 'has-text-grey-light'
+              "
+            >
+              {{
+                [
+                  ...(p.row.domains || []),
+                  ...(p.row.ips || []),
+                  ...(p.row.source || []),
+                  ...(p.row.inboundTag || []),
+                  p.row.port,
+                  p.row.network,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              }}
             </span>
-              <small class="is-block">{{ p.row.reason }}</small>
+            <small class="is-block">{{ p.row.reason }}</small>
           </b-table-column>
-          <b-table-column :label="$t('detectRule.outbound')" width="160" v-slot="p">
+          <b-table-column
+            v-slot="p"
+            :label="$t('detectRule.outbound')"
+            width="160"
+          >
             <strong :class="p.row.matched ? 'has-text-success' : ''">
               {{ p.row.outbound || "-" }}
             </strong>
@@ -99,15 +139,28 @@ export default {
   name: "ModalDetectRule",
   props: { connection: { type: Object, default: null } },
   data() {
-    const { domain = "", sourceIP = "", port = "", network = "", inbound = "" } = this.connection || {};
-    return { detectRuleQuery: { domain, sourceIP, port, network, inbound }, detectRuleResult: null,
-      inbounds: [], error: "", busy: false };
+    const {
+      domain = "",
+      sourceIP = "",
+      port = "",
+      network = "",
+      inbound = "",
+    } = this.connection || {};
+    return {
+      detectRuleQuery: { domain, sourceIP, port, network, inbound },
+      detectRuleResult: null,
+      inbounds: [],
+      error: "",
+      busy: false,
+    };
   },
   async created() {
     try {
-      const {data} = await this.$axios.get(apiRoot + "/routingRules");
+      const { data } = await this.$axios.get(apiRoot + "/routingRules");
       this.inbounds = data.data?.inbounds || [];
-    } catch { /* Manual entry is also available when suggestions are unavailable. */ }
+    } catch {
+      /* Manual entry is also available when suggestions are unavailable. */
+    }
   },
   methods: {
     async detect() {
@@ -116,13 +169,19 @@ export default {
       this.error = "";
       this.detectRuleResult = null;
       try {
-        const {data} = await this.$axios.get(apiRoot + "/detectRule", {params: this.detectRuleQuery});
+        const { data } = await this.$axios.get(apiRoot + "/detectRule", {
+          params: this.detectRuleQuery,
+        });
         if (data.code !== "SUCCESS") throw Error(data.message);
         this.detectRuleResult = data.data.detectRule;
       } catch (err) {
         const message = err.response?.data?.message || err.message;
-        this.error = /core is not running/i.test(message) ? this.$t("detectRule.startCore") : message;
-      } finally { this.busy = false; }
+        this.error = /core is not running/i.test(message)
+          ? this.$t("detectRule.startCore")
+          : message;
+      } finally {
+        this.busy = false;
+      }
     },
   },
 };

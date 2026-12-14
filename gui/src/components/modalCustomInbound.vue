@@ -18,25 +18,55 @@
         narrowed
         style="margin-bottom: 1rem"
       >
-        <b-table-column v-slot="props" :label="$t('customInbound.tag')" width="120">
+        <b-table-column
+          v-slot="props"
+          :label="$t('customInbound.tag')"
+          width="120"
+        >
           <code>{{ props.row.tag }}</code>
         </b-table-column>
-        <b-table-column v-slot="props" :label="$t('customInbound.protocol')" width="70">
-          <b-tag :type="props.row.protocol === 'socks' ? 'is-info' : 'is-success'" size="is-small">
+        <b-table-column
+          v-slot="props"
+          :label="$t('customInbound.protocol')"
+          width="70"
+        >
+          <b-tag
+            :type="props.row.protocol === 'socks' ? 'is-info' : 'is-success'"
+            size="is-small"
+          >
             {{ props.row.protocol.toUpperCase() }}
           </b-tag>
         </b-table-column>
-        <b-table-column v-slot="props" :label="$t('customInbound.port')" width="70">
+        <b-table-column
+          v-slot="props"
+          :label="$t('customInbound.port')"
+          width="70"
+        >
           {{ props.row.port }}
         </b-table-column>
-        <b-table-column v-slot="props" :label="$t('customInbound.outbound')" width="140">
+        <b-table-column
+          v-slot="props"
+          :label="$t('customInbound.outbound')"
+          width="140"
+        >
           <span v-if="props.row.outbound">
-            <b-tag size="is-small" type="is-warning">{{ props.row.outbound }}</b-tag>
-            <span v-if="props.row.outboundType === 'routingA'" class="is-size-7 has-text-grey"> (RoutingA)</span>
+            <b-tag size="is-small" type="is-warning">{{
+              props.row.outbound
+            }}</b-tag>
+            <span
+              v-if="props.row.outboundType === 'routingA'"
+              class="is-size-7 has-text-grey"
+            >
+              (RoutingA)</span
+            >
           </span>
           <span v-else class="is-size-7 has-text-grey">—</span>
         </b-table-column>
-        <b-table-column v-slot="props" :label="$t('operations.name')" width="60">
+        <b-table-column
+          v-slot="props"
+          :label="$t('operations.name')"
+          width="60"
+        >
           <b-button
             size="is-small"
             type="is-danger"
@@ -53,17 +83,27 @@
 
       <!-- Add new inbound form -->
       <div class="box" style="padding: 0.75rem">
-        <p class="is-size-6 has-text-weight-semibold" style="margin-bottom: 0.5rem">
+        <p
+          class="is-size-6 has-text-weight-semibold"
+          style="margin-bottom: 0.5rem"
+        >
           {{ $t("customInbound.addNew") }}
         </p>
         <b-field grouped group-multiline>
-          <b-field :label="$t('customInbound.tag')" expanded label-position="on-border">
+          <b-field
+            :label="$t('customInbound.tag')"
+            expanded
+            label-position="on-border"
+          >
             <b-input
               v-model="form.tag"
               :placeholder="$t('customInbound.tagPlaceholder')"
             ></b-input>
           </b-field>
-          <b-field :label="$t('customInbound.protocol')" label-position="on-border">
+          <b-field
+            :label="$t('customInbound.protocol')"
+            label-position="on-border"
+          >
             <b-select v-model="form.protocol">
               <option value="socks">SOCKS</option>
               <option value="http">HTTP</option>
@@ -83,19 +123,32 @@
 
         <!-- Outbound binding -->
         <b-field grouped group-multiline>
-          <b-field :label="$t('customInbound.outbound')" expanded label-position="on-border">
-            <b-select v-model="form.outbound" expanded :placeholder="$t('customInbound.outboundPlaceholder')">
-              <option
-                v-for="ob in outbounds"
-                :key="ob"
-                :value="ob"
-              >{{ ob }}</option>
+          <b-field
+            :label="$t('customInbound.outbound')"
+            expanded
+            label-position="on-border"
+          >
+            <b-select
+              v-model="form.outbound"
+              expanded
+              :placeholder="$t('customInbound.outboundPlaceholder')"
+            >
+              <option v-for="ob in outbounds" :key="ob" :value="ob">
+                {{ ob }}
+              </option>
             </b-select>
           </b-field>
-          <b-field :label="$t('customInbound.outboundType')" label-position="on-border">
+          <b-field
+            :label="$t('customInbound.outboundType')"
+            label-position="on-border"
+          >
             <b-select v-model="form.outboundType">
-              <option value="direct">{{ $t("customInbound.outboundTypeDirect") }}</option>
-              <option value="routingA">{{ $t("customInbound.outboundTypeRoutingA") }}</option>
+              <option value="direct">
+                {{ $t("customInbound.outboundTypeDirect") }}
+              </option>
+              <option value="routingA">
+                {{ $t("customInbound.outboundTypeRoutingA") }}
+              </option>
             </b-select>
           </b-field>
           <b-field label=" " label-position="on-border">
@@ -106,7 +159,11 @@
         </b-field>
 
         <!-- RoutingA rules editor (shown when outboundType is routingA) -->
-        <b-field v-if="form.outboundType === 'routingA'" :label="$t('customInbound.routingARules')" label-position="on-border">
+        <b-field
+          v-if="form.outboundType === 'routingA'"
+          :label="$t('customInbound.routingARules')"
+          label-position="on-border"
+        >
           <b-input
             v-model="form.routingARules"
             type="textarea"
@@ -201,13 +258,23 @@ export default {
           port: Number(this.form.port),
           outbound: this.form.outbound,
           outboundType: this.form.outboundType,
-          routingARules: this.form.outboundType === "routingA" ? this.form.routingARules : "",
+          routingARules:
+            this.form.outboundType === "routingA"
+              ? this.form.routingARules
+              : "",
         },
       })
         .then((res) => {
           handleResponse(res, this, () => {
             this.inbounds = res.data.data.inbounds || [];
-            this.form = { tag: "", protocol: "socks", port: "", outbound: "", outboundType: "direct", routingARules: "" };
+            this.form = {
+              tag: "",
+              protocol: "socks",
+              port: "",
+              outbound: "",
+              outboundType: "direct",
+              routingARules: "",
+            };
           });
         })
         .catch(() => {})

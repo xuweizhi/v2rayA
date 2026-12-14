@@ -1,5 +1,8 @@
 <template>
-  <div class="modal-card" style="max-width: 480px; width: calc(100vw - 2rem); margin: auto">
+  <div
+    class="modal-card"
+    style="max-width: 480px; width: calc(100vw - 2rem); margin: auto"
+  >
     <header class="modal-card-head">
       <p class="modal-card-title">
         {{ $t("customAddressPort.title") }}
@@ -151,14 +154,24 @@
       </b-message>
     </section>
     <footer class="modal-card-foot" style="justify-content: space-between">
-      <b-button v-if="backendReady && !addressChanged" outlined type="is-info" icon-left="plus" @click="showCustomInbound = true">
+      <b-button
+        v-if="backendReady && !addressChanged"
+        outlined
+        type="is-info"
+        icon-left="plus"
+        @click="showCustomInbound = true"
+      >
         {{ $t("customInbound.title") }}
       </b-button>
       <div>
         <button class="button" @click="$emit('close')">
           {{ $t("operations.cancel") }}
         </button>
-        <button class="button is-primary" style="margin-left: 0.5rem" @click="handleClickSubmit">
+        <button
+          class="button is-primary"
+          style="margin-left: 0.5rem"
+          @click="handleClickSubmit"
+        >
           {{ $t("operations.confirm") }}
         </button>
       </div>
@@ -264,7 +277,9 @@ export default {
           this.$emit("close");
           return;
         }
-        const invalid = Array.from(this.$el.querySelectorAll('input[type="number"]')).find(input => !input.validity.valid);
+        const invalid = Array.from(
+          this.$el.querySelectorAll('input[type="number"]')
+        ).find((input) => !input.validity.valid);
         if (invalid) {
           invalid.reportValidity();
           return;

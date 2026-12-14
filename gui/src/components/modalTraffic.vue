@@ -11,57 +11,67 @@
     </header>
     <section class="modal-card-body">
       <div class="traffic-views" role="group" :aria-label="$t('traffic.title')">
-        <b-button v-for="view in ['live','24h','7d']" :key="view" size="is-small"
-          :type="range === view ? 'is-primary' : ''" :aria-pressed="range === view" @click="range = view">
+        <b-button
+          v-for="view in ['live', '24h', '7d']"
+          :key="view"
+          size="is-small"
+          :type="range === view ? 'is-primary' : ''"
+          :aria-pressed="range === view"
+          @click="range = view"
+        >
           {{ $t("traffic.range_" + view) }}
         </b-button>
       </div>
-      <TrafficHistory v-if="range !== 'live'" :range="range" :format-bytes="formatBytes" />
+      <TrafficHistory
+        v-if="range !== 'live'"
+        :range="range"
+        :format-bytes="formatBytes"
+      />
       <template v-else>
-      <div class="traffic-summary">
-        <div class="traffic-summary-card is-upload">
-          <div class="traffic-summary-row traffic-summary-labels">
-            <div class="traffic-summary-label">
-              <i class="mdi mdi-arrow-up" aria-hidden="true"></i>
-              {{ $t("traffic.upload") }}
+        <div class="traffic-summary">
+          <div class="traffic-summary-card is-upload">
+            <div class="traffic-summary-row traffic-summary-labels">
+              <div class="traffic-summary-label">
+                <i class="mdi mdi-arrow-up" aria-hidden="true"></i>
+                {{ $t("traffic.upload") }}
+              </div>
+              <div class="traffic-summary-label traffic-summary-total-label">
+                {{ $t("traffic.total") }}
+              </div>
             </div>
-            <div class="traffic-summary-label traffic-summary-total-label">
-              {{ $t("traffic.total") }}
+            <div class="traffic-summary-row traffic-summary-values">
+              <div>{{ formatRate(traffic.up) }}</div>
+              <div>{{ formatBytes(traffic.upTotal) }}</div>
             </div>
           </div>
-          <div class="traffic-summary-row traffic-summary-values">
-            <div>{{ formatRate(traffic.up) }}</div>
-            <div>{{ formatBytes(traffic.upTotal) }}</div>
+          <div class="traffic-summary-card is-download">
+            <div class="traffic-summary-row traffic-summary-labels">
+              <div class="traffic-summary-label">
+                <i class="mdi mdi-arrow-down" aria-hidden="true"></i>
+                {{ $t("traffic.download") }}
+              </div>
+              <div class="traffic-summary-label traffic-summary-total-label">
+                {{ $t("traffic.total") }}
+              </div>
+            </div>
+            <div class="traffic-summary-row traffic-summary-values">
+              <div>{{ formatRate(traffic.down) }}</div>
+              <div>{{ formatBytes(traffic.downTotal) }}</div>
+            </div>
           </div>
         </div>
-        <div class="traffic-summary-card is-download">
-          <div class="traffic-summary-row traffic-summary-labels">
-            <div class="traffic-summary-label">
-              <i class="mdi mdi-arrow-down" aria-hidden="true"></i>
-              {{ $t("traffic.download") }}
-            </div>
-            <div class="traffic-summary-label traffic-summary-total-label">
-              {{ $t("traffic.total") }}
-            </div>
-          </div>
-          <div class="traffic-summary-row traffic-summary-values">
-            <div>{{ formatRate(traffic.down) }}</div>
-            <div>{{ formatBytes(traffic.downTotal) }}</div>
-          </div>
-        </div>
-      </div>
 
-      <div class="traffic-chart-panel">
-        <div class="traffic-chart-heading">
-          <span>{{ $t("traffic.realtime") }}</span>
-          <span class="traffic-live">
-            <span class="traffic-live-dot"></span>
-            {{ $t("traffic.live") }}
-          </span>
+        <div class="traffic-chart-panel">
+          <div class="traffic-chart-heading">
+            <span>{{ $t("traffic.realtime") }}</span>
+            <span class="traffic-live">
+              <span class="traffic-live-dot"></span>
+              {{ $t("traffic.live") }}
+            </span>
+          </div>
+          <TrafficChart :samples="traffic.samples" />
         </div>
-        <TrafficChart :samples="traffic.samples" />
-      </div>
-      <p class="traffic-note">{{ $t("traffic.note") }}</p>
+        <p class="traffic-note">{{ $t("traffic.note") }}</p>
       </template>
     </section>
     <footer class="modal-card-foot flex-end">
@@ -78,13 +88,13 @@ import TrafficHistory from "./trafficHistory";
 export default {
   name: "ModalTraffic",
   components: { TrafficChart, TrafficHistory },
-  data: () => ({range: "live"}),
   props: {
     traffic: {
       type: Object,
       required: true,
     },
   },
+  data: () => ({ range: "live" }),
   methods: {
     formatBytes(bytes) {
       return this.formatValue(bytes, false);
@@ -114,7 +124,12 @@ export default {
   margin: auto;
 }
 
-.traffic-views { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
+.traffic-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
 
 .modal-card-body {
   overflow-x: hidden;

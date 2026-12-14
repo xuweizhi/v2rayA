@@ -14,7 +14,10 @@
         {{ $t("tinytun.processExclude.warning") }}
       </b-message>
 
-      <b-field :label="$t('tinytun.processExclude.listLabel')" label-position="on-border">
+      <b-field
+        :label="$t('tinytun.processExclude.listLabel')"
+        label-position="on-border"
+      >
         <b-input
           v-model="localExcludeProcessesText"
           type="textarea"
@@ -48,7 +51,9 @@ export default {
   },
   data() {
     return {
-      localExcludeProcessesText: this.formatExcludeProcesses(this.excludeProcesses),
+      localExcludeProcessesText: this.formatExcludeProcesses(
+        this.excludeProcesses
+      ),
     };
   },
   methods: {

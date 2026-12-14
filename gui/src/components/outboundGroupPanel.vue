@@ -7,7 +7,10 @@
       @click.stop="toggleMenu"
     >
       <i class="mdi mdi-layers-outline" aria-hidden="true"></i>
-      <span>{{ $t("common.proxyGroups") }}: {{ currentOutbound.toUpperCase() }}</span>
+      <span
+        >{{ $t("common.proxyGroups") }}:
+        {{ currentOutbound.toUpperCase() }}</span
+      >
       <i
         class="mdi"
         :class="menuOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
@@ -17,117 +20,149 @@
 
     <!-- Persistent expandable menu: close only on outside click or manual toggle -->
     <div v-if="menuOpen" class="ogp-panel" @click.stop>
+      <div
+        v-for="outbound in outbounds"
+        :key="outbound"
+        class="ogp-group-block"
+      >
+        <!-- Group header row -->
         <div
-          v-for="outbound in outbounds"
-          :key="outbound"
-          class="ogp-group-block"
-        >
-          <!-- Group header row -->
-          <div
-            class="ogp-group-row"
-            :class="{
-              'ogp-group-row--current': outbound === currentOutbound,
-              'ogp-group-row--open': expandedGroup === outbound,
-            }"
-            role="button"
-            tabindex="0"
-            :aria-expanded="String(expandedGroup === outbound)"
-            @click="handleClickGroup(outbound)"
-            @keydown.enter.prevent="handleClickGroup(outbound)"
-            @keydown.space.prevent="handleClickGroup(outbound)"
-          >
-            <span class="ogp-group-label">
-              <span
-                v-if="outbound === currentOutbound"
-                class="mdi mdi-circle has-text-success"
-                style="font-size: 0.5em; vertical-align: middle; margin-right: 4px"
-              ></span>
-              {{ outbound.toUpperCase() }}
-            </span>
-            <b-tag
-              v-if="getGroupCount(outbound) > 0"
-              size="is-small"
-              type="is-primary"
-              rounded
-              style="margin-left: auto; margin-right: 4px"
-            >{{ getGroupCount(outbound) }}</b-tag>
-            <span
-              class="mdi ogp-chevron"
-              :class="expandedGroup === outbound ? 'mdi-chevron-down' : 'mdi-chevron-right'"
-            ></span>
-          </div>
-
-          <!-- Expanded: nodes in this group -->
-          <div v-if="expandedGroup === outbound" class="ogp-nodes-inline" @click.stop>
-            <div class="ogp-nodes-actions">
-              <b-button
-                v-if="outbound !== currentOutbound"
-                size="is-small"
-                type="is-primary"
-                icon-left="swap-horizontal"
-                :loading="switchingGroup === outbound"
-                :disabled="!!switchingGroup || !getGroupCount(outbound)"
-                @click.stop="activateGroup(outbound)"
-              >{{ $t("proxyGroup.activate") }}</b-button>
-              <b-button size="is-small" icon-left="cog-outline" @click.stop="$emit('settings', outbound)">{{ $t('common.setting') }}</b-button>
-              <b-button
-                size="is-small"
-                type="is-primary"
-                outlined
-                icon-left="plus"
-                @click.stop="openNodePicker(outbound)"
-              >{{ $t("operations.addTo") }}</b-button>
-              <b-button
-                v-if="outbound !== 'proxy'"
-                size="is-small"
-                type="is-danger"
-                outlined
-                icon-left="delete-outline"
-                style="margin-left: auto"
-                @click.stop="confirmDeleteGroup(outbound)"
-              >{{ $t("operations.delete") }}</b-button>
-            </div>
-            <div class="ogp-nodes-scroll">
-              <div
-                v-for="node in getGroupNodes(outbound)"
-                :key="touchData.revision + '/' + node.key"
-                class="ogp-node-row"
-              >
-                <span class="mdi mdi-circle has-text-warning" style="font-size: 0.7em"></span>
-                <span class="ogp-node-name" :title="node.name">{{ node.name }}</span>
-                <span
-                  class="mdi mdi-close ogp-node-del"
-                  :title="$t('operations.disconnect')"
-                  :aria-label="$t('operations.disconnect')"
-                  role="button"
-                  tabindex="0"
-                  @click.stop="disconnectNode(node)"
-                  @keydown.enter.prevent.stop="disconnectNode(node)"
-                  @keydown.space.prevent.stop="disconnectNode(node)"
-                ></span>
-              </div>
-              <div v-if="!getGroupNodes(outbound).length" class="ogp-nodes-empty">
-                {{ $t("proxyGroup.emptyNodes") }}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <hr class="dropdown-divider" style="margin: 4px 0" />
-        <div
-          class="ogp-group-row ogp-group-row--add"
+          class="ogp-group-row"
+          :class="{
+            'ogp-group-row--current': outbound === currentOutbound,
+            'ogp-group-row--open': expandedGroup === outbound,
+          }"
           role="button"
           tabindex="0"
-          @click.stop="$emit('add-outbound')"
-          @keydown.enter.prevent.stop="$emit('add-outbound')"
-          @keydown.space.prevent.stop="$emit('add-outbound')"
+          :aria-expanded="String(expandedGroup === outbound)"
+          @click="handleClickGroup(outbound)"
+          @keydown.enter.prevent="handleClickGroup(outbound)"
+          @keydown.space.prevent="handleClickGroup(outbound)"
         >
-          <span class="mdi mdi-plus"></span> {{ $t("operations.addOutbound") }}
+          <span class="ogp-group-label">
+            <span
+              v-if="outbound === currentOutbound"
+              class="mdi mdi-circle has-text-success"
+              style="
+                font-size: 0.5em;
+                vertical-align: middle;
+                margin-right: 4px;
+              "
+            ></span>
+            {{ outbound.toUpperCase() }}
+          </span>
+          <b-tag
+            v-if="getGroupCount(outbound) > 0"
+            size="is-small"
+            type="is-primary"
+            rounded
+            style="margin-left: auto; margin-right: 4px"
+            >{{ getGroupCount(outbound) }}</b-tag
+          >
+          <span
+            class="mdi ogp-chevron"
+            :class="
+              expandedGroup === outbound
+                ? 'mdi-chevron-down'
+                : 'mdi-chevron-right'
+            "
+          ></span>
         </div>
+
+        <!-- Expanded: nodes in this group -->
+        <div
+          v-if="expandedGroup === outbound"
+          class="ogp-nodes-inline"
+          @click.stop
+        >
+          <div class="ogp-nodes-actions">
+            <b-button
+              v-if="outbound !== currentOutbound"
+              size="is-small"
+              type="is-primary"
+              icon-left="swap-horizontal"
+              :loading="switchingGroup === outbound"
+              :disabled="!!switchingGroup || !getGroupCount(outbound)"
+              @click.stop="activateGroup(outbound)"
+              >{{ $t("proxyGroup.activate") }}</b-button
+            >
+            <b-button
+              size="is-small"
+              icon-left="cog-outline"
+              @click.stop="$emit('settings', outbound)"
+              >{{ $t("common.setting") }}</b-button
+            >
+            <b-button
+              size="is-small"
+              type="is-primary"
+              outlined
+              icon-left="plus"
+              @click.stop="openNodePicker(outbound)"
+              >{{ $t("operations.addTo") }}</b-button
+            >
+            <b-button
+              v-if="outbound !== 'proxy'"
+              size="is-small"
+              type="is-danger"
+              outlined
+              icon-left="delete-outline"
+              style="margin-left: auto"
+              @click.stop="confirmDeleteGroup(outbound)"
+              >{{ $t("operations.delete") }}</b-button
+            >
+          </div>
+          <div class="ogp-nodes-scroll">
+            <div
+              v-for="node in getGroupNodes(outbound)"
+              :key="touchData.revision + '/' + node.key"
+              class="ogp-node-row"
+            >
+              <span
+                class="mdi mdi-circle has-text-warning"
+                style="font-size: 0.7em"
+              ></span>
+              <span class="ogp-node-name" :title="node.name">{{
+                node.name
+              }}</span>
+              <span
+                class="mdi mdi-close ogp-node-del"
+                :title="$t('operations.disconnect')"
+                :aria-label="$t('operations.disconnect')"
+                role="button"
+                tabindex="0"
+                @click.stop="disconnectNode(node)"
+                @keydown.enter.prevent.stop="disconnectNode(node)"
+                @keydown.space.prevent.stop="disconnectNode(node)"
+              ></span>
+            </div>
+            <div v-if="!getGroupNodes(outbound).length" class="ogp-nodes-empty">
+              {{ $t("proxyGroup.emptyNodes") }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <hr class="dropdown-divider" style="margin: 4px 0" />
+      <div
+        class="ogp-group-row ogp-group-row--add"
+        role="button"
+        tabindex="0"
+        @click.stop="$emit('add-outbound')"
+        @keydown.enter.prevent.stop="$emit('add-outbound')"
+        @keydown.space.prevent.stop="$emit('add-outbound')"
+      >
+        <span class="mdi mdi-plus"></span> {{ $t("operations.addOutbound") }}
+      </div>
     </div>
 
     <!-- Node picker modal (outside dropdown to avoid z-index issues) -->
-    <b-modal :active.sync="showPicker" has-modal-card trap-focus aria-role="dialog" aria-modal>
+    <b-modal
+      :active.sync="showPicker"
+      has-modal-card
+      trap-focus
+      aria-role="dialog"
+      aria-modal
+    >
       <div class="modal-card ogp-picker-modal">
         <header class="modal-card-head">
           <p class="modal-card-title ogp-picker-title">
@@ -153,7 +188,12 @@
             style="margin-bottom: 0.75rem"
             @icon-right-click="nodeSearch = ''"
           ></b-input>
-          <b-message v-if="isCoreRunning" type="is-info" size="is-small" class="ogp-reconnect-notice">
+          <b-message
+            v-if="isCoreRunning"
+            type="is-info"
+            size="is-small"
+            class="ogp-reconnect-notice"
+          >
             {{ $t("proxyGroupExtra.reconnectHint") }}
           </b-message>
           <div v-if="loadingNodes" class="ogp-picker-loading">
@@ -164,7 +204,9 @@
               v-for="node in filteredNodes"
               :key="touchData.revision + '/' + node.key"
               class="ogp-picker-row"
-              :class="{ 'ogp-picker-row--highlight': isPickerNodeHighlighted(node) }"
+              :class="{
+                'ogp-picker-row--highlight': isPickerNodeHighlighted(node),
+              }"
               role="checkbox"
               tabindex="0"
               :aria-checked="String(isDraftSelected(node))"
@@ -184,24 +226,48 @@
                 type="is-success"
                 rounded
                 style="margin-left: 6px; flex-shrink: 0"
-              >{{ $t("common.isRunning") }}</b-tag>
-              <b-tag v-if="node.subName" size="is-small" type="is-light" style="margin-left: auto; flex-shrink: 0">
+                >{{ $t("common.isRunning") }}</b-tag
+              >
+              <b-tag
+                v-if="node.subName"
+                size="is-small"
+                type="is-light"
+                style="margin-left: auto; flex-shrink: 0"
+              >
                 {{ node.subName }}
               </b-tag>
             </div>
-            <div v-if="!filteredNodes.length && !loadingNodes" class="va-empty-state">
+            <div
+              v-if="!filteredNodes.length && !loadingNodes"
+              class="va-empty-state"
+            >
               {{ $t("proxyGroup.emptyNodes") }}
             </div>
           </template>
         </section>
         <footer class="modal-card-foot ogp-picker-foot">
           <span class="ogp-picker-count">
-            {{ $t("proxyGroupExtra.selectedSummary", { count: selectedDraftCount }) }}
+            {{
+              $t("proxyGroupExtra.selectedSummary", {
+                count: selectedDraftCount,
+              })
+            }}
           </span>
           <div class="ogp-picker-actions">
-            <b-button @click="showPicker = false">{{ $t("operations.close") }}</b-button>
-            <b-button type="is-primary" :loading="saving" :disabled="loadingNodes || saving" @click="savePickerChanges">
-              {{ isCoreRunning ? $t("proxyGroupExtra.saveAndReconnect") : $t("operations.save") }}
+            <b-button @click="showPicker = false">{{
+              $t("operations.close")
+            }}</b-button>
+            <b-button
+              type="is-primary"
+              :loading="saving"
+              :disabled="loadingNodes || saving"
+              @click="savePickerChanges"
+            >
+              {{
+                isCoreRunning
+                  ? $t("proxyGroupExtra.saveAndReconnect")
+                  : $t("operations.save")
+              }}
             </b-button>
           </div>
         </footer>
@@ -238,13 +304,6 @@ export default {
       disconnectingKey: null,
     };
   },
-  watch: {
-    showPicker(val) {
-      if (!val) {
-        this._pickerRequestId = (this._pickerRequestId || 0) + 1;
-      }
-    },
-  },
   computed: {
     selectedDraftCount() {
       return Object.values(this.draftSelectionMap).filter(Boolean).length;
@@ -266,9 +325,10 @@ export default {
             id: cs.id,
             _type: cs._type,
             sub: cs.sub,
-            subName: cs._type === "subscriptionServer" && this.touchData.subscriptions
-              ? (this.touchData.subscriptions[cs.sub]?.host || null)
-              : null,
+            subName:
+              cs._type === "subscriptionServer" && this.touchData.subscriptions
+                ? this.touchData.subscriptions[cs.sub]?.host || null
+                : null,
           });
         }
       }
@@ -331,11 +391,28 @@ export default {
       return map;
     },
   },
+  watch: {
+    showPicker(val) {
+      if (!val) {
+        this._pickerRequestId = (this._pickerRequestId || 0) + 1;
+      }
+    },
+  },
+  mounted() {
+    document.addEventListener("click", this.handleDocumentClick, true);
+  },
+  beforeDestroy() {
+    document.removeEventListener("click", this.handleDocumentClick, true);
+  },
   methods: {
     async requestSuccess(config, fallbackMessage) {
       const res = await this.$axios(config);
       if (!res || !res.data || res.data.code !== "SUCCESS") {
-        throw new Error((res && res.data && res.data.message) || fallbackMessage || "request failed");
+        throw new Error(
+          (res && res.data && res.data.message) ||
+            fallbackMessage ||
+            "request failed"
+        );
       }
       return res;
     },
@@ -375,7 +452,9 @@ export default {
     findServer(cs) {
       if (!this.touchData) return null;
       if (cs._type === "server") {
-        return (this.touchData.servers || []).find((s) => s.id === cs.id) || null;
+        return (
+          (this.touchData.servers || []).find((s) => s.id === cs.id) || null
+        );
       }
       if (cs._type === "subscriptionServer") {
         const sub = (this.touchData.subscriptions || [])[cs.sub];
@@ -404,7 +483,11 @@ export default {
       this._touchRequestId = requestId;
       try {
         const res = await this.$axios({ url: apiRoot + "/touch" });
-        if (requestId === this._touchRequestId && res.data?.code === "SUCCESS" && res.data.data?.touch) {
+        if (
+          requestId === this._touchRequestId &&
+          res.data?.code === "SUCCESS" &&
+          res.data.data?.touch
+        ) {
           this.touchData = res.data.data.touch;
           this.isCoreRunning = !!res.data.data.running;
           return true;
@@ -435,16 +518,22 @@ export default {
       if (this.switchingGroup) return;
       this.switchingGroup = outbound;
       try {
-        const res = await this.requestSuccess({
-          url: apiRoot + "/activeOutbound",
-          method: "put",
-          data: { outbound },
-        }, this.$t("common.fail"));
+        const res = await this.requestSuccess(
+          {
+            url: apiRoot + "/activeOutbound",
+            method: "put",
+            data: { outbound },
+          },
+          this.$t("common.fail")
+        );
         this.$emit("groups-updated", res.data.data);
         this.menuOpen = false;
       } catch (err) {
         this.$buefy.toast.open({
-          message: err?.response?.data?.message || err.message || this.$t("common.fail"),
+          message:
+            err?.response?.data?.message ||
+            err.message ||
+            this.$t("common.fail"),
           type: "is-warning",
         });
         this.$emit("refresh-groups");
@@ -453,7 +542,8 @@ export default {
       }
     },
     async openNodePicker(outbound) {
-      const requestId = (this._pickerRequestId = (this._pickerRequestId || 0) + 1);
+      const requestId = (this._pickerRequestId =
+        (this._pickerRequestId || 0) + 1);
       this.pickerGroup = outbound;
       this.nodeSearch = "";
       this.draftSelectionMap = {};
@@ -486,7 +576,10 @@ export default {
     },
     staleSelection() {
       this.showPicker = false;
-      this.$buefy.toast.open({ message: this.$t("checks.changed"), type: "is-warning" });
+      this.$buefy.toast.open({
+        message: this.$t("checks.changed"),
+        type: "is-warning",
+      });
       this.fetchTouchData();
       this.$emit("changed");
     },
@@ -494,12 +587,15 @@ export default {
       if (!this.pickerGroup || this.saving || this.loadingNodes) {
         return;
       }
-      if (this.pickerRevision !== this.touchData.revision) return this.staleSelection();
+      if (this.pickerRevision !== this.touchData.revision)
+        return this.staleSelection();
       const previousSet = new Set(
         this.getGroupNodes(this.pickerGroup).map((node) => this.whichKey(node))
       );
       const draftSet = new Set(
-        Object.keys(this.draftSelectionMap).filter((key) => this.draftSelectionMap[key])
+        Object.keys(this.draftSelectionMap).filter(
+          (key) => this.draftSelectionMap[key]
+        )
       );
       const toAdd = [];
       const toRemove = [];
@@ -528,15 +624,18 @@ export default {
           sub: node._type === "subscriptionServer" ? node.sub : 0,
           outbound: this.pickerGroup,
         }));
-        await this.requestSuccess({
-          url: apiRoot + "/outboundConnections",
-          method: "put",
-          data: {
-            outbound: this.pickerGroup,
-            revision: this.pickerRevision,
-            touches,
+        await this.requestSuccess(
+          {
+            url: apiRoot + "/outboundConnections",
+            method: "put",
+            data: {
+              outbound: this.pickerGroup,
+              revision: this.pickerRevision,
+              touches,
+            },
           },
-        }, this.$t("common.fail"));
+          this.$t("common.fail")
+        );
         await this.fetchTouchData();
         this.$emit("changed");
         this.showPicker = false;
@@ -550,7 +649,8 @@ export default {
       } catch (err) {
         if (err?.message === "preview_changed") return this.staleSelection();
         this.$buefy.toast.open({
-          message: err?.response?.data?.message || err?.message || "Save failed",
+          message:
+            err?.response?.data?.message || err?.message || "Save failed",
           type: "is-warning",
           position: "is-top",
           duration: 5000,
@@ -585,7 +685,10 @@ export default {
       } catch (err) {
         if (err?.message === "preview_changed") return this.staleSelection();
         this.$buefy.toast.open({
-          message: err?.response?.data?.message || err?.message || this.$t("common.fail"),
+          message:
+            err?.response?.data?.message ||
+            err?.message ||
+            this.$t("common.fail"),
           type: "is-warning",
           position: "is-top",
           duration: 5000,
@@ -640,7 +743,10 @@ export default {
         }
       } catch (err) {
         // Show error from server response
-        const msg = err?.response?.data?.message || err?.message || this.$t("common.fail");
+        const msg =
+          err?.response?.data?.message ||
+          err?.message ||
+          this.$t("common.fail");
         this.$buefy.toast.open({
           message: msg,
           type: "is-warning",
@@ -650,12 +756,6 @@ export default {
         });
       }
     },
-  },
-  mounted() {
-    document.addEventListener("click", this.handleDocumentClick, true);
-  },
-  beforeDestroy() {
-    document.removeEventListener("click", this.handleDocumentClick, true);
   },
 };
 </script>
@@ -674,7 +774,11 @@ export default {
   padding: 0.32rem 0.78rem;
   border-radius: 999px;
   border: 1px solid var(--va-border-strong);
-  background: linear-gradient(180deg, var(--va-btn-top) 0%, var(--va-btn-bottom) 100%);
+  background: linear-gradient(
+    180deg,
+    var(--va-btn-top) 0%,
+    var(--va-btn-bottom) 100%
+  );
   color: var(--va-text);
   font: inherit;
   font-size: 0.82rem;
@@ -682,7 +786,8 @@ export default {
   cursor: pointer;
   white-space: nowrap;
   box-shadow: var(--va-shadow-xs);
-  transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.16s ease;
+  transition: transform 0.14s ease, background-color 0.15s ease,
+    border-color 0.15s ease, color 0.15s ease, box-shadow 0.16s ease;
 
   &:hover {
     border-color: var(--va-primary);
