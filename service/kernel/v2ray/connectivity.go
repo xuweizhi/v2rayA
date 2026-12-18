@@ -19,6 +19,8 @@ import (
 const (
 	connectivityCheckInterval = 15 * time.Second
 	connectivityCheckTimeout  = 5 * time.Second
+	connectivityParallelism   = 4
+	connectivityResumeDelay   = time.Second
 	// connectivityBackoffBase is the initial retry delay after the first consecutive
 	// probe failure (30 s).  Subsequent failures double the delay up to
 	// connectivityBackoffMax to avoid a rapid stop→start oscillation loop.
@@ -30,9 +32,6 @@ const (
 // connectivityStartupDelay is the initial wait before the first connectivity
 // probe.  On Windows it is larger to accommodate wintun driver initialisation.
 var connectivityStartupDelay time.Duration
-
-// connectivityProbeForSetting allows tests to override connectivity probing.
-var connectivityProbeForSetting = probeConnectivityForSetting
 
 func init() {
 	connectivityStartupDelay = 5 * time.Second
@@ -83,14 +82,31 @@ func hasActivePhysicalInterface() bool {
 	return false
 }
 
-// Probe the actual remote node endpoints. TinyTun excludes these addresses;
-// on Linux the bypass mark also keeps traffic out of TProxy and Redirect.
-func probeConnectivityForSetting(t *Template) bool {
-	if !hasActivePhysicalInterface() {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), connectivityCheckTimeout)
-	defer cancel()
+type connectivityResult uint8
+
+const (
+	connectivityPending connectivityResult = iota
+	connectivityOnline
+	connectivityOffline
+)
+
+type connectivityTarget struct {
+	address string
+	udp     bool
+}
+
+// Each monitor owns its target order and cursor. Never reorder the template
+// or carry a previous process's progress into a replacement.
+type connectivityProbe struct {
+	targets     []connectivityTarget
+	next        int
+	preferFirst bool
+	dial        func(context.Context, string, string) (net.Conn, error)
+}
+
+func newConnectivityProbe(t *Template) *connectivityProbe {
+	// TinyTun excludes node endpoints. On Linux, mark both the connections
+	// and their DNS lookups to keep them out of TProxy and Redirect.
 	dialer := &net.Dialer{Timeout: time.Second}
 	if runtime.GOOS == "linux" && t.Setting.TransparentType != configure.TransparentTun {
 		dialer.Control = netTools.DirectSocketControl
@@ -98,9 +114,8 @@ func probeConnectivityForSetting(t *Template) bool {
 	dialer.Resolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
 		return (&net.Dialer{Control: dialer.Control}).DialContext(ctx, network, addr)
 	}}
-	tried := false
-	udpRoute := false
-	seen := map[string]bool{}
+	p := &connectivityProbe{dial: dialer.DialContext}
+	seen := make(map[string]int)
 	for _, tag := range t.OutboundTags {
 		info := t.serverInfoMap[tag]
 		if info == nil || info.Info == nil {
@@ -112,34 +127,108 @@ func probeConnectivityForSetting(t *Template) bool {
 			continue
 		}
 		address := net.JoinHostPort(host, strconv.Itoa(info.Info.GetPort()))
-		if seen[address] {
+		if i, ok := seen[address]; ok {
+			p.targets[i].udp = p.targets[i].udp || usesUDPTransport(info.Info)
 			continue
 		}
-		seen[address], tried = true, true
-		c, err := dialer.DialContext(ctx, "tcp", address)
-		if err == nil {
-			c.Close()
-			return true
+		seen[address] = len(p.targets)
+		p.targets = append(p.targets, connectivityTarget{address: address, udp: usesUDPTransport(info.Info)})
+	}
+	return p
+}
+
+func (p *connectivityProbe) check(ctx context.Context) connectivityResult {
+	if !hasActivePhysicalInterface() {
+		p.next = 0
+		return connectivityOffline
+	}
+	return p.checkTargets(ctx)
+}
+
+func (p *connectivityProbe) checkTargets(ctx context.Context) connectivityResult {
+	// Local-only tunnels have no external endpoint to measure.
+	if len(p.targets) == 0 {
+		return connectivityOnline
+	}
+	ctx, cancel := context.WithTimeout(ctx, connectivityCheckTimeout)
+	defer cancel()
+	for p.next < len(p.targets) {
+		end := min(p.next+connectivityParallelism, len(p.targets))
+		if p.preferFirst {
+			// A healthy connection normally needs only one dial per interval.
+			end = 1
 		}
-		// Even a UDP-only node can return a TCP reset. That proves a
-		// responsive remote host without requiring a TCP service.
-		if errors.Is(err, syscall.ECONNREFUSED) {
-			return true
-		}
-		// A filtered TCP port on a UDP-only node is inconclusive. Check that
-		// its actual UDP endpoint still has an outbound route.
-		if usesUDPTransport(info.Info) {
-			if conn, err := dialer.DialContext(ctx, "udp", address); err == nil {
-				udpRoute = true
-				conn.Close()
-			}
+		winner := p.checkBatch(ctx, p.targets[p.next:end])
+		if winner >= 0 {
+			i := p.next + winner
+			p.targets[0], p.targets[i] = p.targets[i], p.targets[0]
+			p.preferFirst = true
+			p.next = 0
+			return connectivityOnline
 		}
 		if ctx.Err() != nil {
-			break
+			// A deadline may interrupt the last batch. Give it a full attempt
+			// next time, leaving the current transparent rules untouched.
+			return connectivityPending
+		}
+		p.preferFirst = false
+		p.next = end
+	}
+	p.next = 0
+	return connectivityOffline
+}
+
+// Cancel on the first positive result and join all dials before returning.
+func (p *connectivityProbe) checkBatch(ctx context.Context, batch []connectivityTarget) int {
+	if len(batch) == 1 {
+		if p.reachable(ctx, batch[0]) {
+			return 0
+		}
+		return -1
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results := make(chan int, len(batch))
+	for i, target := range batch {
+		go func() {
+			if p.reachable(ctx, target) {
+				results <- i
+			} else {
+				results <- -1
+			}
+		}()
+	}
+	winner := -1
+	for range batch {
+		if i := <-results; i >= 0 && winner < 0 {
+			winner = i
+			cancel()
 		}
 	}
-	// Local-only tunnels have no external endpoint to measure.
-	return udpRoute || !tried
+	return winner
+}
+
+func (p *connectivityProbe) reachable(ctx context.Context, target connectivityTarget) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	c, err := p.dial(ctx, "tcp", target.address)
+	if err == nil {
+		c.Close()
+		return true
+	}
+	// A TCP reset also proves that the remote host responded.
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return true
+	}
+	// A filtered TCP port is inconclusive for a UDP-only transport.
+	if target.udp && ctx.Err() == nil {
+		if conn, err := p.dial(ctx, "udp", target.address); err == nil {
+			conn.Close()
+			return true
+		}
+	}
+	return false
 }
 
 func usesUDPTransport(node serverObj.ServerObj) bool {
@@ -168,107 +257,92 @@ func connectivityBackoffDelay(consecutiveFailures int) time.Duration {
 	return delay
 }
 
-func (m *CoreProcessManager) startConnectivityMonitor(t *Template, expectedGen uint64, expectedProc *Process) {
+func (m *CoreProcessManager) startConnectivityMonitor(expectedGen uint64, proc *Process) {
+	t := proc.template
 	if t == nil || t.Setting == nil || !IsTransparentOn(t.Setting) || t.Setting.TransparentType == configure.TransparentSystemProxy {
 		return
 	}
 
 	m.mu.Lock()
-	if m.p == nil || m.startGen != expectedGen || (expectedProc != nil && m.p != expectedProc) {
+	if m.startGen != expectedGen || m.p != proc {
 		m.mu.Unlock()
 		return
 	}
 	m.stopConnectivityMonitorLocked()
-	stopCh := make(chan struct{})
-	m.connectivityStop = stopCh
-	proc := m.p
+	ctx, cancel := context.WithCancel(context.Background())
+	m.connectivityStop = cancel
 	m.mu.Unlock()
 
-	go m.connectivityLoop(stopCh, t, expectedGen, proc)
+	go m.connectivityLoop(ctx, expectedGen, proc)
 }
 
-func (m *CoreProcessManager) connectivityLoop(stopCh chan struct{}, t *Template, expectedGen uint64, expectedProc *Process) {
+func (m *CoreProcessManager) connectivityLoop(ctx context.Context, expectedGen uint64, expectedProc *Process) {
 	// Wait for the transparent proxy (e.g. TinyTun) to fully initialize before
 	// the first connectivity check.  Probing too early on Windows can yield a
 	// false network-unavailable result while the wintun driver is still setting
 	// up routes, which would stop TinyTun prematurely and leave the frontend
 	// stuck on "检测中" (Checking).
-	select {
-	case <-stopCh:
-		return
-	case <-time.After(connectivityStartupDelay):
-	}
-
+	delay := connectivityStartupDelay
+	probe := newConnectivityProbe(expectedProc.template)
 	failureCount := 0
 	for {
-		stop, healthy := m.syncConnectivityStateForGen(t, expectedGen, expectedProc)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+		stop, result := m.syncConnectivityStateForGen(ctx, expectedGen, expectedProc, probe.check)
 		if stop {
 			return
 		}
 
-		var delay time.Duration
-		if !healthy {
+		switch result {
+		case connectivityPending:
+			delay = connectivityResumeDelay
+		case connectivityOffline:
 			failureCount++
 			delay = connectivityBackoffDelay(failureCount)
-		} else {
+		case connectivityOnline:
 			failureCount = 0
 			delay = connectivityCheckInterval
 		}
-
-		select {
-		case <-stopCh:
-			return
-		case <-time.After(delay):
-		}
 	}
 }
 
-// syncConnectivityState checks and updates the transparent proxy connectivity
-// state for the manager's current generation.
-func (m *CoreProcessManager) syncConnectivityState(t *Template) (stop bool, healthy bool) {
+// Probe outside the lifecycle lock, then recheck ownership before changing rules.
+func (m *CoreProcessManager) syncConnectivityStateForGen(ctx context.Context, expectedGen uint64, expectedProc *Process, check func(context.Context) connectivityResult) (stop bool, result connectivityResult) {
 	m.mu.Lock()
-	gen := m.startGen
-	proc := m.p
-	m.mu.Unlock()
-	return m.syncConnectivityStateForGen(t, gen, proc)
-}
-
-// syncConnectivityStateForGen checks and updates the transparent proxy
-// connectivity state for a specific start generation. It returns (stop, healthy):
-// stop=true means the monitor goroutine should exit; healthy=true means
-// connectivity is healthy and rules are active.
-func (m *CoreProcessManager) syncConnectivityStateForGen(t *Template, expectedGen uint64, expectedProc *Process) (stop bool, healthy bool) {
-	if t == nil || t.Setting == nil {
-		return true, false
-	}
-
-	m.mu.Lock()
-	if m.p == nil || m.startGen != expectedGen || (expectedProc != nil && m.p != expectedProc) {
+	if ctx.Err() != nil || m.p == nil || m.startGen != expectedGen || m.p != expectedProc {
 		m.mu.Unlock()
-		return true, false
+		return true, connectivityPending
 	}
+	t := expectedProc.template
 	setting := t.Setting
 	m.mu.Unlock()
 	if setting.TransparentType == configure.TransparentSystemProxy || !IsTransparentOn(setting) {
-		return false, true
+		return false, connectivityOnline
 	}
-	online := connectivityProbeForSetting(t)
+	result = check(ctx)
+	if result == connectivityPending {
+		return ctx.Err() != nil, result
+	}
+	online := result == connectivityOnline
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
 	m.mu.Lock()
-	if m.startGen != expectedGen || m.p != expectedProc {
+	if ctx.Err() != nil || m.startGen != expectedGen || m.p != expectedProc {
 		m.mu.Unlock()
-		return true, false
+		return true, connectivityPending
 	}
 	paused := m.networkPaused
 	m.mu.Unlock()
 	if paused == !online {
-		return false, online
+		return false, result
 	}
 	if online {
 		if err := m.setupTransparentProxy(setting, t); err != nil {
 			log.Warn("failed to resume transparent proxy after network recovery: %v", err)
-			return false, false
+			return false, connectivityOffline
 		}
 	} else {
 		deleteTransparentProxyRulesKeepSystemProxyFn()
@@ -277,5 +351,5 @@ func (m *CoreProcessManager) syncConnectivityStateForGen(t *Template, expectedGe
 	m.networkPaused = !online
 	m.mu.Unlock()
 	ApiFeed.ProductMessage("running_state", map[string]interface{}{"running": online, "networkPaused": !online})
-	return false, online
+	return false, result
 }

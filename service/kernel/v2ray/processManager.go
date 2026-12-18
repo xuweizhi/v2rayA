@@ -30,7 +30,7 @@ type CoreProcessManager struct {
 	mu               sync.Mutex
 	startGen         uint64
 	networkPaused    bool
-	connectivityStop chan struct{}
+	connectivityStop context.CancelFunc
 }
 
 var ProcessManager CoreProcessManager
@@ -96,7 +96,7 @@ func (m *CoreProcessManager) NetworkPaused() bool {
 
 func (m *CoreProcessManager) stopConnectivityMonitorLocked() {
 	if m.connectivityStop != nil {
-		close(m.connectivityStop)
+		m.connectivityStop()
 		m.connectivityStop = nil
 	}
 }
@@ -328,7 +328,7 @@ func (m *CoreProcessManager) afterStart(t *Template, gen uint64, process *Proces
 	if err := m.setupTransparentProxy(t.Setting, t); err != nil {
 		return err
 	}
-	m.startConnectivityMonitor(t, gen, process)
+	m.startConnectivityMonitor(gen, process)
 
 	if corehook := conf.GetEnvironmentConfig().CoreHook; corehook != "" {
 		hook := strings.Split(corehook, " ")

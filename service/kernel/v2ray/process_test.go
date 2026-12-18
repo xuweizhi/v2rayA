@@ -1,10 +1,12 @@
 package v2ray
 
 import (
-	"github.com/v2rayA/v2rayA/db/configure"
+	"context"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/v2rayA/v2rayA/db/configure"
 )
 
 func TestProcessCloseMarksExpectedStopBeforeCancel(t *testing.T) {
@@ -24,14 +26,13 @@ func TestProcessCloseMarksExpectedStopBeforeCancel(t *testing.T) {
 }
 
 func TestRecoveryProbeCannotResumeStoppedGeneration(t *testing.T) {
-	origProbe, origWrite, origDelete := connectivityProbeForSetting, writeTransparentProxyRulesFn, deleteTransparentProxyRulesFn
+	isolatedNodeDB(t)
+	origWrite, origDelete := writeTransparentProxyRulesFn, deleteTransparentProxyRulesFn
 	defer func() {
-		connectivityProbeForSetting, writeTransparentProxyRulesFn, deleteTransparentProxyRulesFn = origProbe, origWrite, origDelete
+		writeTransparentProxyRulesFn, deleteTransparentProxyRulesFn = origWrite, origDelete
 	}()
-	running, exitStatus := configure.GetRunning(), configure.GetLastKernelExitStatus()
-	defer func() { configure.SetRunning(running); _ = configure.SetLastKernelExitStatus(exitStatus) }()
 	started, release := make(chan struct{}), make(chan struct{})
-	connectivityProbeForSetting = func(*Template) bool { close(started); <-release; return true }
+	probe := func(context.Context) connectivityResult { close(started); <-release; return connectivityOnline }
 	var writes atomic.Int32
 	writeTransparentProxyRulesFn = func(*Template) error { writes.Add(1); return nil }
 	deleteTransparentProxyRulesFn = func() {}
@@ -39,7 +40,7 @@ func TestRecoveryProbeCannotResumeStoppedGeneration(t *testing.T) {
 	p := &Process{template: tmpl}
 	m := &CoreProcessManager{p: p, startGen: 1, networkPaused: true}
 	done := make(chan bool, 1)
-	go func() { stop, _ := m.syncConnectivityStateForGen(tmpl, 1, p); done <- stop }()
+	go func() { stop, _ := m.syncConnectivityStateForGen(t.Context(), 1, p, probe); done <- stop }()
 	<-started
 	m.Stop(true)
 	close(release)
