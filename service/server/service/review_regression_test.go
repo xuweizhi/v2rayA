@@ -57,7 +57,7 @@ func TestSubscriptionNodeEditIsScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	changed := reviewNode(t, "changed")
-	if err := setImportedServer(configure.Which{TYPE: configure.SubscriptionServerType, Sub: 1, ID: 1}, &changed); err != nil {
+	if err := setImportedServer(t.Context(), configure.Which{TYPE: configure.SubscriptionServerType, Sub: 1, ID: 1}, &changed); err != nil {
 		t.Fatal(err)
 	}
 	if configure.GetServers()[0].ServerObj.GetName() != "standalone" || configure.GetSubscription(0).Servers[0].ServerObj.GetName() != "sub-one" || configure.GetSubscription(1).Servers[0].ServerObj.GetName() != "changed" {

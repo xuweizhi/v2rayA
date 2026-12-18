@@ -10,9 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 
-	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 	"golang.org/x/sys/unix"
 )
@@ -24,9 +24,10 @@ const (
 )
 
 var (
-	resolvPath = "/etc/resolv.conf"
-	hijackerMu sync.Mutex
-	hijacker   *ResolvHijacker
+	resolvPath          = "/etc/resolv.conf"
+	hijackerMu          sync.Mutex
+	hijacker            *ResolvHijacker
+	errResolverReplaced = errors.New("system resolver changed ownership")
 )
 
 // The snapshot distinguishes a missing file from an empty one. Link targets
@@ -35,6 +36,36 @@ type resolvSnapshot struct {
 	Kind string      `json:"kind"`
 	Data []byte      `json:"data,omitempty"`
 	Mode os.FileMode `json:"mode,omitempty"`
+	// Identity of the takeover file, including when it replaced a link.
+	// A truncated prefix is recoverable only on that same file.
+	File *resolvFileID `json:"file,omitempty"`
+	info os.FileInfo
+}
+
+type resolvFileID struct {
+	Device uint64 `json:"dev"`
+	Inode  uint64 `json:"ino"`
+	Birth  int64  `json:"birth,omitempty"`
+}
+
+func resolverFileID(path string, info os.FileInfo) resolvFileID {
+	st := info.Sys().(*syscall.Stat_t)
+	id := resolvFileID{Device: uint64(st.Dev), Inode: st.Ino}
+	// A removed inode may already have been reused by the next retry.
+	var sx unix.Statx_t
+	if unix.Statx(unix.AT_FDCWD, path, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_BTIME|unix.STATX_INO, &sx) == nil &&
+		sx.Mask&unix.STATX_BTIME != 0 && sx.Ino == id.Inode {
+		id.Birth = sx.Btime.Sec*1e9 + int64(sx.Btime.Nsec)
+	}
+	return id
+}
+
+func sameResolverVersion(a, b os.FileInfo) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return os.SameFile(a, b) && a.Mode() == b.Mode() && a.Size() == b.Size() &&
+		a.Sys().(*syscall.Stat_t).Ctim == b.Sys().(*syscall.Stat_t).Ctim
 }
 
 func snapshotPath(path string) string { return path + ".v2raya.json" }
@@ -63,7 +94,7 @@ func snapshotResolv(path string) (resolvSnapshot, error) {
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
 		target, err := os.Readlink(path)
-		return resolvSnapshot{Kind: "link", Data: []byte(target)}, err
+		return resolvSnapshot{Kind: "link", Data: []byte(target), info: info}, err
 	}
 	if !info.Mode().IsRegular() {
 		return resolvSnapshot{}, fmt.Errorf("%s is not a regular file or symlink", path)
@@ -74,7 +105,7 @@ func snapshotResolv(path string) (resolvSnapshot, error) {
 		// original to recover; use its normal stopped resolver list.
 		data = []byte(HijackFlag + "\nnameserver 223.6.6.6\nnameserver 119.29.29.29\n")
 	}
-	return resolvSnapshot{Kind: "file", Data: data, Mode: info.Mode().Perm()}, err
+	return resolvSnapshot{Kind: "file", Data: data, Mode: info.Mode().Perm(), info: info}, err
 }
 
 func syncResolvDir(path string) error {
@@ -87,6 +118,10 @@ func syncResolvDir(path string) error {
 }
 
 func atomicResolvFile(path string, data []byte, mode os.FileMode) error {
+	return installResolvFile(path, data, mode, func(tmp string) error { return os.Rename(tmp, path) })
+}
+
+func installResolvFile(path string, data []byte, mode os.FileMode, install func(string) error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".v2raya-resolv-*")
 	if err != nil {
 		return err
@@ -105,19 +140,37 @@ func atomicResolvFile(path string, data []byte, mode os.FileMode) error {
 	if err = tmp.Close(); err != nil {
 		return err
 	}
-	if err = os.Rename(tmp.Name(), path); err != nil {
+	if err = install(tmp.Name()); err != nil {
 		return err
 	}
 	return syncResolvDir(path)
 }
 
+func replaceResolver(tmp, path string, expected os.FileInfo) error {
+	if expected == nil {
+		err := unix.Renameat2(unix.AT_FDCWD, tmp, unix.AT_FDCWD, path, unix.RENAME_NOREPLACE)
+		if errors.Is(err, os.ErrExist) {
+			return errResolverReplaced
+		}
+		return err
+	}
+	now, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !sameResolverVersion(expected, now) {
+		return errResolverReplaced
+	}
+	return os.Rename(tmp, path)
+}
+
 // Update regular files in place to preserve ownership and support Docker's
 // bind-mounted resolv.conf. Replacing a symlink instead leaves its target intact.
-func writeResolv(path string, data []byte, mode os.FileMode) error {
-	file, err := os.OpenFile(path, os.O_WRONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ELOOP) {
-		return atomicResolvFile(path, data, mode)
+func writeResolv(path string, data []byte, mode os.FileMode, expected os.FileInfo) error {
+	if expected == nil {
+		return installResolvFile(path, data, mode, func(tmp string) error { return replaceResolver(tmp, path, expected) })
 	}
+	file, err := os.OpenFile(path, os.O_WRONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return err
 	}
@@ -129,6 +182,9 @@ func writeResolv(path string, data []byte, mode os.FileMode) error {
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("refusing to write non-regular resolver %s", path)
 	}
+	if !sameResolverVersion(expected, info) {
+		return errResolverReplaced
+	}
 	if err = file.Truncate(0); err != nil {
 		return err
 	}
@@ -138,16 +194,33 @@ func writeResolv(path string, data []byte, mode os.FileMode) error {
 	return file.Sync()
 }
 
-func restoreResolv(path string) error {
-	raw, err := os.ReadFile(snapshotPath(path))
+func discardResolvSnapshot(path string) error {
+	err := os.Remove(snapshotPath(path))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if err != nil {
-		return err
+	return err
+}
+
+func restoreResolvSnapshot(path string, external *bool, active *resolvSnapshot) error {
+	leaveExternal := func() error {
+		if external != nil {
+			*external = true
+		}
+		return discardResolvSnapshot(path)
 	}
 	var original resolvSnapshot
-	if err := json.Unmarshal(raw, &original); err != nil {
+	raw, err := os.ReadFile(snapshotPath(path))
+	if errors.Is(err, os.ErrNotExist) {
+		if active == nil {
+			return nil
+		}
+		// We still hold the advisory lock and have the pre-takeover copy.
+		// A missing sidecar cannot by itself mean a successful release.
+		original = *active
+	} else if err != nil {
+		return err
+	} else if err := json.Unmarshal(raw, &original); err != nil {
 		return fmt.Errorf("read resolver snapshot: %w", err)
 	}
 	switch original.Kind {
@@ -168,22 +241,28 @@ func restoreResolv(path string) error {
 	case statErr != nil:
 		return statErr
 	case info.Mode()&os.ModeSymlink != 0:
-		return os.Remove(snapshotPath(path))
+		return leaveExternal()
 	case info.Mode().IsRegular():
+		if original.File != nil && *original.File != resolverFileID(path, info) {
+			return leaveExternal()
+		}
 		data, readErr := os.ReadFile(path)
 		if readErr != nil {
 			return readErr
 		}
-		partialRestore := original.Kind == "file" && len(data) < len(original.Data) && bytes.HasPrefix(original.Data, data)
-		if !bytes.HasPrefix([]byte(hijackedResolv), data) && !partialRestore {
-			return os.Remove(snapshotPath(path))
+		// Snapshots from older releases have no file identity. A full
+		// takeover marker is required in that case.
+		partial := original.File != nil && original.Kind == "file" &&
+			(bytes.HasPrefix([]byte(hijackedResolv), data) || len(data) < len(original.Data) && bytes.HasPrefix(original.Data, data))
+		if string(data) != hijackedResolv && !partial {
+			return leaveExternal()
 		}
 	default:
 		return fmt.Errorf("unexpected resolver file type at %s", path)
 	}
 	switch original.Kind {
 	case "file":
-		err = writeResolv(path, original.Data, original.Mode)
+		err = writeResolv(path, original.Data, original.Mode, info)
 	case "link":
 		// A rename over the live resolver avoids a window without DNS.
 		var dir string
@@ -192,14 +271,27 @@ func restoreResolv(path string) error {
 			defer os.RemoveAll(dir)
 			link := filepath.Join(dir, "resolv.conf")
 			if err = os.Symlink(string(original.Data), link); err == nil {
-				err = os.Rename(link, path)
+				err = replaceResolver(link, path, info)
 			}
 		}
 	case "missing":
+		if info == nil {
+			break
+		}
+		if now, e := os.Lstat(path); e == nil && !sameResolverVersion(info, now) {
+			return leaveExternal()
+		} else if errors.Is(e, os.ErrNotExist) {
+			break
+		} else if e != nil {
+			return e
+		}
 		err = os.Remove(path)
 		if errors.Is(err, os.ErrNotExist) {
 			err = nil
 		}
+	}
+	if errors.Is(err, errResolverReplaced) {
+		return leaveExternal()
 	}
 	if err != nil {
 		return err
@@ -207,33 +299,7 @@ func restoreResolv(path string) error {
 	if err := syncResolvDir(path); err != nil {
 		return err
 	}
-	return os.Remove(snapshotPath(path))
-}
-
-// RecoverResolvConf restores a snapshot left when the daemon exited without
-// cleanup, before a new core template reads the system's bootstrap DNS.
-func RecoverResolvConf() error {
-	if conf.GetEnvironmentConfig().Lite {
-		return nil
-	}
-	return recoverResolv(resolvPath)
-}
-
-func recoverResolv(path string) error {
-	if _, err := os.Lstat(snapshotPath(path)); errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	lock, err := lockResolver(path)
-	if errors.Is(err, unix.EWOULDBLOCK) {
-		return nil // Another instance still owns the active resolver.
-	}
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	return restoreResolv(path)
+	return discardResolvSnapshot(path)
 }
 
 // readSystemResolvConf also serves template reloads while the proxy is running.
@@ -241,8 +307,14 @@ func recoverResolv(path string) error {
 func readSystemResolvConf() ([]byte, error) {
 	hijackerMu.Lock()
 	defer hijackerMu.Unlock()
-	if hijacker == nil {
-		return os.ReadFile(resolvPath)
+	if hijacker == nil || hijacker.replaced() {
+		data, err := os.ReadFile(resolvPath)
+		if err == nil && string(data) == hijackedResolv {
+			// A pending recovery or another owner must not make this
+			// instance forward its bootstrap queries to itself.
+			return nil, nil
+		}
+		return data, err
 	}
 	original := hijacker.original
 	if original.Kind != "link" {
@@ -262,9 +334,15 @@ type ResolvHijacker struct {
 	done     chan struct{}
 	stopped  chan struct{}
 	mu       sync.Mutex
+	external bool
+	owned    *resolvFileID
 }
 
 func newResolvHijacker(path string) (*ResolvHijacker, error) {
+	return acquireResolvHijacker(path, nil)
+}
+
+func acquireResolvHijacker(path string, released *resolvSnapshot) (_ *ResolvHijacker, err error) {
 	lock, err := lockResolver(path)
 	if err != nil {
 		return nil, err
@@ -274,24 +352,37 @@ func newResolvHijacker(path string) (*ResolvHijacker, error) {
 			lock.Close()
 		}
 	}()
-	// A previous instance may have saved the original and then crashed.
-	if err = restoreResolv(path); err != nil {
-		return nil, err
+	if released == nil {
+		// A previous instance may have saved the original and then crashed.
+		var external bool
+		if err = restoreResolvSnapshot(path, &external, nil); err != nil {
+			return nil, err
+		}
+		if external {
+			return nil, errResolverReplaced
+		}
+	} else if _, err := os.Lstat(snapshotPath(path)); !errors.Is(err, os.ErrNotExist) {
+		// We removed our snapshot when releasing. A new one belongs to
+		// another owner and must not be replayed by a failed settings save.
+		return nil, errors.Join(errResolverReplaced, err)
 	}
 	original, err := snapshotResolv(path)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := json.Marshal(original)
-	if err != nil {
-		return nil, err
-	}
-	if err = atomicResolvFile(snapshotPath(path), raw, 0600); err != nil {
-		return nil, err
+	if released != nil && (!sameResolverVersion(released.info, original.info) || released.Kind != original.Kind ||
+		released.Mode != original.Mode || !bytes.Equal(released.Data, original.Data)) {
+		return nil, errResolverReplaced
 	}
 	h := &ResolvHijacker{original: original, path: path, lock: lock, done: make(chan struct{}), stopped: make(chan struct{})}
 	if err = h.HijackResolv(); err != nil {
-		return nil, errors.Join(err, restoreResolv(path))
+		if h.owned == nil {
+			return nil, err
+		}
+		if errors.Is(err, errResolverReplaced) {
+			return nil, errors.Join(err, discardResolvSnapshot(path))
+		}
+		return nil, errors.Join(err, h.restore())
 	}
 	go func() {
 		defer close(h.stopped)
@@ -311,12 +402,41 @@ func newResolvHijacker(path string) (*ResolvHijacker, error) {
 	return h, nil
 }
 
-func NewResolvHijacker() *ResolvHijacker {
-	h, err := newResolvHijacker(resolvPath)
-	if err != nil {
-		log.Warn("take over system resolver: %v", err)
+func (h *ResolvHijacker) replaced() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.external
+}
+
+// A resolver manager can replace the pathname at any time. A subsequent
+// timer tick or Close must not overwrite its file, even an empty one.
+func (h *ResolvHijacker) checkOwner(info os.FileInfo) bool {
+	if h.owned != nil && info != nil && (info.Mode()&os.ModeSymlink != 0 ||
+		info.Mode().IsRegular() && *h.owned != resolverFileID(h.path, info)) {
+		h.external = true
 	}
-	return h
+	return !h.external
+}
+
+func (h *ResolvHijacker) saveSnapshot(path string, info os.FileInfo) error {
+	id := resolverFileID(path, info)
+	s := h.original
+	s.File = &id
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	if err = atomicResolvFile(snapshotPath(h.path), raw, 0600); err != nil {
+		return err
+	}
+	h.owned = &id
+	return nil
+}
+
+func (h *ResolvHijacker) restore() error {
+	s := h.original
+	s.File = h.owned
+	return restoreResolvSnapshot(h.path, &h.external, &s)
 }
 
 func (h *ResolvHijacker) HijackResolv() error {
@@ -328,16 +448,42 @@ func (h *ResolvHijacker) HijackResolv() error {
 	default:
 	}
 	info, err := os.Lstat(h.path)
-	if err == nil && info.Mode().IsRegular() {
-		current, err := os.ReadFile(h.path)
-		if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if h.owned == nil && !sameResolverVersion(h.original.info, info) {
+		return errResolverReplaced
+	}
+	if !h.checkOwner(info) {
+		return nil
+	}
+	if info == nil || info.Mode()&os.ModeSymlink != 0 {
+		// Record the new inode before installing it. This also covers
+		// maintenance after deletion and a crash immediately after rename.
+		return installResolvFile(h.path, []byte(hijackedResolv), 0644, func(tmp string) error {
+			next, err := os.Lstat(tmp)
+			if err != nil {
+				return err
+			}
+			if err = h.saveSnapshot(tmp, next); err != nil {
+				return err
+			}
+			return replaceResolver(tmp, h.path, info)
+		})
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("unexpected resolver file type at %s", h.path)
+	}
+	if h.owned == nil {
+		if err = h.saveSnapshot(h.path, info); err != nil {
 			return err
 		}
-		if bytes.Equal(current, []byte(hijackedResolv)) {
-			return nil
-		}
 	}
-	return writeResolv(h.path, []byte(hijackedResolv), 0644)
+	current, err := os.ReadFile(h.path)
+	if err != nil || bytes.Equal(current, []byte(hijackedResolv)) {
+		return err
+	}
+	return writeResolv(h.path, []byte(hijackedResolv), 0644, info)
 }
 
 func (h *ResolvHijacker) Close() error {
@@ -354,34 +500,13 @@ func (h *ResolvHijacker) Close() error {
 	if h.lock == nil {
 		return nil
 	}
-	err := restoreResolv(h.path)
+	info, err := os.Lstat(h.path)
+	if h.checkOwner(info) {
+		err = h.restore()
+	} else {
+		err = discardResolvSnapshot(h.path)
+	}
 	closeErr := h.lock.Close()
 	h.lock = nil
 	return errors.Join(err, closeErr)
-}
-
-func resetResolvHijacker() error {
-	hijackerMu.Lock()
-	defer hijackerMu.Unlock()
-	if hijacker != nil {
-		return hijacker.HijackResolv()
-	}
-	var err error
-	hijacker, err = newResolvHijacker(resolvPath)
-	return err
-}
-
-func removeResolvHijacker() {
-	hijackerMu.Lock()
-	defer hijackerMu.Unlock()
-	var err error
-	if hijacker != nil {
-		err = hijacker.Close()
-		hijacker = nil
-	} else {
-		err = recoverResolv(resolvPath)
-	}
-	if err != nil {
-		log.Warn("restore system resolver: %v", err)
-	}
 }

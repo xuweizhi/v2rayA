@@ -196,6 +196,18 @@ func enabledMember(w *configure.Which, subs []configure.SubscriptionRaw, standal
 	return enabledNode(node, nil)
 }
 
+// When a dynamic group has no matches we keep its old endpoints. A missing
+// row cannot be interpreted as a deliberate disable or removal.
+func validateRetainedMembers(group string, members []*configure.Which, subs []configure.SubscriptionRaw, standalone standaloneMembers) error {
+	for _, w := range members {
+		node, _ := memberNode(w, subs, standalone)
+		if node == nil || node.ServerObj == nil {
+			return fmt.Errorf("invalid saved member in %s", group)
+		}
+	}
+	return nil
+}
+
 func effectiveMembers(matches, previous []*configure.Which, subs []configure.SubscriptionRaw, servers standaloneMembers) []*configure.Which {
 	if len(matches) > 0 {
 		return matches
@@ -322,7 +334,11 @@ func refreshRuleMembers(index int, subs []configure.SubscriptionRaw, fresh []con
 	view[index].Servers = fresh
 	out := map[string][]*configure.Which{}
 	for group, old := range previous {
-		rule := configure.GetOutboundSetting(group).MemberRule
+		setting, err := configure.ReadOutboundSetting(group)
+		if err != nil {
+			return nil, err
+		}
+		rule := setting.MemberRule
 		if !affectedRule(rule, subs[index].DatabaseID, index, old.Get()) {
 			continue
 		}

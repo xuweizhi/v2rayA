@@ -21,6 +21,13 @@ export function readSettingsForm(form) {
     ipforward: form.ipforward,
     portSharing: form.portSharing,
     routeOnly: form.routeOnly,
+    // An older server may not expose either policy.
+    ...(form.transparentRouteOnly != null && {
+      transparentRouteOnly: form.transparentRouteOnly,
+    }),
+    ...(typeof form.preserveResolvConf === "boolean" && {
+      preserveResolvConf: form.preserveResolvConf,
+    }),
     tproxyExcludedInterfaces: form.tproxyExcludedInterfaces,
     tunAutoRoute: form.tunAutoRoute,
     tunBypassInterfaces: form.tunBypassInterfacesComputed,
@@ -55,4 +62,31 @@ export function changedSettings(initial, current) {
     changes[key] = value;
   }
   return changes;
+}
+
+export function transparentPolicy(form) {
+  const { transparentType: mode, transparentRouteOnly: choice } = form;
+  const supported =
+    (form.os === "linux" && ["redirect", "tproxy"].includes(mode)) ||
+    (mode === "tun" && form.tinytunSupported);
+  if (
+    !supported ||
+    form.lite ||
+    form.novice ||
+    form.transparent === "close" ||
+    !["inherit", "routeOnly", "override"].includes(choice)
+  )
+    return null;
+  if (form.inboundSniffing === "disable") return "disabled";
+  if (choice === "inherit") return form.routeOnly ? "routeOnly" : "override";
+  return choice;
+}
+
+export function resolverWarning(status) {
+  return [
+    "recoveryFailed",
+    "takeoverFailed",
+    "listenerUnavailable",
+    "busy",
+  ].includes(status);
 }

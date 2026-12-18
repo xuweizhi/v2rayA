@@ -185,6 +185,29 @@ export default {
     openLink: "Open link",
   },
   routingRules: {
+    targetDomain: "Destination domain",
+    targetIP: "Destination IP",
+    sourceIP: "Source IP",
+    expand: "Expand",
+    collapse: "Collapse",
+    and: "and",
+    or: "or",
+    more: "+{count} more",
+    noConditions: "No conditions yet",
+    bothRequired:
+      "Both the domain and the destination IP must match. Use two rules to match either one.",
+    addCondition: "Add condition",
+    hideEmpty: "Hide empty fields",
+    showAll: "Show all",
+    removeShort: "Remove",
+    remove: "Remove {field}",
+    undo: "Restore {field}",
+    top: "Move to top",
+    moveTo: "Move to…",
+    position: "Final position (1–{count})",
+    positionError: "Enter a whole number from 1 to {count}.",
+    move: "Move",
+    requireCondition: "Add at least one condition.",
     enabled: "Enabled",
     sources: "Source IPs or CIDRs (one per line)",
     selectOutbound: "Choose an outbound",
@@ -318,6 +341,33 @@ export default {
     password: "Password",
   },
   setting: {
+    resolverSavedOn: "The saved setting to preserve the file is still on.",
+    resolverSavedOff: "The saved setting to preserve the file is still off.",
+    resolver_listenerUnavailable:
+      "The core is not listening on 127.2.0.17:53. resolv.conf was left untouched. Check whether port 53 is in use.",
+    transparentPolicy: "Transparent proxy destination",
+    inherit: "Follow global RouteOnly",
+    routeOnly: "Use for routing only",
+    override: "Allow destination rewrite",
+    policy_disabled:
+      "Sniffing is off for all inbounds. Your choice is saved for later.",
+    policy_routeOnly:
+      "Detected domains only select the route. The original IP is kept, except in some FakeDNS or FakeIP cases.",
+    policy_override:
+      "Transparent traffic may use the detected domain for routing and as the destination. Other inbounds follow the global setting.",
+    preserveResolver: "Preserve system resolv.conf",
+    resolverHint:
+      "Prevents file changes and creation. Redirect and TProxy may still forward local port 53 queries, including LAN queries when sharing a non-loopback listener. Check that the system can resolve subscription and node names.",
+    resolver_managed: "v2rayA currently manages the file.",
+    resolver_released: "The original resolver configuration was restored.",
+    resolver_external:
+      "Another program replaced the file. Its changes were kept.",
+    resolver_busy:
+      "Another instance owns this file. This instance has left it alone.",
+    resolver_takeoverFailed:
+      "Could not manage resolv.conf. Check file permissions and mounts.",
+    resolver_recoveryFailed:
+      "Could not restore resolv.conf. Check the snapshot, file and mounts, then save again.",
     applyPendingRules:
       "Previously saved rules are pending. Applying them will reload the proxy core and may interrupt connections. Continue?",
     noviceMode: "Novice Mode",
@@ -651,6 +701,31 @@ export default {
     MX: "Mexico",
   },
   updates: {
+    reviewRequired:
+      "Recovery is unconfirmed. Check the subscription, selected outbounds and proxy status before retrying.",
+    action_save: "Saved without switching cores",
+    action_replace: "Core reloaded",
+    action_start: "Proxy started",
+    action_stop: "No members left. Proxy stopped.",
+    stage_build: "Could not build configuration. Check nodes and outbounds.",
+    stage_preflight:
+      "Configuration check failed. Check the core and external configuration files.",
+    stage_commit: "Save failed. Check the database and free space.",
+    stage_start: "Start failed. Check ports, plugins and startup hooks.",
+    stage_ready: "Core did not become ready. Check the API and DNS listeners.",
+    stage_stop: "Could not confirm that the old core exited",
+    stage_rollback: "Recovery incomplete",
+    data_unchanged: "Subscription unchanged",
+    data_committed: "Subscription saved",
+    data_restored: "Original subscription restored",
+    data_unknown: "Check subscription state",
+    core_unchanged: "Original proxy still running",
+    core_running: "Proxy running",
+    core_restored:
+      "Original proxy restarted. Existing connections may have closed.",
+    core_stopped: "Proxy stopped",
+    core_paused: "Proxy paused while offline",
+    core_unknown: "Check proxy status",
     retrySource: "Retry this subscription",
     changedProbes: "Update and test changed nodes",
     retry: "Retry tests only",

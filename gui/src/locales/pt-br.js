@@ -212,6 +212,34 @@ export default {
     password: "Senha",
   },
   setting: {
+    resolverSavedOn: "A opção salva para preservar o arquivo continua ativada.",
+    resolverSavedOff:
+      "A opção salva para preservar o arquivo continua desativada.",
+    resolver_listenerUnavailable:
+      "O núcleo não escuta em 127.2.0.17:53. O resolv.conf foi mantido. Verifique se a porta 53 está em uso.",
+    transparentPolicy: "Destino do proxy transparente",
+    inherit: "Usar RouteOnly global",
+    routeOnly: "Usar apenas para roteamento",
+    override: "Permitir reescrever o destino",
+    policy_disabled:
+      "A detecção está desativada em todas as entradas. A escolha é mantida.",
+    policy_routeOnly:
+      "O domínio detectado só define a rota. O IP original é mantido, salvo em alguns casos de FakeDNS ou FakeIP.",
+    policy_override:
+      "O tráfego transparente pode usar o domínio detectado na rota e no destino. As outras entradas seguem a opção global.",
+    preserveResolver: "Preservar o resolv.conf do sistema",
+    resolverHint:
+      "Evita alterar ou criar o arquivo. Redirect e TProxy ainda podem redirecionar consultas locais na porta 53 e consultas da rede local ao compartilhar uma escuta fora do loopback. Verifique a resolução dos nomes das assinaturas e dos nós.",
+    resolver_managed: "O v2rayA gerencia o arquivo.",
+    resolver_released: "Configuração original de DNS restaurada.",
+    resolver_external:
+      "Outro programa substituiu o arquivo. As alterações foram mantidas.",
+    resolver_busy:
+      "Outra instância controla o arquivo. Esta instância não o alterou.",
+    resolver_takeoverFailed:
+      "Não foi possível gerenciar o resolv.conf. Verifique as permissões e a montagem.",
+    resolver_recoveryFailed:
+      "Não foi possível restaurar o resolv.conf. Verifique a cópia, o arquivo e a montagem e salve novamente.",
     applyPendingRules:
       "Há regras salvas que ainda não foram aplicadas. Aplicá-las reiniciará o núcleo do proxy e poderá interromper as conexões. Continuar?",
     transparentProxy: "Proxy Transparente/Proxy do Sistema",
@@ -663,6 +691,29 @@ export default {
     openLink: "Abrir link",
   },
   routingRules: {
+    targetDomain: "Domínio de destino",
+    targetIP: "IP de destino",
+    sourceIP: "IP de origem",
+    expand: "Expandir",
+    collapse: "Recolher",
+    and: "e",
+    or: "ou",
+    more: "+{count} itens",
+    noConditions: "Sem condições",
+    bothRequired:
+      "O domínio e o IP de destino devem corresponder juntos. Use duas regras para aceitar qualquer um deles.",
+    addCondition: "Adicionar condição",
+    hideEmpty: "Ocultar vazios",
+    showAll: "Mostrar tudo",
+    removeShort: "Remover",
+    remove: "Remover {field}",
+    undo: "Restaurar {field}",
+    top: "Mover para o início",
+    moveTo: "Mover para…",
+    position: "Posição final (1–{count})",
+    positionError: "Insira um número inteiro de 1 a {count}.",
+    move: "Mover",
+    requireCondition: "Adicione pelo menos uma condição.",
     enabled: "Ativada",
     sources: "IPs ou blocos CIDR de origem (um por linha)",
     selectOutbound: "Escolha uma saída",
@@ -739,6 +790,33 @@ export default {
     MX: "México",
   },
   updates: {
+    reviewRequired:
+      "Recuperação não confirmada. Confira a assinatura, as saídas selecionadas e o estado do proxy antes de tentar novamente.",
+    action_save: "Salvo sem trocar o núcleo",
+    action_replace: "Núcleo recarregado",
+    action_start: "Proxy iniciado",
+    action_stop: "Não restam membros. Proxy parado.",
+    stage_build: "Falha ao gerar a configuração. Confira os nós e as saídas.",
+    stage_preflight:
+      "Falha na validação. Verifique o núcleo e os arquivos externos.",
+    stage_commit:
+      "Falha ao salvar. Verifique o banco de dados e o espaço livre.",
+    stage_start:
+      "Falha ao iniciar. Confira as portas, os plugins e os scripts de início.",
+    stage_ready: "O núcleo não ficou pronto. Verifique a API e as portas DNS.",
+    stage_stop: "Não foi possível confirmar a parada do núcleo anterior",
+    stage_rollback: "Recuperação incompleta",
+    data_unchanged: "Assinatura sem alterações",
+    data_committed: "Assinatura salva",
+    data_restored: "Assinatura anterior restaurada",
+    data_unknown: "Verifique o estado da assinatura",
+    core_unchanged: "Proxy anterior continua em execução",
+    core_running: "Proxy em execução",
+    core_restored:
+      "Proxy anterior reiniciado. Conexões existentes podem ter sido interrompidas.",
+    core_stopped: "Proxy parado",
+    core_paused: "Proxy pausado por falta de rede",
+    core_unknown: "Verifique o estado do proxy",
     retrySource: "Tentar novamente esta assinatura",
     changedProbes: "Atualizar e testar nós alterados",
     retry: "Repetir apenas os testes",

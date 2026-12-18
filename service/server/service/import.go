@@ -12,7 +12,6 @@ import (
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 
 	"github.com/v2rayA/v2rayA/common/httpClient"
-	"github.com/v2rayA/v2rayA/common/resolv"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
 	"github.com/v2rayA/v2rayA/kernel/touch"
@@ -88,7 +87,7 @@ func ImportProfileContext(ctx context.Context, req ImportRequest) (ImportResult,
 				return report, errors.New("editing a node requires exactly one valid node")
 			}
 			return profile.report, commitImport(ctx, func() error {
-				return updateImportedServerLocked(req.Which, profile.nodes[0], req.CheckRevision)
+				return updateImportedServerLocked(ctx, req.Which, profile.nodes[0], req.CheckRevision)
 			})
 		}
 		nodes := make([]*configure.ServerRaw, 0, len(profile.nodes))
@@ -119,7 +118,7 @@ func ImportProfileContext(ctx context.Context, req ImportRequest) (ImportResult,
 	if err := extra.Validate(); err != nil {
 		return report, errors.New("invalid subscription DNS options")
 	}
-	resolv.CheckResolvConf()
+	v2ray.EnsureSystemResolver()
 	client := *httpClient.GetHttpClientAutomatically()
 	client.Timeout = 90 * time.Second
 	result, err := resolveSubscriptionContext(ctx, link.URL, &client, req.Password, extra)
@@ -177,7 +176,7 @@ func isProfileContent(req ImportRequest, source string) bool {
 	return strings.Contains(decoded, "://") || strings.HasPrefix(decoded, "{") || isClashYAML(decoded) || isWireGuardProfile(decoded)
 }
 
-func updateImportedServerLocked(which *configure.Which, obj serverObj.ServerObj, revision string) (err error) {
+func updateImportedServerLocked(ctx context.Context, which *configure.Which, obj serverObj.ServerObj, revision string) (err error) {
 	if err := checkNodesRevision(revision); err != nil {
 		return err
 	}
@@ -205,9 +204,9 @@ func updateImportedServerLocked(which *configure.Which, obj serverObj.ServerObj,
 	updated.ServerObj = obj
 	updated.ClearMeasurement()
 	if which.TYPE == configure.SubscriptionServerType {
-		return setImportedServer(*which, &updated)
+		return setImportedServer(ctx, *which, &updated)
 	}
-	if err = setImportedServer(*which, &updated); err != nil {
+	if err = setImportedServer(ctx, *which, &updated); err != nil {
 		return
 	}
 	log.Info("Import: SetServer success for index %v", ind)
@@ -217,7 +216,7 @@ func updateImportedServerLocked(which *configure.Which, obj serverObj.ServerObj,
 			if which.TYPE == cs.TYPE && which.ID == cs.ID && (which.TYPE != configure.SubscriptionServerType || which.Sub == cs.Sub) {
 				log.Info("Import: updating connected v2ray config")
 				if err = v2ray.UpdateV2RayConfig(); err != nil {
-					err = errors.Join(err, setImportedServer(*which, old))
+					err = errors.Join(err, setImportedServer(ctx, *which, old))
 					if !v2ray.ProcessManager.Running() {
 						err = errors.Join(err, v2ray.UpdateV2RayConfig())
 					}
@@ -231,7 +230,7 @@ func updateImportedServerLocked(which *configure.Which, obj serverObj.ServerObj,
 	return nil
 }
 
-func setImportedServer(which configure.Which, server *configure.ServerRaw) error {
+func setImportedServer(ctx context.Context, which configure.Which, server *configure.ServerRaw) error {
 	if which.TYPE == configure.ServerType {
 		return configure.SetServer(which.ID-1, server)
 	}
@@ -242,13 +241,21 @@ func setImportedServer(which configure.Which, server *configure.ServerRaw) error
 	if sub == nil || which.ID < 1 || which.ID > len(sub.Servers) {
 		return fmt.Errorf("subscription node not found")
 	}
-	updated := *sub
-	updated.Servers = slices.Clone(sub.Servers)
-	updated.Servers[which.ID-1] = *server
-	applyServerFlags(&updated.Servers[which.ID-1], sub.Extra)
+	updated := *server
+	applyServerFlags(&updated, sub.Extra)
 	newIDs := make([]int, len(sub.Servers)+1)
 	for i := range newIDs {
 		newIDs[i] = i
 	}
-	return publishSubscriptionEdit(which.Sub, sub, updated, newIDs, false)
+	return publishSubscriptionLocked(ctx, func(p *subscriptionPlan) error {
+		current := configure.GetSubscription(which.Sub)
+		if current == nil || current.DatabaseID != sub.DatabaseID || len(current.Servers) != len(sub.Servers) {
+			return errSourceChanged
+		}
+		// Keep measurements completed while the candidate was being checked.
+		next := *current
+		next.Servers = slices.Clone(current.Servers)
+		next.Servers[which.ID-1] = updated
+		return planSubscriptionEdit(which.Sub, current, next, newIDs, false, p)
+	}, &refreshOutcome{})
 }

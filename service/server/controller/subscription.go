@@ -30,9 +30,9 @@ func PatchSubscription(ctx *gin.Context) {
 		common.ResponseError(ctx, logError("bad request"))
 		return
 	}
-	err = service.ModifySubscriptionRemark(s)
+	err = service.ModifySubscriptionContext(ctx.Request.Context(), s)
 	if err != nil {
-		common.ResponseError(ctx, logError(err))
+		common.ResponseError(ctx, logError(service.SubscriptionUpdateError(err, true)))
 		return
 	}
 	getTouch(ctx)
@@ -52,7 +52,7 @@ func PutSubscription(ctx *gin.Context) {
 	}
 	err = service.UpdateSubscriptionContext(ctx.Request.Context(), index, data.SourceID, false)
 	if err != nil {
-		common.ResponseError(ctx, logError(err))
+		common.ResponseError(ctx, logError(service.SubscriptionUpdateError(err, false)))
 		return
 	}
 	getTouch(ctx)

@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/v2rayA/v2rayA/db/configure"
+	"github.com/v2rayA/v2rayA/kernel/v2ray"
+	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
 
 const jobLifetime = 30 * time.Minute
@@ -27,6 +29,7 @@ type SubscriptionUpdateRequest struct {
 	RequestKey      string  `json:"requestKey"`
 }
 type SourceUpdate struct {
+	v2ray.Publication
 	Probe    ProbeProgress `json:"probe"`
 	SourceID int64         `json:"sourceID"`
 	State    string        `json:"state"`
@@ -165,7 +168,10 @@ func updateInputs(ids []int64) ([]refreshOptions, error) {
 	if err != nil {
 		return nil, err
 	}
-	setting := configure.GetSettingNotNil()
+	setting, err := readSetting()
+	if err != nil {
+		return nil, err
+	}
 	inputs := make([]refreshOptions, len(ids))
 	for i, id := range ids {
 		rev, err := subscriptionRevision(&subs[positions[id]], setting)
@@ -253,10 +259,18 @@ func (j *subscriptionJob) execute(inputs []refreshOptions) {
 		}
 		j.status.State = "updating"
 		j.status.Sources[i].State = "updating"
+		jobID := j.status.JobID
 		updates.Unlock()
 		outcome, err := j.run.refresh(input)
+		if outcome.FailedAt != "" {
+			// Only server-generated identifiers and the bounded publication
+			// status are safe to correlate with the history returned to the UI.
+			log.Warn("Subscription update job=%s source=%d stage=%s data=%s core=%s",
+				jobID, input.sourceID, outcome.FailedAt, outcome.DataState, outcome.CoreState)
+		}
 		updates.Lock()
 		source := &j.status.Sources[i]
+		source.Publication = outcome.Publication
 		if err == nil {
 			source.State = "succeeded"
 			source.SubscriptionDelta = outcome.delta
@@ -276,6 +290,9 @@ func (j *subscriptionJob) execute(inputs []refreshOptions) {
 			source.Reason = refreshReason(err)
 		}
 		updates.Unlock()
+		if outcome.FailedAt == "rollback" || outcome.FailedAt == "stop" {
+			return
+		}
 	}
 	j.probeChanges()
 }
@@ -283,16 +300,22 @@ func (j *subscriptionJob) execute(inputs []refreshOptions) {
 func (j *subscriptionJob) complete() {
 	updates.Lock()
 	defer updates.Unlock()
-	successes := 0
+	successes, failures := 0, 0
 	for i, s := range j.status.Sources {
 		switch s.State {
 		case "succeeded":
 			successes++
+		case "failed":
+			failures++
 		case "updating", "queued":
 			j.status.Sources[i].State = "cancelled"
 		}
 	}
 	switch {
+	case failures > 0 && successes == 0:
+		j.status.State = "failed"
+	case failures > 0:
+		j.status.State = "partial"
 	case j.run.ctx.Err() != nil:
 		j.status.State = "cancelled"
 	case successes == 0:

@@ -3,7 +3,6 @@ package db
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 
 	jsoniter "github.com/json-iterator/go"
@@ -45,7 +44,7 @@ func GetRaw(bucket string, key string) (b []byte, err error) {
 	var value string
 	err = db.QueryRow("SELECT value FROM system_config WHERE key = ?", fullKey).Scan(&value)
 	if err == sql.ErrNoRows {
-		return nil, fmt.Errorf("GetRaw: key is not found")
+		return nil, ErrKeyNotFound
 	}
 	if err != nil {
 		return nil, err

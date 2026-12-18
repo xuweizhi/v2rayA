@@ -52,7 +52,7 @@ func (m *CoreProcessManager) ActivateSite(ctx context.Context, c *asset.SiteCand
 			return fmt.Errorf("checking configured rules: %w", err)
 		}
 		if bin, err := where.GetV2rayBinPath(); err == nil {
-			if _, err := view.fragments(filepath.Dir(bin)); err != nil {
+			if _, err := fragmentDigest(filepath.Dir(bin), view); err != nil {
 				return fmt.Errorf("checking configured rules: %w", err)
 			}
 		}

@@ -226,9 +226,16 @@ func EffectiveBackend(obj serverObj.ServerObj, setting *configure.Setting) strin
 	return ""
 }
 
+// ConfigureNode is called on private candidate nodes, before installation.
+// A subscription can release its membership lock around external helpers.
+type ConfigureNode func(serverObj.ServerObj, serverObj.PriorInfo) (serverObj.Configuration, error)
+
 func (t *Template) resolveOutbounds(
-	serverData *ServerData,
+	serverData *ServerData, build ConfigureNode,
 ) (supportUDP map[string]bool, outboundTags []string, err error) {
+	if build == nil {
+		build = serverObj.ServerObj.Configuration
+	}
 
 	supportUDP = make(map[string]bool)
 	t.serverInfoMap = make(map[string]*serverInfo)
@@ -265,7 +272,7 @@ func (t *Template) resolveOutbounds(
 					tag = fmt.Sprintf("%s.%d.%s", internalGroupTag("member", group), idx, tag)
 				}
 			}
-			c, err := obj.Configuration(serverObj.PriorInfo{
+			c, err := build(obj, serverObj.PriorInfo{
 				Variant: t.Variant, CoreVersion: t.CoreVersion, Tag: tag,
 				PluginPort: info.PluginPort, Backend: EffectiveBackend(obj, setting),
 			})
@@ -319,15 +326,23 @@ func (t *Template) checkAndSetMark(o *coreObj.OutboundObject, mark int) {
 // ValidateNodeOutbound checks the same protocol/backend configuration as a live
 // outbound without allocating an inbound, starting a process or gathering stats.
 func ValidateNodeOutbound(obj serverObj.ServerObj) error {
-	if obj == nil {
-		return fmt.Errorf("missing server configuration")
-	}
+	return NewOutboundValidator(context.Background(), configure.GetSettingNotNil())(obj)
+}
+
+// NewOutboundValidator takes one snapshot for a single selection pass. Never
+// cache it across an unlocked preflight, which can change the active backend.
+func NewOutboundValidator(ctx context.Context, setting *configure.Setting) func(serverObj.ServerObj) error {
 	variant, version, _ := where.GetV2rayServiceVersion()
-	_, err := obj.Configuration(serverObj.PriorInfo{
-		Variant: variant, CoreVersion: version, Tag: "validation",
-		PluginPort: 1, Backend: EffectiveBackend(obj, configure.GetSettingNotNil()),
-	})
-	return err
+	return func(obj serverObj.ServerObj) error {
+		if obj == nil {
+			return fmt.Errorf("missing server configuration")
+		}
+		_, err := obj.Configuration(serverObj.PriorInfo{
+			Context: ctx, Variant: variant, CoreVersion: version, Tag: "validation",
+			PluginPort: 1, Backend: EffectiveBackend(obj, setting),
+		})
+		return err
+	}
 }
 
 func (t *Template) insertProbeOutbound(ctx context.Context, o serverObj.ServerObj, port, pluginPort int, udp bool) (err error) {

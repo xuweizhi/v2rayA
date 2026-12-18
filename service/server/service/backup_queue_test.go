@@ -4,12 +4,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db"
+	"github.com/v2rayA/v2rayA/db/configure"
 )
 
 func TestRetentionOnlyRemovesManagedBackups(t *testing.T) {
@@ -129,4 +132,87 @@ func TestRestoreChecksSchemaAndRollsBackFailedFirstOpen(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUnconfirmedSubscriptionSurvivesReopen(t *testing.T) {
+	automaticBackups.schedule(nil)
+	mustSave(t, db.Close())
+	env := conf.GetEnvironmentConfig()
+	old := env.Config
+	env.Config = t.TempDir()
+	defer func() {
+		automaticBackups.schedule(nil)
+		err := db.Close()
+		env.Config = old
+		mustSave(t, err)
+	}()
+	resetConfigDB(t)
+	mustSave(t, configure.AppendSubscriptions([]*configure.SubscriptionRaw{
+		{Address: "https://one.invalid"}, {Address: "https://two.invalid"},
+	}))
+	id := configure.GetSubscription(1).DatabaseID
+	mustSave(t, db.Set(activationBucket, strconv.FormatInt(id, 10), true))
+	mustSave(t, db.Close())
+	blocked := func() {
+		t.Helper()
+		if _, err := CreateBackup(); !errors.Is(err, errBackupUnconfirmed) {
+			t.Fatalf("unexpected backup result: %v", err)
+		}
+	}
+	blocked()
+	// Removing an unrelated source changes positions, never confirmation.
+	removeFirst := []*configure.Which{{TYPE: configure.SubscriptionType, ID: 1}}
+	mustSave(t, DeleteWhich(removeFirst))
+	blocked()
+	mustSave(t, DeleteWhich(removeFirst))
+	if _, err := CreateBackup(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDrainingBackupWaitsForPublicationBeforeClosing(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "live.db")
+	restoreFixture(t, path, "source")
+	database, err := db.OpenStandalone(path)
+	mustSave(t, err)
+	defer database.Close()
+	var q backupQueue
+	entered, saved := make(chan struct{}), make(chan error, 1)
+	backupPublication.Lock()
+	var release sync.Once
+	defer release.Do(backupPublication.Unlock)
+	q.schedule(func() error {
+		close(entered)
+		backupPublication.RLock()
+		defer backupPublication.RUnlock()
+		_, err := createBackup(database, filepath.Join(dir, "snapshots"))
+		saved <- err
+		return err
+	})
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("backup timer did not run")
+	}
+	closed := make(chan error, 1)
+	go func() {
+		q.mu.Lock()
+		q.runLocked()
+		q.mu.Unlock()
+		closed <- database.Close()
+	}()
+	select {
+	case <-closed:
+		t.Fatal("closed the database before the queued backup finished")
+	case <-time.After(50 * time.Millisecond):
+	}
+	release.Do(backupPublication.Unlock)
+	select {
+	case err := <-closed:
+		mustSave(t, err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("backup and close deadlocked")
+	}
+	mustSave(t, <-saved)
 }

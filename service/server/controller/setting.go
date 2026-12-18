@@ -2,12 +2,12 @@ package controller
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/v2rayA/v2rayA/common"
-	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
 	"github.com/v2rayA/v2rayA/server/service"
@@ -21,9 +21,10 @@ func GetSetting(ctx *gin.Context) {
 		localGFWListVersion = t.Local().Format("2006-01-02")
 	}
 	common.ResponseSuccess(ctx, gin.H{
-		"setting":             s,
-		"pendingRuleChanges":  v2ray.ProcessManager.GetRunningTemplate().HasPendingRuleChanges(),
-		"localGFWListVersion": localGFWListVersion,
+		"setting":              s,
+		"systemResolverStatus": v2ray.SystemResolverStatus(),
+		"pendingRuleChanges":   v2ray.ProcessManager.GetRunningTemplate().HasPendingRuleChanges(),
+		"localGFWListVersion":  localGFWListVersion,
 	})
 }
 
@@ -42,50 +43,39 @@ func PutSetting(ctx *gin.Context) {
 		updatingMu.Unlock()
 	}()
 
+	var data json.RawMessage
+	if err := ctx.ShouldBindJSON(&data); err != nil {
+		common.ResponseError(ctx, fmt.Errorf("invalid settings request"))
+		return
+	}
 	if ctx.Request.Method == http.MethodPatch {
-		var patch json.RawMessage
-		if err := ctx.ShouldBindJSON(&patch); err != nil {
-			common.ResponseError(ctx, fmt.Errorf("invalid settings patch"))
-			return
-		}
-		novice, err := service.PatchSetting(patch)
+		novice, err := service.PatchSetting(data)
 		if err != nil {
-			routingSettingsError(ctx, err)
+			settingSaveError(ctx, err)
 			return
 		}
-		common.ResponseSuccess(ctx, gin.H{"novice": novice})
+		common.ResponseSuccess(ctx, gin.H{"novice": novice, "systemResolverStatus": v2ray.SystemResolverStatus()})
 		return
 	}
-	var data configure.Setting
-	err := ctx.ShouldBindJSON(&data)
-	if err != nil {
-		common.ResponseError(ctx, logError("bad request"))
-		return
-	}
-	if data.MuxOn == configure.Yes && (data.Mux < 1 || data.Mux > 1024) {
-		common.ResponseError(ctx, logError("mux should be between 1 and 1024"))
-		return
-	}
-	if err = migrateAndValidateSetting(&data); err != nil {
-		common.ResponseError(ctx, logError(err))
-		return
-	}
-	err = service.UpdateSetting(&data)
-	if err != nil {
-		routingSettingsError(ctx, err)
+	if err := service.ReplaceSetting(data); err != nil {
+		settingSaveError(ctx, err)
 		return
 	}
 	common.ResponseSuccess(ctx, nil)
 }
 
-func migrateAndValidateSetting(setting *configure.Setting) error {
-	// An empty mode means an older client omitted the newly added field. Keep
-	// that request compatible, but reject non-empty unknown values instead of
-	// silently rewriting them during migration.
-	if setting.WebdavConnectionMode != "" && !configure.IsValidWebdavConnectionMode(setting.WebdavConnectionMode) {
-		return fmt.Errorf("invalid WebDAV connection mode")
+// Keep the legacy error message for older clients. A new settings dialog
+// also needs the actual policy and service state after a failed release.
+func settingSaveError(ctx *gin.Context, err error) {
+	if errors.Is(err, v2ray.ErrResolverRecovery) {
+		state := v2ray.ProcessManager.StateSince(v2ray.RuntimeSnapshot{})
+		ctx.JSON(http.StatusOK, gin.H{"code": common.FAIL, "message": err.Error(), "data": gin.H{
+			"systemResolverStatus": v2ray.SystemResolverStatus(),
+			"preserveResolvConf":   service.GetSetting().PreserveResolvConf,
+			"running":              state == "running",
+			"coreState":            state,
+		}})
+		return
 	}
-	// 对 DNS 及新增配置字段执行迁移，确保旧格式请求中的缺失字段被填充默认值。
-	configure.MigrateSetting(setting)
-	return setting.Validate()
+	routingSettingsError(ctx, err)
 }

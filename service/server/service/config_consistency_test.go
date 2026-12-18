@@ -293,3 +293,85 @@ func TestSubscriptionSnapshotPreservesUnavailableRows(t *testing.T) {
 		t.Fatal("wrong subscription removed")
 	}
 }
+
+func TestSubscriptionRemapProtectsOtherAccounts(t *testing.T) {
+	account := func(user, name string) serverObj.ServerObj {
+		return &serverObj.HTTP{Protocol: "http", Server: "edge.example", Port: 443, Username: user, Password: "test", Name: name}
+	}
+	for _, tc := range []struct {
+		name       string
+		next       []serverObj.ServerObj
+		disconnect bool
+		wantID     int
+		wantUser   string
+		retained   bool
+	}{
+		{"swap labels and order", []serverObj.ServerObj{account("B", "red"), account("A", "blue")}, false, 2, "A", false},
+		{"unselected account survives", []serverObj.ServerObj{account("B", "red")}, false, 2, "A", true},
+		{"disconnect missing", []serverObj.ServerObj{account("B", "red")}, true, 0, "", false},
+		{"credential rotation", []serverObj.ServerObj{account("B", "blue"), account("C", "red")}, false, 2, "C", false},
+		{"ambiguous replacement", []serverObj.ServerObj{account("C", "red"), account("D", "red")}, false, 3, "A", true},
+		{"surviving account duplicated", []serverObj.ServerObj{account("B", "red"), account("B", "blue")}, false, 3, "A", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetConfigDB(t)
+			mustSave(t, configure.AppendSubscriptions([]*configure.SubscriptionRaw{{
+				Address: "https://provider.invalid", Servers: []configure.ServerRaw{{ServerObj: account("A", "red")}, {ServerObj: account("B", "blue")}},
+			}}))
+			mustSave(t, configure.AddOutbound("second"))
+			groups := []string{"proxy", "second"}
+			for _, group := range groups {
+				mustSave(t, configure.AddConnect(configure.Which{TYPE: configure.SubscriptionServerType, ID: 1, Outbound: group}))
+			}
+			sources, err := configure.ReadSubscriptions()
+			mustSave(t, err)
+			out := new(refreshOutcome)
+			membershipMu.Lock()
+			err = commitSubscription(0, sources, subscriptionFetchResult{infos: tc.next}, refreshOptions{disconnect: tc.disconnect}, out)
+			membershipMu.Unlock()
+			mustSave(t, err)
+			rows := configure.GetSubscription(0).Servers
+			if tc.retained != (out.delta.Retained == 1) || len(rows) != len(tc.next)+out.delta.Retained {
+				t.Fatalf("rows=%d retained=%d", len(rows), out.delta.Retained)
+			}
+			for _, group := range groups {
+				current := configure.GetConnectedServersByOutbound(group).Get()
+				if tc.wantID == 0 {
+					if len(current) != 0 {
+						t.Fatal("missing account unexpectedly replaced")
+					}
+					continue
+				}
+				if len(current) != 1 || current[0].ID != tc.wantID {
+					t.Fatalf("wrong member in %s: %v", group, current)
+				}
+				node := rows[current[0].ID-1]
+				if node.Retained != tc.retained || node.ServerObj.(*serverObj.HTTP).Username != tc.wantUser {
+					t.Fatalf("wrong account or retention flag in %s", group)
+				}
+			}
+		})
+	}
+}
+
+func TestSubscriptionRetainedAccountReturnsRenamed(t *testing.T) {
+	resetConfigDB(t)
+	a := &serverObj.HTTP{Protocol: "http", Server: "edge.example", Port: 443, Username: "A", Name: "old"}
+	b := &serverObj.HTTP{Protocol: "http", Server: "edge.example", Port: 443, Username: "B", Name: "old"}
+	mustSave(t, configure.AppendSubscriptions([]*configure.SubscriptionRaw{{
+		Address: "https://provider.invalid", Servers: []configure.ServerRaw{{ServerObj: b}, {ServerObj: a, Retained: true}},
+	}}))
+	mustSave(t, configure.AddConnect(configure.Which{TYPE: configure.SubscriptionServerType, ID: 2, Outbound: "proxy"}))
+	sources, err := configure.ReadSubscriptions()
+	mustSave(t, err)
+	a.SetName("new")
+	out := new(refreshOutcome)
+	membershipMu.Lock()
+	err = commitSubscription(0, sources, subscriptionFetchResult{infos: []serverObj.ServerObj{a, b}}, refreshOptions{}, out)
+	membershipMu.Unlock()
+	mustSave(t, err)
+	members := configure.GetConnectedServersByOutbound("proxy").Get()
+	if out.delta.Retained != 0 || out.delta.Added != 1 || len(members) != 1 || members[0].ID != 1 {
+		t.Fatalf("did not reconnect returned account, added=%d retained=%d members=%v", out.delta.Added, out.delta.Retained, members)
+	}
+}

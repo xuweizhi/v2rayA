@@ -17,6 +17,7 @@ var V2OnlyFeatureError = fmt.Errorf("v2fly/v2ray-core only feature")
 func StopV2ray() (err error) {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	manualStopSeq++
 	v2ray.ProcessManager.Stop(true)
 	return nil
 }
@@ -56,7 +57,13 @@ func DisconnectAtRevision(which configure.Which, clearOutbound bool, revision st
 	if configure.GetOutboundSetting(which.Outbound).MemberRule != nil {
 		return fmt.Errorf("turn off automatic group membership before editing members")
 	}
-	return disconnect(which, clearOutbound)
+	if err := disconnect(which, clearOutbound); err != nil {
+		return err
+	}
+	if which.Outbound == configure.DefaultOutboundName {
+		proxySelectionSeq++
+	}
+	return nil
 }
 
 // ActiveOutbound waits for any in-progress switch (including rollback).
@@ -165,7 +172,13 @@ func ConnectAtRevision(which *configure.Which, revision string) error {
 	if err := checkNodesRevision(revision); err != nil {
 		return err
 	}
-	return connect(which)
+	if err := connect(which); err != nil {
+		return err
+	}
+	if which.Outbound == configure.DefaultOutboundName {
+		proxySelectionSeq++
+	}
+	return nil
 }
 
 func connect(which *configure.Which) (err error) {
@@ -321,6 +334,9 @@ func ReplaceOutboundConnectionsAtRevision(outbound string, touches []configure.W
 			}
 			return err
 		}
+	}
+	if outbound == configure.DefaultOutboundName {
+		proxySelectionSeq++
 	}
 
 	return nil

@@ -19,14 +19,14 @@ import (
 )
 
 var (
+	ErrResolverRecovery   = fmt.Errorf("cannot restore resolv.conf, settings unchanged")
 	DnsPortCheckFailedErr = fmt.Errorf("failed to check dns port occupation")
 	DnsPortOccupied       = fmt.Errorf("dns port 53 is occupied")
 	couldLocalDnsListen   = CouldLocalDnsListen
 )
 
 // shouldLocalDnsListen reports whether the given setting requires local DNS
-// hijacking (listening on 127.2.0.17:53, iptables REDIRECT --dport 53, and
-// /etc/resolv.conf takeover).
+// interception. File ownership is a separate policy, evaluated at write time.
 //
 // Only Linux Redirect and TProxy modes use local DNS hijacking; system proxy,
 // TinyTun, --lite, and non-Linux platforms must never hijack system DNS.
@@ -50,8 +50,7 @@ func shouldLocalDnsListen(setting *configure.Setting) bool {
 }
 
 // ShouldLocalDnsListen 在透明代理（Redirect/TProxy）启用时返回 true，
-// 表示需要劫持 /etc/resolv.conf 将系统 DNS 指向 127.2.0.17:53，
-// 使 DNS 流量可以被 iptables/nftables 规则捕获后重定向到 DNS 模块端口。
+// 表示允许通过 iptables/nftables 向 DNS 模块转发查询。系统解析文件另行管理。
 //
 // 不依赖 xray 的 dns-in/dns-out，DNS 模块直接查询上游并返回结果。
 func ShouldLocalDnsListen() bool {

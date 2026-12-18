@@ -272,10 +272,21 @@ func GetSubscription(index int) *SubscriptionRaw {
 }
 
 func GetSettingNotNil() *Setting {
+	s, _ := ReadSetting()
+	return s
+}
+
+// ReadSetting migrates old records like GetSettingNotNil, but lets a writer
+// distinguish a missing record from a failed read.
+func ReadSetting() (*Setting, error) {
 	r := new(Setting)
 	b, e := db.GetRaw("system", "setting")
 	if e == nil {
-		_ = jsoniter.Unmarshal(b, r)
+		if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+			e = fmt.Errorf("invalid stored settings")
+		} else {
+			e = jsoniter.Unmarshal(b, r)
+		}
 	}
 	_ = common.FillEmpty(r, NewSetting())
 	// Restore TproxyExcludedInterfaces from DB if user explicitly cleared it
@@ -311,22 +322,75 @@ func GetSettingNotNil() *Setting {
 		r.DnsPrefetch = true
 		r.DnsNegativeCache = true
 	}
-	return r
+	if e == db.ErrKeyNotFound {
+		e = nil
+	}
+	return r, e
 }
 func GetPortsNotNil() *Ports {
-	var ports *Ports
-	err := db.Get("system", "ports", &ports)
-	if err == db.ErrKeyNotFound {
-		defaults := New().Ports
-		return &defaults
-	}
-	if err != nil || ports == nil {
+	ports, err := readPorts()
+	if err != nil {
 		// Corrupt data should not re-enable a deliberately disabled listener.
-		log.Warn("GetPorts: invalid stored ports: %v", err)
+		log.Warn("GetPorts: invalid stored ports")
 		return &Ports{}
 	}
 	return ports
 }
+func readPorts() (*Ports, error) {
+	var ports *Ports
+	err := db.Get("system", "ports", &ports)
+	if err == db.ErrKeyNotFound {
+		defaults := New().Ports
+		return &defaults, nil
+	}
+	if err == nil && ports == nil {
+		err = fmt.Errorf("invalid stored ports")
+	}
+	return ports, err
+}
+
+// CorePreferences contains stored template inputs other than the selected
+// nodes and their groups. A corrupt row must not silently substitute defaults
+// in a candidate that can replace a running core.
+type CorePreferences struct {
+	Setting   *Setting
+	Ports     *Ports
+	Inbounds  []CustomInbound
+	DNS       []DnsRule
+	Excluded  string
+	RoutingA  string
+	Whitelist TproxyWhiteIpGroups
+}
+
+func ReadCorePreferences() (p CorePreferences, err error) {
+	p.Setting, err = ReadSetting()
+	if err != nil {
+		return p, err
+	}
+	p.Ports, err = readPorts()
+	if err != nil {
+		return p, err
+	}
+	for _, row := range []struct {
+		key string
+		dst any
+	}{
+		{"customInbounds", &p.Inbounds}, {"dnsRules", &p.DNS}, {"domainsExcluded", &p.Excluded},
+		{"routingA", &p.RoutingA}, {"tproxyWhiteIpGroups", &p.Whitelist},
+	} {
+		if err := db.Get("system", row.key, row.dst); err != nil && err != db.ErrKeyNotFound {
+			return p, fmt.Errorf("cannot read %s", row.key)
+		}
+	}
+	if len(p.DNS) == 0 {
+		p.DNS = append([]DnsRule(nil), DefaultDnsRules...)
+	}
+	if p.RoutingA == "" {
+		p.RoutingA = RoutingATemplate
+	}
+	return p, nil
+}
+
 func GetCustomPacNotNil() *CustomPac {
 	r := new(CustomPac)
 	_ = db.Get("system", "customPac", r)
@@ -402,19 +466,32 @@ func GetConnectedServers() (wts *Whiches) {
 	return wts
 }
 func GetConnectedServersByOutbound(outbound string) *Whiches {
+	r, _ := ReadConnectedServersByOutbound(outbound)
+	return r
+}
+
+// ReadConnectedServersByOutbound distinguishes an empty group from a failed
+// read. A failed read must never be published as a request to revoke routes.
+func ReadConnectedServersByOutbound(outbound string) (*Whiches, error) {
 	r := new(Whiches)
 	if outbound == "" {
 		outbound = "proxy"
 	}
 	bucket := fmt.Sprintf("outbound.%v", outbound)
 	if err := db.Get(bucket, "connectedServers", r); err != nil {
-		return nil
+		if err == db.ErrKeyNotFound {
+			return nil, nil
+		}
+		return nil, err
 	}
 	// Older selections can omit the group in each touch. The bucket is authoritative.
 	for _, member := range r.Get() {
+		if member == nil {
+			return nil, fmt.Errorf("invalid saved member in %s", outbound)
+		}
 		member.Outbound = outbound
 	}
-	return r
+	return r, nil
 }
 
 func GetLenSubscriptions() int {
@@ -506,30 +583,84 @@ func RemoveConnect(wt Which) (err error) {
 
 // An empty preference preserves the first connected group for older installations.
 func GetPreferredOutbound() string {
-	var name string
-	_ = db.Get("system", "activeOutbound", &name)
+	name, _ := ReadPreferredOutbound()
 	return name
 }
 
-func GetActiveOutbound() string {
-	if group := GetPreferredOutbound(); group != "" {
-		return group
+func ReadPreferredOutbound() (string, error) {
+	var name string
+	err := db.Get("system", "activeOutbound", &name)
+	if err == db.ErrKeyNotFound {
+		err = nil
 	}
-	for _, group := range GetOutbounds() {
-		if GetConnectedServersByOutbound(group).Len() > 0 {
-			return group
-		}
-		if group == DefaultOutboundName && GetOutboundSetting(group).MemberRule != nil {
-			// An empty automatic default group is waiting for a matching node.
+	return name, err
+}
+
+func GetActiveOutbound() string {
+	return activeOutboundFor(GetPreferredOutbound(), GetOutbounds(), GetConnectedServersByOutbound, GetOutboundSetting(DefaultOutboundName).MemberRule != nil)
+}
+
+// Empty preferred and automatic groups must keep their blocking behavior.
+func activeOutboundFor(preferred string, groups []string, members func(string) *Whiches, automaticDefault bool) string {
+	if preferred != "" {
+		return preferred
+	}
+	for _, group := range groups {
+		if members(group).Len() > 0 || group == DefaultOutboundName && automaticDefault {
 			return group
 		}
 	}
 	return DefaultOutboundName
 }
 
-func GetOutbounds() (outbounds []string) {
-	// keep order
-	members, _ := db.StringSetGetAll("outbounds", "names")
+// ReadCoreMembers resolves both the live database and an unpublished selection
+// in the same group order. A failed read cannot stand in for an empty group.
+func ReadCoreMembers(override func(string, *Whiches) *Whiches) (*Whiches, string, error) {
+	groups, err := ReadOutbounds()
+	if err != nil {
+		return nil, "", err
+	}
+	preferred, err := ReadPreferredOutbound()
+	if err != nil {
+		return nil, "", err
+	}
+	proxy, err := ReadOutboundSetting(DefaultOutboundName)
+	if err != nil {
+		return nil, "", err
+	}
+	ordered := new(Whiches)
+	next := make(map[string]*Whiches, len(groups))
+	for _, group := range groups {
+		members, err := ReadConnectedServersByOutbound(group)
+		if err != nil {
+			return nil, "", err
+		}
+		if override != nil {
+			members = override(group, members)
+		}
+		next[group] = members
+		for _, w := range members.Get() {
+			if w == nil || w.ID <= 0 {
+				return nil, "", fmt.Errorf("invalid member in %s", group)
+			}
+			member := *w
+			member.Outbound = group
+			ordered.Add(member)
+		}
+	}
+	active := activeOutboundFor(preferred, groups, func(name string) *Whiches { return next[name] }, proxy.MemberRule != nil)
+	return ordered, active, nil
+}
+
+func GetOutbounds() []string {
+	outbounds, _ := ReadOutbounds()
+	return outbounds
+}
+
+// Keep the legacy fallback for display callers. A publishing caller must
+// distinguish an unreadable group list from a sole default group.
+func ReadOutbounds() (outbounds []string, err error) {
+	members, err := db.StringSetGetAll("outbounds", "names")
 	for _, m := range members {
 		if m != "proxy" {
 			outbounds = append(outbounds, m)
@@ -618,10 +749,18 @@ func ValidateOutboundSetting(outbound string, setting OutboundSetting) error {
 	return nil
 }
 
-func GetOutboundSetting(outbound string) (setting OutboundSetting) {
-	err := db.Get(fmt.Sprintf("outbound.%v", outbound), "setting", &setting)
+func GetOutboundSetting(outbound string) OutboundSetting {
+	setting, _ := ReadOutboundSetting(outbound)
+	return setting
+}
+
+func ReadOutboundSetting(outbound string) (setting OutboundSetting, err error) {
+	err = db.Get(fmt.Sprintf("outbound.%v", outbound), "setting", &setting)
+	if err == db.ErrKeyNotFound {
+		return DefaultOutboundSetting(), nil
+	}
 	if err != nil {
-		return DefaultOutboundSetting()
+		return DefaultOutboundSetting(), err
 	}
 	kind, err := setting.Type.Canonical()
 	if err != nil {
@@ -634,7 +773,7 @@ func GetOutboundSetting(outbound string) (setting OutboundSetting) {
 	if setting.ProbeInterval == "" {
 		setting.ProbeInterval = DefaultProbeInterval
 	}
-	return setting
+	return setting, nil
 }
 
 func RemoveOutbound(outbound string) (err error) {

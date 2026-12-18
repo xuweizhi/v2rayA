@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -18,7 +19,6 @@ import (
 	"github.com/v2rayA/v2rayA/common"
 	"github.com/v2rayA/v2rayA/common/httpClient"
 	"github.com/v2rayA/v2rayA/conf"
-	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
 	"github.com/v2rayA/v2rayA/kernel/touch"
@@ -150,6 +150,9 @@ type subscriptionFetchResult struct {
 	traffic  SubscriptionUserInfo
 	nodeDNS  []string
 	announce string
+	// Only the downloaded plugin objects are checked outside membershipMu.
+	// Native backends are evaluated afresh on each pass through the plan.
+	pluginChecks map[*serverObj.Plugin]error
 }
 
 // ResolveSubscriptionWithClient downloads and parses a subscription. The
@@ -243,7 +246,7 @@ func resolveSubscriptionContext(ctx context.Context, source string, client *http
 	if err != nil {
 		return result, err
 	}
-	profile, err := parseProfile(string(b))
+	profile, err := parseProfileContext(ctx, string(b))
 	if err != nil {
 		return subscriptionFetchResult{report: profile.report}, err
 	}
@@ -408,24 +411,37 @@ func getDataUsageStatus(bytesUsed, bytesRemaining uint64) (status string) {
 	return
 }
 
-func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, result subscriptionFetchResult, opt refreshOptions, out *refreshOutcome) (err error) {
+func planSubscription(index int, subscriptions []configure.SubscriptionRaw, result subscriptionFetchResult, opt refreshOptions, plan *subscriptionPlan) (err error) {
 	oldRaw := subscriptions[index]
 	extra := oldRaw.Extra
-	disconnectIfNecessary := opt.disconnect
 	subscriptionInfos := result.infos
 	status := result.status
 	nextExtra := oldRaw.Extra
 	nextExtra.ProviderNodeDNS = result.nodeDNS
 	dnsChanged := !slices.Equal(oldRaw.Extra.EffectiveNodeDNS(), nextExtra.EffectiveNodeDNS())
 	infoServerRaws := make([]configure.ServerRaw, len(subscriptionInfos))
-	groups := configure.GetOutbounds()
+	groups, err := configure.ReadOutbounds()
+	if err != nil {
+		return err
+	}
+	proxy, err := configure.ReadOutboundSetting(configure.DefaultOutboundName)
+	if err != nil {
+		return err
+	}
 	previous := make(map[string]*configure.Whiches, len(groups))
-	autoSelect := opt.scheduled && oldRaw.AutoSelect && configure.GetOutboundSetting("proxy").MemberRule == nil
+	autoSelect := opt.scheduled && opt.allowSelection() && oldRaw.AutoSelect && proxy.MemberRule == nil
 	var connections []*configure.Which
 	for _, group := range groups {
-		previous[group] = configure.GetConnectedServersByOutbound(group)
+		previous[group], err = configure.ReadConnectedServersByOutbound(group)
+		if err != nil {
+			return err
+		}
 		for _, w := range previous[group].Get() {
-			if autoSelect && group == "proxy" && w.TYPE == configure.SubscriptionServerType && w.Sub == index {
+			fromSource := w.TYPE == configure.SubscriptionServerType && w.Sub == index
+			if fromSource && (w.ID <= 0 || w.ID > len(oldRaw.Servers) || oldRaw.Servers[w.ID-1].ServerObj == nil) {
+				return fmt.Errorf("invalid saved member in %s", group)
+			}
+			if autoSelect && group == "proxy" && fromSource {
 				// These positions are replaced from the freshly downloaded source.
 				continue
 			}
@@ -436,34 +452,77 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 	for i, info := range subscriptionInfos {
 		raw := configure.ServerRaw{ServerObj: info}
 		applyServerFlags(&raw, extra)
+		if plugin, ok := info.(*serverObj.Plugin); ok && autoSelect && enabledNode(&raw, &extra) {
+			// A concurrent edit can enable selection after the download.
+			// Never launch an unchecked helper under membershipMu.
+			if _, checked := result.pluginChecks[plugin]; !checked {
+				return errSourceChanged
+			}
+		}
 		infoServerRaws[i] = raw
 	}
-	if out.delta, err = reconcileMeasurements(&oldRaw, infoServerRaws, nextExtra, configure.GetSettingNotNil()); err != nil {
+	settings, err := readSetting()
+	if err != nil {
+		return err
+	}
+	plan.connections = new(subscriptionConnections)
+	if plan.delta, err = plan.connections.reconcile(&oldRaw, infoServerRaws, nextExtra, settings); err != nil {
 		return err
 	}
 	ruleMembers, err := refreshRuleMembers(index, subscriptions, infoServerRaws, previous)
 	if err != nil {
 		return err
 	}
-	cssAfter := make([]*configure.Which, 0, len(connections))
-	// Nonempty rules replace the entire group. Zero matches keep the old
-	// endpoint exactly, even if a different node now occupies its position.
-	retained := map[string]int{}
-	for i, n := range infoServerRaws {
-		retained[n.ServerObj.ExportToURL()] = i + 1
+	// Resolve each static membership once, even if several groups share it.
+	static := make(map[int]int)
+	for _, w := range connections {
+		_, managed := ruleMembers[w.Outbound]
+		if !managed && w.TYPE == configure.SubscriptionServerType && w.Sub == index {
+			static[w.ID-1] = 0
+		}
 	}
+	if err = plan.connections.matchStatic(oldRaw.Servers, infoServerRaws, static); err != nil {
+		return err
+	}
+	// Nonempty rules replace the entire group. With no matches, preserve the
+	// original node (including its old label) unless it was explicitly disabled.
 	standalone := standaloneMembers{}
+	var byLink map[string]int
+	for group, matches := range ruleMembers {
+		if len(matches) != 0 {
+			continue
+		}
+		if err := validateRetainedMembers(group, previous[group].Get(), subscriptions, standalone); err != nil {
+			return err
+		}
+		if byLink == nil {
+			byLink = make(map[string]int, len(infoServerRaws))
+			for i, n := range infoServerRaws {
+				byLink[n.ServerObj.ExportToURL()] = i + 1
+			}
+		}
+	}
+	kept := make(map[int]int)
+	cssAfter := make([]*configure.Which, 0, len(connections))
 	for _, w := range connections {
 		nodes, managed := ruleMembers[w.Outbound]
 		if managed && (len(nodes) > 0 || !enabledMember(w, subscriptions, standalone)) {
 			continue
 		}
-		if managed && w.TYPE == configure.SubscriptionServerType && w.Sub == index {
-			n := oldRaw.Servers[w.ID-1]
-			link := n.ServerObj.ExportToURL()
-			id := retained[link]
-			if id > 0 && !enabledNode(&infoServerRaws[id-1], &extra) {
+		if w.TYPE == configure.SubscriptionServerType && w.Sub == index {
+			old := w.ID - 1
+			n := oldRaw.Servers[old]
+			id := static[old]
+			if managed {
+				id = byLink[n.ServerObj.ExportToURL()]
+				if id > 0 && !enabledNode(&infoServerRaws[id-1], &extra) {
+					continue
+				}
+			} else if id == 0 && opt.disconnect {
 				continue
+			}
+			if id == 0 {
+				id = kept[old]
 			}
 			if id == 0 {
 				n.Retained = true
@@ -472,139 +531,19 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 				}
 				infoServerRaws = append(infoServerRaws, n)
 				id = len(infoServerRaws)
-				retained[link] = id
+				kept[old] = id
 			}
 			w.ID = id
 		}
 		cssAfter = append(cssAfter, w)
 	}
-	// serverObj.ServerObj is a pointer(interface), and shouldn't be as a key
-	link2Raw := make(map[string]*configure.ServerRaw)
-	connectedVmessInfo2CssIndex := make(map[string][]int)
-	for i, cs := range cssAfter {
-		if _, managed := ruleMembers[cs.Outbound]; managed {
-			continue
-		}
-		if cs.TYPE != configure.SubscriptionServerType || cs.Sub != index {
-			continue
-		}
-		if cs.ID < 1 || cs.ID > len(oldRaw.Servers) || oldRaw.Servers[cs.ID-1].ServerObj == nil {
-			return fmt.Errorf("invalid saved member in %s", cs.Outbound)
-		}
-		raw := &oldRaw.Servers[cs.ID-1]
-		link := raw.ServerObj.ExportToURL()
-		link2Raw[link] = raw
-		connectedVmessInfo2CssIndex[link] = append(connectedVmessInfo2CssIndex[link], i)
-	}
-	// Match all references to one old endpoint together, across groups. An
-	// exact or endpoint match must reserve its target for the weaker passes.
-	claimed := make([]bool, len(subscriptionInfos))
-	for i, info := range subscriptionInfos {
-		link := info.ExportToURL()
-		if cssIndexes, ok := connectedVmessInfo2CssIndex[link]; ok {
-			claimed[i] = true
-			for _, cssIndex := range cssIndexes {
-				cssAfter[cssIndex].ID = i + 1
-			}
-			delete(connectedVmessInfo2CssIndex, link)
-		}
-	}
-	// Fallback: subscription providers often rename nodes (traffic/expiry counters in
-	// names) while keeping the same endpoint. Remap remaining connected servers to new
-	// servers with the same protocol, hostname and port.
-	looseKey := func(obj serverObj.ServerObj) string {
-		return obj.GetProtocol() + "://" + net.JoinHostPort(obj.GetHostname(), strconv.Itoa(obj.GetPort()))
-	}
-	// A single endpoint may serve several independent credentials. Only use
-	// the endpoint alone when it identifies one node in both subscriptions.
-	oldEndpointCount := make(map[string]int)
-	for _, server := range subscriptions[index].Servers {
-		if server.ServerObj != nil {
-			oldEndpointCount[looseKey(server.ServerObj)]++
-		}
-	}
-	loose2Index := make(map[string]int)
-	for i, info := range subscriptionInfos {
-		k := looseKey(info)
-		if _, exists := loose2Index[k]; exists {
-			loose2Index[k] = -1
-		} else {
-			loose2Index[k] = i
-		}
-	}
 	var connectedServerChanged bool
-	for link, cssIndexes := range connectedVmessInfo2CssIndex {
-		key := looseKey(link2Raw[link].ServerObj)
-		if i, ok := loose2Index[key]; ok && i >= 0 && !claimed[i] && oldEndpointCount[key] == 1 {
-			claimed[i] = true
-			for _, cssIndex := range cssIndexes {
-				cssAfter[cssIndex].ID = i + 1
-			}
-			connectedServerChanged = true
-			log.Info("UpdateSubscription: remapped connected server %v to %v by endpoint match",
-				link2Raw[link].ServerObj.GetName(), subscriptionInfos[i].GetName())
-			delete(connectedVmessInfo2CssIndex, link)
-		}
-	}
-	// Last fallback: some providers keep node names stable but rotate IPs, which
-	// defeats the endpoint match. Remap by name, but only when the name maps to
-	// exactly one server on each side to avoid connecting to a different node.
-	name2Index := make(map[string]int)
-	nameCount := make(map[string]int)
-	for i, info := range subscriptionInfos {
-		nameCount[info.GetName()]++
-		name2Index[info.GetName()] = i
-	}
-	oldNameCount := make(map[string]int)
-	for _, server := range oldRaw.Servers {
-		if server.ServerObj != nil {
-			oldNameCount[server.ServerObj.GetName()]++
-		}
-	}
-	for link, cssIndexes := range connectedVmessInfo2CssIndex {
-		name := link2Raw[link].ServerObj.GetName()
-		if name == "" || nameCount[name] != 1 || oldNameCount[name] != 1 || claimed[name2Index[name]] {
-			continue
-		}
-		i := name2Index[name]
-		claimed[i] = true
-		for _, cssIndex := range cssIndexes {
-			cssAfter[cssIndex].ID = i + 1
-		}
-		connectedServerChanged = true
-		log.Info("UpdateSubscription: remapped connected server %v (%v -> %v) by unique name match",
-			name, link2Raw[link].ServerObj.GetHostname(), subscriptionInfos[i].GetHostname())
-		delete(connectedVmessInfo2CssIndex, link)
-	}
-	for link, cssIndexes := range connectedVmessInfo2CssIndex {
-		id := retained[link]
-		if !disconnectIfNecessary && id == 0 {
-			n := *link2Raw[link]
-			n.Retained = true
-			if dnsChanged {
-				n.Latency, n.LatencyMeta = "", nil
-			}
-			infoServerRaws = append(infoServerRaws, n)
-			id = len(infoServerRaws)
-		}
-		for _, cssIndex := range cssIndexes {
-			if disconnectIfNecessary {
-				cssAfter[cssIndex] = nil
-				connectedServerChanged = true
-			} else {
-				cssAfter[cssIndex].ID = id
-			}
-		}
-	}
 	grouped := map[string]*configure.Whiches{}
 	for _, group := range groups {
 		grouped[group] = configure.NewWhiches(nil)
 	}
 	seen := make(map[string]map[memberPosition]bool)
 	for _, w := range cssAfter {
-		if w == nil {
-			continue
-		}
 		if seen[w.Outbound] == nil {
 			seen[w.Outbound] = make(map[memberPosition]bool)
 		}
@@ -622,7 +561,13 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 	}
 	startIfStopped := false
 	if autoSelect {
-		grouped["proxy"], startIfStopped = subscriptionSelection(index, previous["proxy"], infoServerRaws[:len(subscriptionInfos)], extra)
+		validate := v2ray.NewOutboundValidator(opt.ctx, settings)
+		grouped["proxy"], startIfStopped = selectSubscriptionNodes(index, previous["proxy"], infoServerRaws[:len(subscriptionInfos)], extra, func(obj serverObj.ServerObj) error {
+			if plugin, ok := obj.(*serverObj.Plugin); ok {
+				return result.pluginChecks[plugin]
+			}
+			return validate(obj)
+		})
 	}
 	nextStates := map[string]any{}
 	oldStates := map[string]any{}
@@ -634,7 +579,9 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 			connectedServerChanged = true
 		}
 		// A provider can replace a node at the very same list position.
-		if _, managed := ruleMembers[group]; (managed || (autoSelect && group == "proxy")) && memberEndpointsChanged(members.Get(), index, oldRaw.Servers, infoServerRaws) {
+		// Share URLs are a matching hint only. Some do not encode every
+		// transport option used by the core.
+		if memberEndpointsChanged(members.Get(), index, oldRaw.Servers, infoServerRaws) {
 			connectedServerChanged = true
 		}
 	}
@@ -656,10 +603,15 @@ func commitSubscription(index int, subscriptions []configure.SubscriptionRaw, re
 	// All rows appended after the provider list are local copies. An older
 	// name may still be needed by a group even when the provider offers
 	// the identical connection under a new name (Removed == 0).
-	out.delta.Retained = len(infoServerRaws) - len(subscriptionInfos)
-	reload := connectedServerChanged || dnsChanged
-	out.reloaded = reload && v2ray.ProcessManager.Running()
-	return publishSubscriptionMembers(index, &oldRaw, &subscriptions[index], oldStates, nextStates, reload, startIfStopped)
+	plan.delta.Retained = len(infoServerRaws) - len(subscriptionInfos)
+	plan.index, plan.old, plan.next = index, &oldRaw, &subscriptions[index]
+	plan.subscriptions = subscriptions
+	plan.oldStates, plan.nextStates = oldStates, nextStates
+	plan.changed, plan.dnsChanged = connectedServerChanged, dnsChanged
+	plan.start = startIfStopped && opt.allowStart()
+	plan.autoSelect = autoSelect
+	plan.refreshed = true
+	return nil
 }
 
 func memberEndpointsChanged(members []*configure.Which, index int, before, after []configure.ServerRaw) bool {
@@ -669,36 +621,27 @@ func memberEndpointsChanged(members []*configure.Which, index int, before, after
 		}
 		pos := w.ID - 1
 		if pos < 0 || pos >= len(before) || pos >= len(after) || before[pos].ServerObj == nil || after[pos].ServerObj == nil ||
-			before[pos].ServerObj.ExportToURL() != after[pos].ServerObj.ExportToURL() {
+			!reflect.DeepEqual(before[pos].ServerObj, after[pos].ServerObj) {
 			return true
 		}
 	}
 	return false
 }
 
-// Positional node references and the provider rows they address must be
-// published and rolled back in the same transaction.
-func publishSubscriptionMembers(index int, old, updated *configure.SubscriptionRaw, oldStates, nextStates map[string]any, reload, startIfStopped bool) error {
-	if err := db.SetSubscriptionAndState(index, updated, nextStates); err != nil {
-		return err
-	}
-	wasRunning := v2ray.ProcessManager.Process() != nil
-	if (reload && wasRunning) || (startIfStopped && !wasRunning) {
-		if err := v2ray.UpdateV2RayConfig(); err != nil {
-			err = errors.Join(err, db.SetSubscriptionAndState(index, old, oldStates))
-			if wasRunning && v2ray.ProcessManager.Process() == nil {
-				err = errors.Join(err, v2ray.UpdateV2RayConfig())
-			}
-			return err
-		}
-	}
-	AutoBackup()
-	return nil
+func ModifySubscriptionRemark(subscription touch.Subscription) error {
+	return ModifySubscriptionContext(context.Background(), subscription)
 }
 
-func ModifySubscriptionRemark(subscription touch.Subscription) error {
+func ModifySubscriptionContext(ctx context.Context, subscription touch.Subscription) error {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
+	return publishSubscriptionLocked(ctx, func(p *subscriptionPlan) error {
+		p.editsRemarks = true
+		return planSubscriptionRemark(subscription, p)
+	}, &refreshOutcome{})
+}
+
+func planSubscriptionRemark(subscription touch.Subscription, p *subscriptionPlan) error {
 	if err := checkNodesRevision(subscription.CheckRevision); err != nil {
 		return err
 	}
@@ -773,12 +716,23 @@ func ModifySubscriptionRemark(subscription touch.Subscription) error {
 	// Earlier versions could leave a disabled node selected. Repeating a
 	// PATCH with the same flags should repair only groups still using it.
 	if !membershipChanged && len(updated.Extra.DisabledTags) > 0 {
-		for _, group := range configure.GetOutbounds() {
-			if configure.GetOutboundSetting(group).MemberRule == nil {
+		groups, err := configure.ReadOutbounds()
+		if err != nil {
+			return err
+		}
+		for _, group := range groups {
+			setting, err := configure.ReadOutboundSetting(group)
+			if err != nil {
+				return err
+			}
+			if setting.MemberRule == nil {
 				continue
 			}
-			old := configure.GetConnectedServersByOutbound(group).Get()
-			if slices.ContainsFunc(old, func(w *configure.Which) bool {
+			members, err := configure.ReadConnectedServersByOutbound(group)
+			if err != nil {
+				return err
+			}
+			if slices.ContainsFunc(members.Get(), func(w *configure.Which) bool {
 				return w.TYPE == configure.SubscriptionServerType && w.Sub == index && w.ID > 0 &&
 					w.ID <= len(updated.Servers) && updated.Servers[w.ID-1].Disabled
 			}) {
@@ -788,27 +742,44 @@ func ModifySubscriptionRemark(subscription touch.Subscription) error {
 		}
 	}
 	if !membershipChanged {
-		return publishSubscriptionMembers(index, previous, &updated, nil, nil, reload, false)
+		p.index, p.old, p.next = index, previous, &updated
+		p.dnsChanged = reload
+		return nil
 	}
-	return publishSubscriptionEdit(index, previous, updated, newIDs, reload)
+	return planSubscriptionEdit(index, previous, updated, newIDs, reload, p)
 }
 
 // Recompute automatic groups for edits to either flags or node details.
 // The caller holds membershipMu. Provider rows and members share one commit.
-func publishSubscriptionEdit(index int, previous *configure.SubscriptionRaw, updated configure.SubscriptionRaw, newIDs []int, reload bool) error {
+func planSubscriptionEdit(index int, previous *configure.SubscriptionRaw, updated configure.SubscriptionRaw, newIDs []int, dnsChanged bool, p *subscriptionPlan) error {
+	var reload bool
 	var subs []configure.SubscriptionRaw
 	standalone := standaloneMembers{}
 	oldStates, nextStates := map[string]any{}, map[string]any{}
-	for _, group := range configure.GetOutbounds() {
-		old := configure.GetConnectedServersByOutbound(group)
-		rule := configure.GetOutboundSetting(group).MemberRule
+	groups, err := configure.ReadOutbounds()
+	if err != nil {
+		return err
+	}
+	for _, group := range groups {
+		old, err := configure.ReadConnectedServersByOutbound(group)
+		if err != nil {
+			return err
+		}
+		setting, err := configure.ReadOutboundSetting(group)
+		if err != nil {
+			return err
+		}
+		rule := setting.MemberRule
 		remapped := make([]*configure.Which, 0, old.Len())
 		for _, w := range old.Get() {
 			if w.TYPE != configure.SubscriptionServerType || w.Sub != index {
 				remapped = append(remapped, w)
 				continue
 			}
-			if w.ID < 1 || w.ID >= len(newIDs) || newIDs[w.ID] == 0 {
+			if w.ID < 1 || w.ID >= len(newIDs) {
+				return fmt.Errorf("invalid saved member in %s", group)
+			}
+			if newIDs[w.ID] == 0 {
 				continue
 			}
 			member := *w
@@ -831,6 +802,11 @@ func publishSubscriptionEdit(index int, previous *configure.SubscriptionRaw, upd
 			if err != nil {
 				return err
 			}
+			if len(matches) == 0 {
+				if err := validateRetainedMembers(group, remapped, subs, standalone); err != nil {
+					return err
+				}
+			}
 			remapped = effectiveMembers(matches, remapped, subs, standalone)
 		}
 		if !sameMembers(old.Get(), remapped) {
@@ -841,18 +817,27 @@ func publishSubscriptionEdit(index int, previous *configure.SubscriptionRaw, upd
 			reload = true
 		}
 	}
-	return publishSubscriptionMembers(index, previous, &updated, oldStates, nextStates, reload, false)
+	p.index, p.old, p.next = index, previous, &updated
+	p.oldStates, p.nextStates = oldStates, nextStates
+	p.subscriptions = subs
+	p.changed, p.dnsChanged = reload, dnsChanged
+	return nil
+}
+
+func subscriptionSelection(index int, previous *configure.Whiches, servers []configure.ServerRaw, extra configure.SubscriptionExtra) (*configure.Whiches, bool) {
+	validate := v2ray.NewOutboundValidator(context.Background(), configure.GetSettingNotNil())
+	return selectSubscriptionNodes(index, previous, servers, extra, validate)
 }
 
 // Replace only this subscription's slice of the group. Keep the position of
 // its first member and the ordering of all unrelated members.
-func subscriptionSelection(index int, previous *configure.Whiches, servers []configure.ServerRaw, extra configure.SubscriptionExtra) (*configure.Whiches, bool) {
+func selectSubscriptionNodes(index int, previous *configure.Whiches, servers []configure.ServerRaw, extra configure.SubscriptionExtra, validate func(serverObj.ServerObj) error) (*configure.Whiches, bool) {
 	var selected []*configure.Which
 	for i, node := range servers {
 		if node.Retained || !enabledNode(&node, &extra) {
 			continue
 		}
-		if err := v2ray.ValidateNodeOutbound(node.ServerObj); err != nil {
+		if err := validate(node.ServerObj); err != nil {
 			log.Warn("[AutoSelect] skipping unsupported node %d of subscription %d", i+1, index)
 			continue
 		}
@@ -872,6 +857,62 @@ func subscriptionSelection(index int, previous *configure.Whiches, servers []con
 	return next, hasSelection
 }
 
+// The direct selection entry point operates on stored rows. Like a scheduled
+// refresh, it must not hold membershipMu while executing external validators.
+func selectStoredNodesLocked(index int, previous *configure.Whiches, sub *configure.SubscriptionRaw, disconnect bool) (*configure.Whiches, bool, error) {
+	servers := sub.Servers
+	if disconnect {
+		servers = nil
+	}
+	external := slices.ContainsFunc(servers, func(n configure.ServerRaw) bool {
+		_, ok := n.ServerObj.(*serverObj.Plugin)
+		return ok && !n.Retained && enabledNode(&n, &sub.Extra)
+	})
+	if !external {
+		members, start := subscriptionSelection(index, previous, servers, sub.Extra)
+		return members, start, nil
+	}
+	stop, selection := manualStopSeq, proxySelectionSeq
+	run, err := beginSubscriptionRun(context.Background())
+	if err != nil {
+		return nil, false, err
+	}
+	defer run.finish()
+	settings, err := readSetting()
+	if err != nil {
+		return nil, false, err
+	}
+	validate := v2ray.NewOutboundValidator(run.ctx, settings)
+	var interrupted error
+	members, start := func() (*configure.Whiches, bool) {
+		membershipMu.Unlock()
+		defer membershipMu.Lock()
+		return selectSubscriptionNodes(index, previous, servers, sub.Extra, func(node serverObj.ServerObj) error {
+			if interrupted != nil {
+				return interrupted
+			}
+			err := validate(node)
+			if serverObj.PluginInterrupted(err) {
+				interrupted = err
+			}
+			return err
+		})
+	}()
+	if interrupted != nil {
+		return nil, false, interrupted
+	}
+	current, err := readSetting()
+	if err != nil {
+		return nil, false, err
+	}
+	if stop != manualStopSeq || selection != proxySelectionSeq || !reflect.DeepEqual(settings, current) ||
+		configure.GetOutboundSetting("proxy").MemberRule != nil || !reflect.DeepEqual(sub, configure.GetSubscription(index)) ||
+		!sameMembers(previous.Get(), configure.GetConnectedServersByOutbound("proxy").Get()) {
+		return nil, false, errSourceChanged
+	}
+	return members, start, run.ctx.Err()
+}
+
 func SelectServersFromSubscription(index int, shouldDisconnect bool) error {
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
@@ -882,12 +923,11 @@ func SelectServersFromSubscription(index int, shouldDisconnect bool) error {
 	if sub == nil {
 		return fmt.Errorf("subscription %d not found", index)
 	}
-	servers := sub.Servers
-	if shouldDisconnect {
-		servers = nil
-	}
 	previous := configure.GetConnectedServersByOutbound("proxy")
-	members, start := subscriptionSelection(index, previous, servers, sub.Extra)
+	members, start, err := selectStoredNodesLocked(index, previous, sub, shouldDisconnect)
+	if err != nil {
+		return err
+	}
 	wasRunning := v2ray.ProcessManager.Process() != nil
 	if !sameMembers(previous.Get(), members.Get()) {
 		key := memberKey("proxy")

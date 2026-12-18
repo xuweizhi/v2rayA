@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/v2rayA/v2rayA/common/resolv"
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/iptables"
@@ -250,6 +249,10 @@ func (m *CoreProcessManager) Stop(saveRunning bool) {
 func (m *CoreProcessManager) stopCurrent(saveRunning bool) *Process {
 	m.lifecycle.Lock()
 	defer m.lifecycle.Unlock()
+	return m.stopCurrentLocked(saveRunning)
+}
+
+func (m *CoreProcessManager) stopCurrentLocked(saveRunning bool) *Process {
 	p := m.stop(saveRunning)
 	if p == nil {
 		m.mu.Lock()
@@ -351,7 +354,7 @@ func (m *CoreProcessManager) Start(t *Template) error {
 // The caller owns lifecycle across stop, activation and possible recovery.
 func (m *CoreProcessManager) startLocked(t *Template) error {
 	if !shouldLocalDnsListen(t.Setting) {
-		resolv.CheckResolvConf()
+		EnsureSystemResolver()
 	}
 	if (t.Setting.Transparent == configure.TransparentGfwlist || t.Setting.RulePortMode == configure.GfwlistMode) && !asset.DoesV2rayAssetExist("LoyalsoldierSite.dat") {
 		_ = t.Close()

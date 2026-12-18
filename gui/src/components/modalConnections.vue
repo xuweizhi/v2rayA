@@ -172,7 +172,7 @@
 </template>
 
 <script>
-import ModalRoutingRules from "./modalRoutingRules";
+import openRoutingRules from "./openRoutingRules";
 import ModalDetectRule from "./modalDetectRule";
 import { connectionQuery } from "@/assets/js/connectionEndpoint";
 import { handleResponse } from "@/assets/js/utils";
@@ -300,12 +300,7 @@ export default {
       }
     },
     openRouting(row) {
-      this.$buefy.modal.open({
-        parent: this,
-        component: ModalRoutingRules,
-        hasModalCard: true,
-        props: { connection: connectionQuery(row) },
-      });
+      openRoutingRules(this, connectionQuery(row));
     },
     openDetector(row) {
       this.$buefy.modal.open({

@@ -80,8 +80,8 @@ func NewProcess(tmpl *Template,
 		log.Info("DNS module config written to v2raya-core config")
 	}
 	if tmpl.MultiObservatory != nil {
-		// NOTICE: tag2WhichIndex / groupTag2WhichIndex are reliable because once connected servers
-		// are changed when v2ray is running, UpdateV2RayConfig is invoked and they are regenerated.
+		// The indices refer to the ordered active list, not to provider rows.
+		// Only static, single-member groups may skip a selection reload.
 		tag2WhichIndex := make(map[string]int, len(tmpl.OutboundTags))
 		groupTag2WhichIndex := make(map[string]int, len(tmpl.OutboundTags))
 		for i, tag := range tmpl.OutboundTags {
@@ -93,7 +93,15 @@ func NewProcess(tmpl *Template,
 		process.tag2WhichIndex = tag2WhichIndex
 		process.groupTag2WhichIndex = groupTag2WhichIndex
 	}
-	err = WriteV2rayConfig(tmpl.ToConfigBytes())
+	content := tmpl.preparedConfig
+	if content == nil {
+		content, err = tmpl.serializeConfig()
+		if err != nil {
+			return nil, err
+		}
+	}
+	err = WriteV2rayConfig(content)
+	tmpl.preparedConfig = nil
 	if err != nil {
 		return nil, err
 	}
@@ -443,13 +451,15 @@ func findAvailablePluginPorts(vms []serverObj.ServerObj) (pluginPortMap map[int]
 }
 
 func getConnectedServerObjs() ([]serverObj.ServerObj, []serverInfo, error) {
-	css := configure.GetConnectedServers()
+	return connectedServerObjs(configure.GetConnectedServers(), configure.NodeSnapshot{})
+}
+
+func connectedServerObjs(css *configure.Whiches, snapshot configure.NodeSnapshot) ([]serverObj.ServerObj, []serverInfo, error) {
 	if css.Len() == 0 { //no connected server. stop v2ray-core.
 		return nil, nil, nil
 	}
 	serverInfos := make([]serverInfo, 0, css.Len())
 	serverObjs := make([]serverObj.ServerObj, 0, css.Len())
-	var snapshot configure.NodeSnapshot
 	for _, cs := range css.Get() {
 		sr, err := snapshot.Locate(cs)
 		if err != nil {
@@ -472,28 +482,15 @@ func NewTemplateFromConnectedServers(setting *configure.Setting) (tmpl *Template
 }
 
 func templateFromConnectedServers(setting *configure.Setting, preview *sitePreview) (tmpl *Template, err error) {
-	//read the database and convert to the v2ray-core template
-	serverObjs, serverInfos, err := getConnectedServerObjs()
+	members, active, err := configure.ReadCoreMembers(nil)
 	if err != nil {
 		return nil, err
 	}
-	if len(serverObjs) == 0 {
-		return nil, NoConnectedServerErr
-	}
-	var pluginPorts map[int]int
-	if pluginPorts, err = findAvailablePluginPorts(serverObjs); err != nil {
-		return nil, err
-	}
-	for i := range serverInfos {
-		if port, ok := pluginPorts[i]; ok {
-			serverInfos[i].PluginPort = port
-		}
-	}
-	tmpl, err = newTemplate(serverInfos, setting, preview)
+	selection, err := ReadCoreSelection(members, configure.NodeSnapshot{}, active)
 	if err != nil {
 		return nil, err
 	}
-	return tmpl, nil
+	return selection.template(setting, preview, nil)
 }
 
 func UpdateV2RayConfig() (err error) {

@@ -3,7 +3,6 @@ package service
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -128,8 +127,8 @@ func TestUpdateJobPartialAndIdempotent(t *testing.T) {
 }
 
 func TestUpdateJobCancelAndShutdown(t *testing.T) {
-	for _, shutdown := range []bool{false, true} {
-		t.Run(fmt.Sprint(shutdown), func(t *testing.T) {
+	for _, mode := range []string{"cancel", "shutdown", "mixed"} {
+		t.Run(mode, func(t *testing.T) {
 			resetJobTests(t)
 			started := make(chan struct{})
 			cancelled := make(chan struct{})
@@ -144,6 +143,8 @@ func TestUpdateJobCancelAndShutdown(t *testing.T) {
 						close(cancelled)
 					case <-time.After(5 * time.Second):
 					}
+				case "/failed":
+					http.Error(w, "private", 503)
 				case "/after":
 					after.Add(1)
 				default:
@@ -151,7 +152,11 @@ func TestUpdateJobCancelAndShutdown(t *testing.T) {
 				}
 			}))
 			t.Cleanup(srv.Close)
-			for _, part := range []string{"/before", "/block", "/after"} {
+			parts := []string{"/before", "/block", "/after"}
+			if mode == "mixed" {
+				parts = []string{"/before", "/failed", "/block"}
+			}
+			for _, part := range parts {
 				if err := configure.AppendSubscriptions([]*configure.SubscriptionRaw{{Address: srv.URL + part, Extra: configure.SubscriptionExtra{DownloadStrategy: "preferDirect"}}}); err != nil {
 					t.Fatal(err)
 				}
@@ -170,14 +175,22 @@ func TestUpdateJobCancelAndShutdown(t *testing.T) {
 			if jobs := SubscriptionUpdates("owner"); len(jobs) != 1 || jobs[0].State != "updating" || jobs[0].Sources[0].State != "succeeded" {
 				t.Fatal(jobs)
 			}
+			again, err := StartSubscriptionUpdate("owner", req)
+			if err != nil || again.JobID != job.JobID {
+				t.Fatal("duplicate request started another job")
+			}
 			req.RequestKey = "next"
 			if _, err = StartSubscriptionUpdate("owner", req); !errors.Is(err, errJobBusy) {
 				t.Fatal(err)
 			}
-			if err = UpdateScheduledSubscription(1, subs[1].DatabaseID); !errors.Is(err, errSourceBusy) {
+			blocked := 1
+			if mode == "mixed" {
+				blocked = 2
+			}
+			if err = UpdateScheduledSubscription(blocked, subs[blocked].DatabaseID); !errors.Is(err, errSourceBusy) {
 				t.Fatal(err)
 			}
-			if shutdown {
+			if mode == "shutdown" {
 				StopSubscriptionUpdates()
 				if _, err = StartSubscriptionUpdate("owner", req); err == nil {
 					t.Fatal("accepted work after shutdown")
@@ -188,7 +201,14 @@ func TestUpdateJobCancelAndShutdown(t *testing.T) {
 				}
 			}
 			final, err := CancelSubscriptionUpdate("owner", job.JobID)
-			if err != nil || final.State != "cancelled" || final.Sources[2].State != "cancelled" || after.Load() != 0 || len(configure.GetSubscription(0).Servers) != 1 {
+			want := "cancelled"
+			if mode == "mixed" {
+				want = "partial"
+				if final.Sources[1].State != "failed" || final.Sources[1].Reason != "HTTP 503" {
+					t.Fatal("cancellation hid failure")
+				}
+			}
+			if err != nil || final.State != want || final.Sources[2].State != "cancelled" || after.Load() != 0 || len(configure.GetSubscription(0).Servers) != 1 {
 				t.Fatalf("%+v %v", final, err)
 			}
 			select {

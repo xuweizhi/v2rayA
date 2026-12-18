@@ -13,6 +13,7 @@ import (
 )
 
 func updateSubscriptions() {
+	round := service.BeginScheduledRound()
 	subs := configure.GetSubscriptions()
 	control := make(chan struct{}, 2)
 	var wg sync.WaitGroup
@@ -22,8 +23,8 @@ func updateSubscriptions() {
 			defer wg.Done()
 			control <- struct{}{}
 			defer func() { <-control }()
-			if err := service.UpdateScheduledSubscription(i, sub.DatabaseID); err != nil {
-				log.Warn("[AutoUpdate] subscription #%d: %v", sub.DatabaseID, err)
+			if err := round.Update(i, sub.DatabaseID); err != nil {
+				log.Warn("[AutoUpdate] subscription #%d: %v", sub.DatabaseID, service.SubscriptionUpdateError(err, false))
 			}
 		}()
 	}

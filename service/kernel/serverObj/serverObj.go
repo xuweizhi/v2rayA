@@ -26,6 +26,19 @@ type ServerObj interface {
 	SetName(name string)
 }
 
+// NormalizeConnection removes display and share-format fields for identity
+// comparisons. The caller must pass a private copy, never a stored node or a
+// node used for generation. The exact preflight input still includes labels.
+func NormalizeConnection(node ServerObj) {
+	node.SetName("")
+	if v, ok := node.(*V2Ray); ok {
+		*v = v.WithConnectionDefaults()
+		// V holds the original VLESS URI (including its fragment) or the
+		// VMess share format version. Outbound generation uses parsed fields.
+		v.V = ""
+	}
+}
+
 type Configuration struct {
 	CoreOutbound            coreObj.OutboundObject
 	ExtraOutbounds          []coreObj.OutboundObject
@@ -97,15 +110,17 @@ func NewNativeFromLink(name, link string) (ServerObj, error) {
 }
 
 func NewFromLink(name string, link string) (ServerObj, error) {
-	if creator, ok := fromLinkCreators[name]; ok {
+	return NewFromLinkContext(context.Background(), name, link)
+}
+
+func NewFromLinkContext(ctx context.Context, name, link string) (ServerObj, error) {
+	if creator, ok := fromLinkCreators[name]; ok && name != PluginManagerScheme {
 		return creator(link)
-	} else if pm := conf.GetEnvironmentConfig().PluginManager; pm != "" {
-		// we do not support to override build-in protocols
-		creator := fromLinkCreators[PluginManagerScheme]
-		return creator(link)
-	} else {
-		return nil, fmt.Errorf("%w: %v", ErrUnsupportedLinkType, name)
 	}
+	if name == PluginManagerScheme || conf.GetEnvironmentConfig().PluginManager != "" {
+		return newPluginContext(ctx, link)
+	}
+	return nil, fmt.Errorf("%w: %v", ErrUnsupportedLinkType, name)
 }
 
 func setValue(values *url.Values, key string, value string) {

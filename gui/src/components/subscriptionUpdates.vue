@@ -1,5 +1,10 @@
 <template>
-  <section v-if="job || error" class="subscription-progress" aria-live="polite">
+  <section
+    v-if="job || error"
+    class="subscription-progress"
+    :dir="$i18n.locale === 'fa' ? 'rtl' : undefined"
+    aria-live="polite"
+  >
     <p v-if="error" class="has-text-danger">{{ error }}</p>
     <template v-if="job">
       <div class="progress-summary">
@@ -46,6 +51,17 @@
           @click="dismiss"
         />
       </div>
+      <p
+        v-if="reviewSource"
+        class="has-text-danger progress-warning"
+        role="alert"
+      >
+        <strong
+          >#{{ reviewSource.sourceID }}
+          {{ label(reviewSource.sourceID) }}</strong
+        >
+        {{ $t("updates.reviewRequired") }}
+      </p>
       <p v-if="job.probeMode === 'changed' && job.probe" class="progress-probe">
         {{ $t("updates.progress", job.probe) }}
         <span v-if="job.probe.reason" class="has-text-danger">{{
@@ -70,7 +86,13 @@
           <span :class="{ 'has-text-danger': s.state === 'failed' }">{{
             state(s.state)
           }}</span>
-          <span v-if="s.reason">{{ reason(s.reason) }}</span>
+          <span
+            v-if="publicationKeys(s).length"
+            class="publication-detail"
+            :class="{ 'has-text-danger': needsReview(s) }"
+            >{{ publicationKeys(s).map(state).join(" · ") }}</span
+          >
+          <span v-else-if="s.reason">{{ reason(s.reason) }}</span>
           <b-button
             v-if="
               !active &&
@@ -102,6 +124,10 @@
 </template>
 <script>
 import { nanoid } from "nanoid";
+import {
+  needsReview,
+  publicationKeys,
+} from "@/assets/js/subscriptionPublication.mjs";
 const endpoint = () => apiRoot + "/subscriptionUpdates";
 const inProgress = (job) =>
   job && ["queued", "updating", "probing", "cancelling"].includes(job.state);
@@ -118,6 +144,9 @@ export default {
     sequence: 0,
   }),
   computed: {
+    reviewSource() {
+      return this.job?.sources.find(needsReview);
+    },
     active() {
       return !!inProgress(this.job);
     },
@@ -143,11 +172,16 @@ export default {
     document.removeEventListener("visibilitychange", this.visibility);
   },
   methods: {
+    needsReview,
+    publicationKeys,
     state(value) {
       return this.$t("updates." + value);
     },
     reason(value) {
-      return this.$te("updates." + value) ? this.state(value) : value;
+      if (/^HTTP [1-5][0-9]{2}$/.test(value)) return value;
+      return this.$te("updates." + value)
+        ? this.state(value)
+        : this.$t("updates.unknown");
     },
     label(id) {
       const source = this.subscriptions.find((s) => s.sourceID === id);
@@ -288,6 +322,7 @@ export default {
 </script>
 <style scoped>
 .subscription-progress {
+  text-align: start;
   scroll-margin-top: 4.5rem;
   margin: 0.75rem 0;
   padding: 0.55rem 0.75rem;
@@ -309,6 +344,13 @@ export default {
   padding: 0.5rem 0;
   border-top: 1px solid rgba(128, 128, 128, 0.2);
   overflow-wrap: anywhere;
+}
+.progress-warning {
+  margin: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+.publication-detail {
+  flex: 1 1 15rem;
 }
 .progress-sources {
   margin-top: 0.5rem;

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,6 +55,10 @@ func decodeProfileText(raw string) string {
 }
 
 func parseProfile(raw string) (p parsedProfile, err error) {
+	return parseProfileContext(context.Background(), raw)
+}
+
+func parseProfileContext(ctx context.Context, raw string) (p parsedProfile, err error) {
 	raw = decodeProfileText(raw)
 	p.report.Reasons = []string{}
 	switch {
@@ -106,7 +111,13 @@ func parseProfile(raw string) (p parsedProfile, err error) {
 				p.report.skip(fmt.Sprintf("line %d: missing node URL scheme", i+1))
 				continue
 			}
-			obj, err := ResolveURL(line)
+			if err := ctx.Err(); err != nil {
+				return p, err
+			}
+			obj, err := resolveURLContext(ctx, line)
+			if serverObj.PluginInterrupted(err) {
+				return p, err
+			}
 			if err != nil || obj == nil {
 				reason := "invalid node link parameters"
 				if errors.Is(err, serverObj.ErrUnsupportedLinkType) {

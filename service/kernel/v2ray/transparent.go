@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -149,7 +150,9 @@ func deleteTransparentProxyRulesKeepSystemProxy() {
 	stopTinyTun()
 	iptables.CloseWatcher()
 	if !conf.GetEnvironmentConfig().Lite {
-		removeResolvHijacker()
+		if err := removeResolvHijacker(); err != nil {
+			log.Warn("restore system resolver: %v", err)
+		}
 		cleanDnsRedirectRules()
 		iptables.Tproxy.GetCleanCommands().Run(false)
 		iptables.Redirect.GetCleanCommands().Run(false)
@@ -174,6 +177,11 @@ func extractDnsListenAddr(tmpl *Template) string {
 		return tmpl.Setting.DnsListenAddr
 	}
 	return "127.0.0.1:" + defaultDnsListenPort
+}
+
+func (s dnsModuleListenerSpec) servesLocalResolver() bool {
+	const addr = "127.2.0.17:53"
+	return s.Listener.ListenAddr == addr || slices.Contains(s.Listener.ExtraListenAddrs, addr)
 }
 
 func writeTransparentProxyRules(tmpl *Template) (err error) {
@@ -247,13 +255,8 @@ func writeTransparentProxyRules(tmpl *Template) (err error) {
 		if err := rules.Run(true); err != nil {
 			return fmt.Errorf("configure DNS interception: %w", err)
 		}
-		for _, addr := range append([]string{spec.Listener.ListenAddr}, spec.Listener.ExtraListenAddrs...) {
-			if addr == "127.2.0.17:53" {
-				if err := resetResolvHijacker(); err != nil {
-					log.Warn("could not take over system resolver: %v", err)
-				}
-				break
-			}
+		if err := applyResolverListener(spec); err != nil {
+			log.Warn("could not take over system resolver: %v", err)
 		}
 	}
 	return nil

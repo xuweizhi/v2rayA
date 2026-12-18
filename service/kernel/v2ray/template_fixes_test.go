@@ -624,7 +624,7 @@ func TestResolveOutboundsBalancerRecordsServerInfoAndPluginPort(t *testing.T) {
 	tmpl := &Template{
 		Setting: &configure.Setting{},
 	}
-	_, tags, err := tmpl.resolveOutbounds(sd)
+	_, tags, err := tmpl.resolveOutbounds(sd, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -729,7 +729,7 @@ func TestSharedBalancerMembersHaveIndependentObservations(t *testing.T) {
 		{Info: shared, OutboundName: "east"},
 	})
 	tmpl := &Template{}
-	_, tags, err := tmpl.resolveOutbounds(sd)
+	_, tags, err := tmpl.resolveOutbounds(sd, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

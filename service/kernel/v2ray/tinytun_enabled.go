@@ -574,7 +574,10 @@ func generateTinyTunConfig(tmpl *Template) (string, error) {
 			ExcludeProcesses: collectExcludeProcesses(setting.TunExcludeProcesses),
 		},
 		Route: tinytunRouteConf{
-			AutoDetectInterface: true,
+			// On Linux this also binds the SOCKS connection to the default
+			// device, which cannot reach our loopback-only proxy. Node IPs
+			// still bypass the TUN via the explicit routes in SkipIPs.
+			AutoDetectInterface: runtime.GOOS != "linux",
 		},
 	}
 

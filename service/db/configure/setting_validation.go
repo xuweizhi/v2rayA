@@ -16,6 +16,11 @@ func (s *Setting) Validate() error {
 	if s == nil {
 		return fmt.Errorf("missing settings")
 	}
+	switch s.TransparentRouteOnly {
+	case "", TransparentRouteInherit, TransparentRouteOnly, TransparentRouteOverride:
+	default:
+		return fmt.Errorf("invalid transparent route-only mode")
+	}
 	if s.GFWListAutoUpdateMode == AutoUpdateAtIntervals && !validUpdateHours(s.GFWListAutoUpdateIntervalHour) {
 		return fmt.Errorf("PAC update interval must be a positive, representable number of hours")
 	}

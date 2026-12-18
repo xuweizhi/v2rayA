@@ -416,6 +416,51 @@
             </template>
           </b-field>
 
+          <div
+            v-if="effectiveRoutePolicy"
+            class="setting-policy"
+            :dir="$i18n.locale === 'fa' ? 'rtl' : undefined"
+          >
+            <b-field :label="$t('setting.transparentPolicy')">
+              <b-select
+                v-model="transparentRouteOnly"
+                expanded
+                :aria-label="$t('setting.transparentPolicy')"
+                :disabled="effectiveRoutePolicy === 'disabled'"
+              >
+                <option value="inherit">{{ $t("setting.inherit") }}</option>
+                <option value="routeOnly">{{ $t("setting.routeOnly") }}</option>
+                <option value="override">{{ $t("setting.override") }}</option>
+              </b-select>
+            </b-field>
+            <p class="help" aria-live="polite">
+              {{ $t("setting.policy_" + effectiveRoutePolicy) }}
+            </p>
+          </div>
+
+          <div
+            v-if="
+              os === 'linux' && !lite && !novice && preserveResolvConf !== null
+            "
+            class="setting-policy"
+            :dir="$i18n.locale === 'fa' ? 'rtl' : undefined"
+          >
+            <b-checkbox v-model="preserveResolvConf">
+              {{ $t("setting.preserveResolver") }}
+            </b-checkbox>
+            <p class="help">{{ $t("setting.resolverHint") }}</p>
+            <p
+              v-if="resolverMessage"
+              class="help"
+              :class="{
+                'has-text-danger': resolverWarning(systemResolverStatus),
+              }"
+              role="status"
+            >
+              {{ resolverMessage }}
+            </p>
+          </div>
+
           <b-field label-position="on-border">
             <template slot="label">
               TCPFastOpen
@@ -736,7 +781,7 @@ import BSelect from "buefy/src/components/select/Select";
 import BCheckboxButton from "buefy/src/components/checkbox/CheckboxButton";
 import modalDnsSetting from "./modalDnsSetting";
 import modalBackup from "./modalBackup";
-import modalRoutingRules from "./modalRoutingRules";
+import openRoutingRules from "./openRoutingRules";
 import modalDiagnose from "./modalDiagnose";
 import modalNotice from "./modalNotice";
 import AppearancePanel from "./appearancePanel";
@@ -744,6 +789,8 @@ import axios from "../plugins/axios";
 import {
   changedSettings,
   readSettingsForm,
+  resolverWarning,
+  transparentPolicy,
 } from "@/assets/js/settingChanges.mjs";
 import { waitingConnected } from "@/assets/js/networkInspect";
 
@@ -765,6 +812,10 @@ export default {
     portSharing: false,
     dnsForceMode: false,
     routeOnly: false,
+    transparentRouteOnly: null,
+    preserveResolvConf: null,
+    systemResolverStatus: "",
+    resolverFailure: null,
     tproxyExcludedInterfaces: "",
     tunAutoRoute: true,
     tunBypassInterfaces: "",
@@ -797,6 +848,37 @@ export default {
     tinytunSupported: false,
   }),
   computed: {
+    effectiveRoutePolicy() {
+      return transparentPolicy(this);
+    },
+    resolverMessage() {
+      const status = this.systemResolverStatus;
+      if (status === "recoveryFailed" && this.resolverFailure) {
+        const failure = this.resolverFailure;
+        const parts = [this.$t("setting.resolver_recoveryFailed")];
+        if (typeof failure.preserveResolvConf === "boolean")
+          parts.push(
+            this.$t(
+              failure.preserveResolvConf
+                ? "setting.resolverSavedOn"
+                : "setting.resolverSavedOff"
+            )
+          );
+        if (
+          ["running", "stopped", "paused", "unknown"].includes(
+            failure.coreState
+          )
+        )
+          parts.push(this.$t("updates.core_" + failure.coreState));
+        return parts.join(" ");
+      }
+      if (
+        resolverWarning(status) ||
+        ["managed", "released", "external"].includes(status)
+      )
+        return this.$t("setting.resolver_" + status);
+      return "";
+    },
     tunBypassInterfacesComputed: {
       get() {
         const parts = [];
@@ -862,6 +944,7 @@ export default {
     this.loadUnreadNotices();
   },
   methods: {
+    resolverWarning,
     loadUnreadNotices() {
       this.$axios({ url: apiRoot + "/notices", method: "get" }).then((res) => {
         if (res.data && res.data.code === "SUCCESS" && res.data.data) {
@@ -870,12 +953,7 @@ export default {
       });
     },
     handleClickRoutingRules() {
-      this.$buefy.modal.open({
-        parent: this,
-        component: modalRoutingRules,
-        hasModalCard: true,
-        canCancel: true,
-      });
+      openRoutingRules(this);
     },
     handleClickBackup() {
       this.$buefy.modal.open({
@@ -996,10 +1074,25 @@ export default {
         cancelToken: cancelSource.token,
       })
         .then((res) => {
-          handleResponse(res, this, () => {
+          const status = res.data.data?.systemResolverStatus;
+          if (res.data.code === "FAIL" && status === "recoveryFailed") {
+            this.systemResolverStatus = status;
+            this.resolverFailure = res.data.data;
             this.$buefy.toast.open({
-              message: this.$t("common.success"),
-              type: "is-success",
+              message: this.$t("setting.resolver_recoveryFailed"),
+              type: "is-danger",
+              position: "is-top",
+              queue: false,
+            });
+            return;
+          }
+          handleResponse(res, this, () => {
+            const warning = resolverWarning(status);
+            this.$buefy.toast.open({
+              message: warning
+                ? this.$t("setting.resolver_" + status)
+                : this.$t("common.success"),
+              type: warning ? "is-warning" : "is-success",
               position: "is-top",
               queue: false,
             });
@@ -1070,6 +1163,11 @@ export default {
         this._initialSettings,
         readSettingsForm(this)
       );
+      if (
+        this.systemResolverStatus === "recoveryFailed" &&
+        this.preserveResolvConf
+      )
+        changes.preserveResolvConf = true;
       if (Object.keys(changes).length || this.savedRuleEdit) {
         this.requestUpdateSetting(changes);
       } else if (this.pendingRuleChanges) {
@@ -1190,6 +1288,21 @@ export default {
 
 .flex-end {
   justify-content: flex-end !important;
+}
+
+.setting-policy {
+  text-align: start;
+  margin-bottom: 1rem;
+  overflow-wrap: anywhere;
+
+  .field {
+    margin-bottom: 0.25rem;
+  }
+
+  .help {
+    color: var(--va-text-muted);
+    line-height: 1.5;
+  }
 }
 
 .setting-help-icon {

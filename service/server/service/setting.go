@@ -17,15 +17,19 @@ import (
 )
 
 func GetSetting() *configure.Setting {
-	s := configure.GetSettingNotNil()
-	if s == nil {
-		s = configure.NewSetting()
-		_ = configure.SetSetting(s)
-	}
+	s, _ := readSetting()
+	return s
+}
+
+func readSetting() (*configure.Setting, error) {
+	s, err := configure.ReadSetting()
 	if s.LogLevel == "" {
 		s.LogLevel = conf.GetEnvironmentConfig().LogLevel
 	}
-	return s
+	if err != nil {
+		return s, errors.New("cannot read stored settings")
+	}
+	return s, nil
 }
 
 func UpdateSetting(setting *configure.Setting) (err error) {
@@ -37,31 +41,63 @@ func UpdateSetting(setting *configure.Setting) (err error) {
 // PatchSetting applies just the fields edited by a single dialog. Reading and
 // merging under the same lock prevents a concurrent save from being undone.
 func PatchSetting(patch json.RawMessage) (bool, error) {
+	return applySettingsJSON(patch, true)
+}
+
+func ReplaceSetting(raw json.RawMessage) error {
+	_, err := applySettingsJSON(raw, false)
+	return err
+}
+
+func applySettingsJSON(raw json.RawMessage, patch bool) (bool, error) {
+	// encoding/json ignores null for scalar fields. Only an absent key may
+	// inherit the saved value, including for PUTs sent by older clients.
+	var fields struct {
+		Route    json.RawMessage `json:"transparentRouteOnly"`
+		Preserve json.RawMessage `json:"preserveResolvConf"`
+	}
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || raw[0] != '{' || json.Unmarshal(raw, &fields) != nil ||
+		bytes.Equal(fields.Route, []byte("null")) || bytes.Equal(fields.Preserve, []byte("null")) {
+		return false, errors.New("invalid settings request")
+	}
 	membershipMu.Lock()
 	defer membershipMu.Unlock()
-	patch = bytes.TrimSpace(patch)
-	if len(patch) == 0 || patch[0] != '{' {
-		return false, errors.New("invalid settings patch")
+	next, err := readSetting()
+	if err != nil {
+		return false, err
 	}
-	next := GetSetting()
-	if err := json.Unmarshal(patch, next); err != nil {
-		return false, errors.New("invalid settings patch")
+	if !patch {
+		next = &configure.Setting{TransparentRouteOnly: next.TransparentRouteOnly, PreserveResolvConf: next.PreserveResolvConf}
 	}
-	if next.WebdavConnectionMode != "" && !configure.IsValidWebdavConnectionMode(next.WebdavConnectionMode) {
-		return false, errors.New("invalid WebDAV connection mode")
+	if err := json.Unmarshal(raw, next); err != nil || next.TransparentRouteOnly == "" {
+		return false, errors.New("invalid settings request")
 	}
-	configure.MigrateSetting(next)
-	if next.MuxOn == configure.Yes && (next.Mux < 1 || next.Mux > 1024) {
-		return false, errors.New("mux should be between 1 and 1024")
+	if err := migrateAndValidateSetting(next); err != nil {
+		return false, err
 	}
 	return next.Novice, updateSettingLocked(next)
+}
+
+func migrateAndValidateSetting(s *configure.Setting) error {
+	if s.WebdavConnectionMode != "" && !configure.IsValidWebdavConnectionMode(s.WebdavConnectionMode) {
+		return errors.New("invalid WebDAV connection mode")
+	}
+	configure.MigrateSetting(s)
+	if s.MuxOn == configure.Yes && (s.Mux < 1 || s.Mux > 1024) {
+		return errors.New("mux should be between 1 and 1024")
+	}
+	return s.Validate()
 }
 
 func updateSettingLocked(setting *configure.Setting) (err error) {
 	if setting == nil {
 		return errors.New("missing settings")
 	}
-	previous := GetSetting()
+	previous, err := readSetting()
+	if err != nil {
+		return err
+	}
 	// Only UpdateRoutingRules may change the rules; it requires a revision,
 	// including after the last rule has been deleted.
 	if setting.RoutingRules != nil && routingRulesRevision(setting.RoutingRules) != routingRulesRevision(previous.RoutingRules) {
@@ -81,10 +117,15 @@ func updateSettingLocked(setting *configure.Setting) (err error) {
 	// untouched. Separately saved rule edits may still need to be applied.
 	if !v2ray.ProcessManager.GetRunningTemplate().HasPendingRuleChanges() {
 		if reflect.DeepEqual(setting, previous) {
+			if setting.PreserveResolvConf && v2ray.SystemResolverStatus() == "recoveryFailed" {
+				return v2ray.ProcessManager.PublishResolverPolicy(true, true, func() error { return nil })
+			}
 			return nil
 		}
-		if reflect.DeepEqual(proxySettings(*setting), proxySettings(*previous)) {
-			if err := configure.SetSetting(setting); err != nil {
+		if reflect.DeepEqual(v2ray.CoreSettings(*setting), v2ray.CoreSettings(*previous)) {
+			if err := saveWithResolverPolicy(setting, previous, true, func() error {
+				return configure.SetSetting(setting)
+			}); err != nil {
 				return err
 			}
 			updateSettingTimers(setting, previous)
@@ -130,17 +171,6 @@ func updateSettingLocked(setting *configure.Setting) (err error) {
 	return nil
 }
 
-// Only exclude values consumed outside the proxy. New settings continue to
-// require a reload by default.
-func proxySettings(s configure.Setting) configure.Setting {
-	s.Novice, s.AutoBackup = false, false
-	s.WebdavUrl, s.WebdavUsername, s.WebdavPassword, s.WebdavConnectionMode = "", "", "", ""
-	s.ProxyModeWhenSubscribe = ""
-	s.GFWListAutoUpdateMode, s.GFWListAutoUpdateIntervalHour = "", 0
-	s.SubscriptionAutoUpdateMode, s.SubscriptionAutoUpdateIntervalHour = "", 0
-	return s
-}
-
 func updateSettingTimers(setting, previous *configure.Setting) {
 	if conf.TickerUpdateGFWList != nil && (setting.GFWListAutoUpdateMode != previous.GFWListAutoUpdateMode ||
 		setting.GFWListAutoUpdateIntervalHour != previous.GFWListAutoUpdateIntervalHour) {
@@ -160,10 +190,21 @@ func updateSettingTimers(setting, previous *configure.Setting) {
 	}
 }
 
+func saveWithResolverPolicy(next, previous *configure.Setting, live bool, save func() error) error {
+	if next.PreserveResolvConf != previous.PreserveResolvConf || next.PreserveResolvConf && v2ray.SystemResolverStatus() == "recoveryFailed" {
+		return v2ray.ProcessManager.PublishResolverPolicy(next.PreserveResolvConf, live, save)
+	}
+	return save()
+}
+
 // The caller holds membershipMu while publishing or restoring the settings and core.
 func persistAndApplySettingLocked(setting, previous *configure.Setting) error {
 	wasRunning := v2ray.ProcessManager.Running()
-	rollback, err := configure.PublishSetting(setting, previous)
+	var rollback func() error
+	err := saveWithResolverPolicy(setting, previous, false, func() (err error) {
+		rollback, err = configure.PublishSetting(setting, previous)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -171,7 +212,7 @@ func persistAndApplySettingLocked(setting, previous *configure.Setting) error {
 		return nil
 	}
 	if err := v2ray.UpdateV2RayConfig(); err != nil {
-		err = errors.Join(fmt.Errorf("invalid config: %w", err), rollback())
+		err = errors.Join(fmt.Errorf("invalid config: %w", err), saveWithResolverPolicy(previous, setting, true, rollback))
 		if !v2ray.ProcessManager.Running() {
 			err = errors.Join(err, v2ray.UpdateV2RayConfig())
 		}

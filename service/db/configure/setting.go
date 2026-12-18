@@ -8,6 +8,16 @@ import (
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
 
+// TransparentRouteMode controls whether sniffing may replace the original
+// destination of a redirected connection. The protocol list remains global.
+type TransparentRouteMode string
+
+const (
+	TransparentRouteInherit  TransparentRouteMode = "inherit"
+	TransparentRouteOnly     TransparentRouteMode = "routeOnly"
+	TransparentRouteOverride TransparentRouteMode = "override"
+)
+
 type Setting struct {
 	LogLevel                           string               `json:"logLevel"`
 	RulePortMode                       RulePortMode         `json:"pacMode"`
@@ -29,6 +39,8 @@ type Setting struct {
 	InboundSniffing                    InboundSniffing      `json:"inboundSniffing"`
 	Transparent                        TransparentMode      `json:"transparent"`
 	IpForward                          bool                 `json:"ipforward"`
+	TransparentRouteOnly               TransparentRouteMode `json:"transparentRouteOnly"`
+	PreserveResolvConf                 bool                 `json:"preserveResolvConf"`
 	RouteOnly                          bool                 `json:"routeOnly"`
 	PortSharing                        bool                 `json:"portSharing"`
 	TransparentType                    TransparentType      `json:"transparentType"`
@@ -83,6 +95,7 @@ func NewSetting() (setting *Setting) {
 		TcpFastOpen:                        Default,
 		MuxOn:                              No,
 		Mux:                                8,
+		TransparentRouteOnly:               TransparentRouteInherit,
 		InboundSniffing:                    "http,tls,quic",
 		Transparent:                        TransparentClose,
 		IpForward:                          ipforward.IsIpForwardOn(),

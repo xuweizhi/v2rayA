@@ -4,12 +4,17 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/v2rayA/v2rayA/conf"
+	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/serverObj"
+	"github.com/v2rayA/v2rayA/kernel/v2ray/where"
 )
 
 func TestScheduledRefreshPreservesUnrelatedMembers(t *testing.T) {
@@ -89,5 +94,73 @@ func TestSupportCheckValidatesStoredNode(t *testing.T) {
 		if supported != tc.valid || (err == nil) != tc.valid {
 			t.Errorf("node %d: supported=%t, error=%v", tc.id, supported, err)
 		}
+	}
+}
+
+func TestScheduledRoundOnlyInvalidatedByCommittedClear(t *testing.T) {
+	resetConfigDB(t)
+	node := reviewNode(t, "standalone")
+	mustSave(t, configure.AppendServers([]*configure.ServerRaw{&node}))
+	mustSave(t, configure.AppendSubscriptions([]*configure.SubscriptionRaw{
+		{Address: "https://one.invalid"},
+		{Address: "https://two.invalid", Servers: []configure.ServerRaw{reviewNode(t, "active")}},
+	}))
+	mustSave(t, configure.AddConnect(configure.Which{TYPE: configure.SubscriptionServerType, Sub: 1, ID: 1, Outbound: "proxy"}))
+	mustSave(t, configure.AddConnect(configure.Which{TYPE: configure.ServerType, ID: 1, Outbound: "proxy"}))
+	opt := refreshOptions{round: BeginScheduledRound()}
+	removeFirst := []*configure.Which{{TYPE: configure.SubscriptionType, ID: 1}}
+	mustSave(t, DeleteWhich(removeFirst))
+	if got := configure.GetConnectedServersByOutbound("proxy").Get(); !opt.allowSelection() || len(got) != 2 || got[0].Sub != 0 {
+		t.Fatal("reindexing unrelated source cancelled automatic selection")
+	}
+	mustSave(t, DeleteWhich(removeFirst))
+	if !opt.allowSelection() || configure.GetConnectedServersByOutbound("proxy").Len() != 1 {
+		t.Fatal("partial deletion cancelled automatic selection")
+	}
+	removeNode := []*configure.Which{{TYPE: configure.ServerType, ID: 1}}
+	_, err := db.GetDB().Exec("CREATE TRIGGER deny_remove BEFORE DELETE ON servers BEGIN SELECT RAISE(ABORT, 'blocked'); END")
+	mustSave(t, err)
+	defer db.GetDB().Exec("DROP TRIGGER IF EXISTS deny_remove")
+	if err := DeleteWhich(removeNode); err == nil || !opt.allowSelection() || configure.GetConnectedServersByOutbound("proxy").Len() != 1 {
+		t.Fatal("failed deletion changed the selection or revoked the round")
+	}
+	_, err = db.GetDB().Exec("DROP TRIGGER deny_remove")
+	mustSave(t, err)
+	mustSave(t, DeleteWhich(removeNode))
+	if opt.allowSelection() || configure.GetConnectedServersByOutbound("proxy").Len() != 0 {
+		t.Fatal("an existing round can undo a committed clear")
+	}
+	next := refreshOptions{round: BeginScheduledRound()}
+	if !next.allowSelection() {
+		t.Fatal("manual clear disabled future rounds")
+	}
+}
+
+// Only selection is timed. Database setup, network and activation are excluded.
+func BenchmarkSubscriptionSelection(b *testing.B) {
+	mustSave(b, configure.SetSetting(configure.NewSetting()))
+	if bin := os.Getenv("V2RAYA_TEST_CORE"); bin != "" {
+		env := conf.GetEnvironmentConfig()
+		old := env.V2rayBin
+		env.V2rayBin = bin
+		b.Cleanup(func() { env.V2rayBin = old })
+		_, _, err := where.GetV2rayServiceVersion()
+		mustSave(b, err)
+	}
+	for _, size := range []int{100, 1000, 10000} {
+		b.Run(strconv.Itoa(size), func(b *testing.B) {
+			rows := make([]configure.ServerRaw, size)
+			for i := range rows {
+				rows[i].ServerObj = &serverObj.HTTP{Name: strconv.Itoa(i), Protocol: "http", Server: "node.example", Port: 10000 + i}
+			}
+			empty := configure.NewWhiches(nil)
+			b.ReportAllocs()
+			for b.Loop() {
+				got, start := subscriptionSelection(0, empty, rows, configure.SubscriptionExtra{})
+				if !start || got.Len() != len(rows) {
+					b.Fatal("incomplete selection")
+				}
+			}
+		})
 	}
 }

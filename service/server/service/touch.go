@@ -69,6 +69,7 @@ func DeleteWhichAtRevision(ws []*configure.Which, revision string) (err error) {
 	oldStates := make(map[string]any)
 	runtimeStates := make(map[string]any)
 	disconnected := false
+	clearedProxy := false
 	for _, group := range groups {
 		previous := configure.GetConnectedServersByOutbound(group)
 		beforeDelete, afterDelete := configure.NewWhiches(nil), configure.NewWhiches(nil)
@@ -95,6 +96,9 @@ func DeleteWhichAtRevision(ws []*configure.Which, revision string) (err error) {
 		if beforeDelete.Len() != previous.Len() {
 			runtimeStates[key] = beforeDelete
 			oldStates[key] = previous
+			if group == configure.DefaultOutboundName && beforeDelete.Len() == 0 {
+				clearedProxy = true
+			}
 		}
 		if !sameMembers(previous.Get(), afterDelete.Get()) {
 			nextStates[key] = afterDelete
@@ -154,6 +158,11 @@ func DeleteWhichAtRevision(ws []*configure.Which, revision string) (err error) {
 		return err
 	}
 
+	// Deleting the last selected source/node is a manual clear too. Only
+	// protect this round after commit. Reindexing other nodes is not a clear.
+	if clearedProxy {
+		proxySelectionSeq++
+	}
 	AutoBackup()
 	return nil
 }

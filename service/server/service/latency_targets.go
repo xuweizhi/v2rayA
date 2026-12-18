@@ -55,13 +55,7 @@ func connectionDigest(obj serverObj.ServerObj) ([32]byte, error) {
 	if node == nil {
 		return [32]byte{}, fmt.Errorf("missing node configuration")
 	}
-	node.SetName("")
-	// V stores the original VLESS URI or VMess share format version.
-	// The parsed connection fields, not that input spelling, drive the core.
-	if v, ok := node.(*serverObj.V2Ray); ok {
-		*v = v.WithConnectionDefaults()
-		v.V = ""
-	}
+	serverObj.NormalizeConnection(node)
 	encoded, err := json.Marshal(node)
 	if err != nil {
 		return [32]byte{}, fmt.Errorf("invalid node configuration")

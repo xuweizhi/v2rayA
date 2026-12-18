@@ -50,6 +50,8 @@ type Template struct {
 	observatoryTags    []string
 	editorRules        editorRules
 	preview            *sitePreview
+	selectionKey       [32]byte
+	preparedConfig     []byte
 	pluginManagers     []pluginManagerNode
 	outboundNames      []string
 	defaultProxyTag    string
@@ -110,10 +112,10 @@ func (t *Template) Close() error {
 }
 
 func NewTemplate(serverInfos []serverInfo, setting *configure.Setting) (t *Template, err error) {
-	return newTemplate(serverInfos, setting, nil)
+	return newTemplate(serverInfos, setting, nil, configure.GetActiveOutbound(), nil)
 }
 
-func newTemplate(serverInfos []serverInfo, setting *configure.Setting, preview *sitePreview) (t *Template, err error) {
+func newTemplate(serverInfos []serverInfo, setting *configure.Setting, preview *sitePreview, active string, build ConfigureNode) (t *Template, err error) {
 	serverData := NewServerData(serverInfos)
 	if setting != nil {
 		setting.FillEmpty()
@@ -170,7 +172,7 @@ func newTemplate(serverInfos []serverInfo, setting *configure.Setting, preview *
 		t.Log = nil
 	}
 	// resolve Outbounds
-	_, outboundTags, err := t.resolveOutbounds(serverData)
+	_, outboundTags, err := t.resolveOutbounds(serverData, build)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +181,7 @@ func newTemplate(serverInfos []serverInfo, setting *configure.Setting, preview *
 	for i, info := range serverData.ServerInfos {
 		t.outboundNames[i] = info.OutboundName
 	}
-	t.defaultProxyTag = configure.GetActiveOutbound()
+	t.defaultProxyTag = active
 	if len(serverData.OutboundName2ServerObjs[t.defaultProxyTag]) == 0 {
 		// A refresh can empty the selected group. Never send its traffic via another exit.
 		t.defaultProxyTag = "block"
@@ -279,12 +281,16 @@ func newTemplate(serverInfos []serverInfo, setting *configure.Setting, preview *
 }
 
 func (t *Template) ToConfigBytes() []byte {
+	data, _ := t.serializeConfig()
+	return data
+}
+
+func (t *Template) serializeConfig() ([]byte, error) {
 	if len(t.internalRoutes) > 0 {
 		t.Routing.Rules = append(t.internalRoutes, t.Routing.Rules...)
 		t.internalRoutes = nil
 	}
-	b, _ := jsoniter.Marshal(t)
-	return b
+	return jsoniter.Marshal(t)
 }
 
 func WriteV2rayConfig(content []byte) (err error) {

@@ -7,10 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/muhammadmuzzammil1998/jsonc"
 	"github.com/pelletier/go-toml/v2"
@@ -164,7 +162,7 @@ func coreFragmentDir(workDir string) string {
 
 // Snapshot the inputs to detect an external config edit while -test runs.
 // The core still consumes the original confdir, including all merge semantics.
-func (v *sitePreview) fragments(workDir string) ([32]byte, error) {
+func fragmentDigest(workDir string, v *sitePreview) ([32]byte, error) {
 	var digest [32]byte
 	dir := coreFragmentDir(workDir)
 	if dir == "" {
@@ -175,6 +173,7 @@ func (v *sitePreview) fragments(workDir string) ([32]byte, error) {
 		return digest, err
 	}
 	sum := sha256.New()
+	fmt.Fprintf(sum, "%s\x00", dir)
 	for _, entry := range entries {
 		name := entry.Name()
 		var doc map[string]any
@@ -184,12 +183,23 @@ func (v *sitePreview) fragments(workDir string) ([32]byte, error) {
 		default:
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(dir, name))
+		path := filepath.Join(dir, name)
+		info, err := os.Stat(path)
+		if err != nil {
+			return digest, err
+		}
+		if !info.Mode().IsRegular() {
+			return digest, errors.New("invalid configuration fragment")
+		}
+		b, err := os.ReadFile(path)
 		if err != nil {
 			return digest, err
 		}
 		fmt.Fprintf(sum, "%s\x00%d\x00", name, len(b))
 		sum.Write(b)
+		if v == nil { // Full core preflight validates the contents without a site candidate.
+			continue
+		}
 		switch ext {
 		case ".json", ".jsonc":
 			err = json.Unmarshal(jsonc.ToJSON(b), &doc)
@@ -332,7 +342,7 @@ func (v *sitePreview) test(ctx context.Context, tmpl *Template) error {
 		return err
 	}
 	work := filepath.Dir(bin)
-	before, err := v.fragments(work)
+	before, err := fragmentDigest(work, v)
 	if err != nil || !v.referenced {
 		return err
 	}
@@ -373,23 +383,10 @@ func (v *sitePreview) test(ctx context.Context, tmpl *Template) error {
 			return err
 		}
 	}
-	config := filepath.Join(dir, "config.json")
-	if err = os.WriteFile(config, content, 0600); err != nil {
+	if err := runCoreConfigTest(ctx, bin, dir, content); err != nil {
 		return err
 	}
-	args, env := coreArgs(bin, config, asset.GetV2rayConfigDirPath(), dir, false)
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, append(args[1:], "-test")...)
-	cmd.Dir, cmd.Env = work, env
-	// Never copy child output (which can contain credentials) into error responses.
-	if err = cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return fmt.Errorf("core rejected candidate: %w", err)
-	}
-	after, err := v.fragments(work)
+	after, err := fragmentDigest(work, v)
 	if err != nil {
 		return err
 	}

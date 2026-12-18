@@ -584,10 +584,6 @@ func (t *Template) AppendDokodemoTProxy(tproxy string, port int, tag string) {
 		Listen:   listenAddr,
 		Port:     port,
 		Protocol: "dokodemo-door",
-		Sniffing: coreObj.Sniffing{
-			Enabled:      true,
-			DestOverride: []string{"http", "tls"},
-		},
 		Settings: &coreObj.InboundSettings{Network: "tcp,udp"},
 		Tag:      tag,
 	}

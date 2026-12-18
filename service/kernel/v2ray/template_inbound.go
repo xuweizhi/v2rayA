@@ -253,6 +253,9 @@ func (t *Template) setInbound(setting *configure.Setting) error {
 			}
 		}
 	}
+	// Only inbounds appended here are eligible for a transparent override.
+	// System proxy also uses the "transparent" tag but follows the global setting.
+	transparentStart := len(t.Inbounds)
 	if IsTransparentOn(t.Setting) {
 		switch t.Setting.TransparentType {
 		case configure.TransparentTproxy, configure.TransparentRedirect:
@@ -288,28 +291,40 @@ func (t *Template) setInbound(setting *configure.Setting) error {
 		}
 
 	}
-	if ShouldLocalDnsListen() {
-		log.Trace("DNS module handles DNS on port 52353, no dns-in needed")
-	}
-
-	// Set up domain sniffing
+	// Apply once before address-family duplication. Template defaults must not
+	// leave a destination override behind when the user has disabled sniffing.
+	var sniff coreObj.Sniffing
 	if setting.InboundSniffing != configure.InboundSniffingDisable && setting.InboundSniffing != "" {
-		enableSniffingRouteOnly := configure.GetSettingNotNil().RouteOnly
-		domainsExcluded := splitNonEmptyLines(configure.GetDomainsExcluded())
-		t.editorRules.domainsExcluded = domainsExcluded
-		for i := len(t.Inbounds) - 1; i >= 0; i-- {
-			if setting.InboundSniffing == configure.InboundSniffingHttpTLS {
-				t.Inbounds[i].Sniffing.DestOverride = []string{"http", "tls"}
-			} else {
-				t.Inbounds[i].Sniffing.DestOverride = []string{"http", "tls", "quic"}
-			}
-			t.Inbounds[i].Sniffing.DomainsExcluded = domainsExcluded
-			t.Inbounds[i].Sniffing.Enabled = true
-			t.Inbounds[i].Sniffing.RouteOnly = enableSniffingRouteOnly
+		sniff.Enabled = true
+		sniff.RouteOnly = setting.RouteOnly
+		sniff.DomainsExcluded = splitNonEmptyLines(configure.GetDomainsExcluded())
+		sniff.DestOverride = []string{"http", "tls"}
+		if setting.InboundSniffing == configure.InboundSniffingHttpTlsQuic {
+			sniff.DestOverride = append(sniff.DestOverride, "quic")
 		}
-
+	}
+	t.editorRules.domainsExcluded = sniff.DomainsExcluded
+	for i := range t.Inbounds {
+		t.Inbounds[i].Sniffing = sniff
+		if sniff.Enabled && i >= transparentStart {
+			t.Inbounds[i].Sniffing.RouteOnly = EffectiveTransparentRouteOnly(setting)
+		}
 	}
 	return nil
+}
+
+// EffectiveTransparentRouteOnly is also used to compare settings without
+// restarting a core when only a dormant preference changes.
+func EffectiveTransparentRouteOnly(s *configure.Setting) bool {
+	if IsTransparentOn(s) && s.TransparentType != configure.TransparentSystemProxy {
+		switch s.TransparentRouteOnly {
+		case configure.TransparentRouteOnly:
+			return true
+		case configure.TransparentRouteOverride:
+			return false
+		}
+	}
+	return s.RouteOnly
 }
 
 func customInboundEnabled(ci configure.CustomInbound) bool {

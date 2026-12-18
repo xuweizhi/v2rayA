@@ -2,6 +2,7 @@ package service
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -38,6 +39,15 @@ type BackupItem struct {
 var backupMu sync.Mutex
 var automaticBackups = backupQueue{interval: backupMinInterval}
 
+// The database commit and any compensating write are two transactions.
+// Keep a snapshot out of the interval between them. The publication side
+// must release this lock BEFORE scheduling a backup (the timer holds q.mu).
+var backupPublication sync.RWMutex
+
+const activationBucket = "subscription-pending"
+
+var errBackupUnconfirmed = errors.New("cannot back up an unconfirmed subscription, refresh or remove it first")
+
 // backupDir returns the directory that stores backups.
 func backupDir() string {
 	return filepath.Join(conf.GetEnvironmentConfig().Config, "backups")
@@ -46,10 +56,28 @@ func backupDir() string {
 // CreateBackup snapshots the current database into the backups directory and
 // prunes old backups beyond the retention limit.
 func CreateBackup() (BackupItem, error) {
+	// In particular, a synchronous start hook may itself ask for a backup.
+	// Waiting here would deadlock that hook with the activation it controls.
+	if !backupPublication.TryRLock() {
+		return BackupItem{}, errors.New("subscription publication in progress, retry backup later")
+	}
+	defer backupPublication.RUnlock()
 	return createBackup(db.GetDB(), backupDir())
 }
 
+// Callers hold the read side of backupPublication while taking the snapshot.
 func createBackup(database *sql.DB, dir string) (item BackupItem, err error) {
+	// Read the marker from the same database as VACUUM, even after a
+	// restart. Removed subscriptions have no rows to protect.
+	var pending bool
+	if err = database.QueryRow(`SELECT EXISTS (
+		SELECT 1 FROM subscriptions s JOIN system_config c ON c.key = ? || s.id
+		WHERE c.value='true')`, activationBucket+":").Scan(&pending); err != nil {
+		return item, err
+	}
+	if pending {
+		return item, errBackupUnconfirmed
+	}
 	backupMu.Lock()
 	defer backupMu.Unlock()
 
@@ -168,6 +196,9 @@ func AutoBackup() {
 	}
 	database, dir := db.GetDB(), backupDir()
 	automaticBackups.schedule(func() error {
+		// A previously queued change still deserves a backup after rollback.
+		backupPublication.RLock()
+		defer backupPublication.RUnlock()
 		_, err := createBackup(database, dir)
 		return err
 	})
@@ -182,6 +213,10 @@ func FlushAutoBackup() {
 
 // ListBackups returns the available backups ordered by time descending.
 func ListBackups() ([]BackupItem, error) {
+	// VACUUM writes into a reserved name. Do not advertise it until the
+	// snapshot has completed or the failed output has been removed.
+	backupMu.Lock()
+	defer backupMu.Unlock()
 	return listBackups(backupDir())
 }
 
@@ -240,6 +275,8 @@ func isValidBackupName(name string) bool {
 // OpenBackup opens a regular file inside the backup directory. Keep using the
 // checked handle for the entire download or restore, even if the name changes.
 func OpenBackup(name string) (*os.File, error) {
+	backupMu.Lock()
+	defer backupMu.Unlock()
 	if !isValidBackupName(name) {
 		return nil, fmt.Errorf("invalid backup name")
 	}

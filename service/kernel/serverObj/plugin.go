@@ -1,21 +1,76 @@
 package serverObj
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
-	jsoniter "github.com/json-iterator/go"
-	"github.com/v2rayA/v2rayA/conf"
-	"github.com/v2rayA/v2rayA/kernel/coreObj"
-	"github.com/v2rayA/v2rayA/pkg/util/log"
 	"os/exec"
 	"strconv"
 	"strings"
 	"time"
+
+	jsoniter "github.com/json-iterator/go"
+	"github.com/v2rayA/v2rayA/conf"
+	"github.com/v2rayA/v2rayA/kernel/coreObj"
+	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
 
 var ErrUnsupportedPlugin = fmt.Errorf("unsupported plugin")
 
 const PluginManagerScheme = "plugin-manager"
+
+const (
+	pluginHelperTimeout = 20 * time.Second
+	pluginOutputLimit   = 1 << 20
+)
+
+var ErrPluginOutputLimit = errors.New("plugin response exceeds size limit")
+
+// PluginInterrupted distinguishes an incomplete helper run from rejection
+// of an individual node. A partial list cannot safely replace a subscription.
+func PluginInterrupted(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrPluginOutputLimit)
+}
+
+type pluginOutput struct {
+	buf    bytes.Buffer
+	cancel context.CancelCauseFunc
+}
+
+func (o *pluginOutput) Write(p []byte) (int, error) {
+	if len(p) > pluginOutputLimit-o.buf.Len() {
+		o.cancel(ErrPluginOutputLimit)
+		return 0, ErrPluginOutputLimit
+	}
+	return o.buf.Write(p)
+}
+
+// Parse and configuration are short-lived helpers. The long-running plugin
+// itself is owned by the core lifecycle and is not subject to this timeout.
+func pluginHelper(parent context.Context, executable string, args ...string) ([]byte, error) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	timeout, stop := context.WithTimeout(parent, pluginHelperTimeout)
+	defer stop()
+	ctx, cancel := context.WithCancelCause(timeout)
+	defer cancel(nil)
+	output := &pluginOutput{cancel: cancel}
+	cmd := exec.CommandContext(ctx, executable, args...)
+	configurePluginProcess(cmd)
+	cmd.WaitDelay = time.Second
+	// Diagnostics and command arguments can contain provider credentials.
+	cmd.Stdout = output
+	err := cmd.Run()
+	if cause := context.Cause(ctx); cause != nil {
+		return nil, cause
+	}
+	if err != nil {
+		return nil, fmt.Errorf("plugin helper failed: %w", err)
+	}
+	return output.buf.Bytes(), nil
+}
 
 func init() {
 	FromLinkRegister(PluginManagerScheme, NewPlugin)
@@ -35,20 +90,23 @@ type Plugin struct {
 }
 
 func NewPlugin(link string) (ServerObj, error) {
+	return newPluginContext(context.Background(), link)
+}
+
+func newPluginContext(ctx context.Context, link string) (ServerObj, error) {
 	if pm := conf.GetEnvironmentConfig().PluginManager; pm != "" {
-		b, err := exec.Command(pm,
+		b, err := pluginHelper(ctx, pm,
 			"--stage=parse",
 			fmt.Sprintf("--link=%v", link),
 			fmt.Sprintf("--v2raya-confdir=%v", conf.GetEnvironmentConfig().Config),
-		).CombinedOutput()
+		)
 		if err != nil {
-			log.Info("[PluginManager] failed to parse %v: %v", link, string(b))
 			return nil, err
 		}
-		nExpected := 4
+		const nExpected = 4
 		fields := strings.SplitN(strings.TrimSpace(string(b)), ";", nExpected)
 		if len(fields) < nExpected {
-			return nil, fmt.Errorf("[PluginManager] insufficient return value: %v. Expected number: %v", fields, nExpected)
+			return nil, fmt.Errorf("[PluginManager] expected %d fields in parse response", nExpected)
 		}
 		return &Plugin{
 			Name:           fields[0],
@@ -70,24 +128,17 @@ func (v *Plugin) Configuration(info PriorInfo) (c Configuration, err error) {
 		return Configuration{}, fmt.Errorf("[PluginManager] invalid plugin port: %d", info.PluginPort)
 	}
 	if pm := conf.GetEnvironmentConfig().PluginManager; pm != "" {
-		ctx := info.Context
-		if ctx == nil {
-			ctx = context.Background()
-		}
-		cmd := exec.CommandContext(ctx, pm,
+		b, err := pluginHelper(info.Context, pm,
 			"--stage=configuration",
 			fmt.Sprintf("--link=%v", v.Link),
 			fmt.Sprintf("--port=%v", info.PluginPort),
 			fmt.Sprintf("--v2raya-confdir=%v", conf.GetEnvironmentConfig().Config),
 		)
-		cmd.WaitDelay = time.Second
-		b, err := cmd.CombinedOutput()
-		sOut := strings.TrimSpace(string(b))
 		if err != nil {
-			return Configuration{}, fmt.Errorf("[PluginManager] Error when Configuration: %w: %v", err, sOut)
+			return Configuration{}, fmt.Errorf("plugin configuration: %w", err)
 		}
 		var core coreObj.OutboundObject
-		if err := jsoniter.UnmarshalFromString(sOut, &core); err != nil {
+		if err := jsoniter.Unmarshal(b, &core); err != nil {
 			return Configuration{}, fmt.Errorf("[PluginManager] Error when Configuration: failed to parse json output")
 		}
 		core.Tag = info.Tag
